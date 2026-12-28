@@ -1,0 +1,850 @@
+"""Analytical query layer for CounterCall: Operator Profiler, Utility-to-Op Sync,
+10-Second Counter-Cards, Cloud9 Matchup Comparison, and Walk-Forward Validation.
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from collections import Counter, defaultdict
+from typing import Any, Optional
+
+from engine.maps import (
+    PLACEABLE_ABILITIES,
+    ability_category,
+    ability_label,
+    load_maps,
+    nearest_callout,
+    view_to_uv_delta,
+    world_to_uv,
+)
+from engine.stats import (
+    SpatialPoint,
+    cluster_spatial_points,
+    confidence_tier,
+    median,
+    percentile,
+    walk_forward_repeatability,
+    wilson_interval,
+)
+
+# Featured team IDs in GRID VALORANT dataset
+CLOUD9_VCT_ID = "79"
+CLOUD9_GC_ID = "3429"
+
+
+def _connect(db_path: str) -> sqlite3.Connection:
+    conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def get_overview(db_path: str) -> dict:
+    with _connect(db_path) as conn:
+        meta = {r["key"]: r["value"] for r in conn.execute("SELECT key, value FROM metadata").fetchall()}
+        teams_cnt = conn.execute("SELECT COUNT(DISTINCT team_id) FROM rounds").fetchone()[0]
+        maps_rows = conn.execute(
+            "SELECT map, COUNT(DISTINCT game_id) as games FROM rounds GROUP BY map ORDER BY games DESC"
+        ).fetchall()
+    return {
+        "mode": meta.get("mode", "unknown"),
+        "builtAt": meta.get("built_at"),
+        "seriesProcessed": int(meta.get("series_processed", 0)),
+        "teamRounds": int(meta.get("rounds_rows", 0)),
+        "sniperRounds": int(meta.get("sniper_rows", 0)),
+        "abilityCasts": int(meta.get("ability_casts", 0)),
+        "replaysStored": int(meta.get("replays", 0)),
+        "teamsIndexed": teams_cnt,
+        "maps": [{"map": r["map"], "games": r["games"]} for r in maps_rows],
+    }
+
+
+def list_teams(db_path: str, circuit: Optional[str] = None, search: Optional[str] = None) -> list[dict]:
+    with _connect(db_path) as conn:
+        rows = conn.execute(
+            """
+            SELECT
+                t.team_id, t.name, t.circuit, t.series_count, t.events,
+                COUNT(DISTINCT r.game_id) AS games_played,
+                COUNT(*) AS team_rounds,
+                SUM(r.has_operator) AS op_rounds,
+                SUM(r.has_outlaw) AS outlaw_rounds,
+                SUM(r.won) AS rounds_won
+            FROM teams t
+            JOIN rounds r ON r.team_id = t.team_id
+            GROUP BY t.team_id
+            ORDER BY
+                CASE WHEN t.team_id IN ('79', '3429') THEN 0 ELSE 1 END,
+                games_played DESC,
+                t.name ASC
+            """
+        ).fetchall()
+
+    out = []
+    q = (search or "").strip().lower()
+    for r in rows:
+        if circuit and circuit != "ALL" and r["circuit"].lower() != circuit.lower():
+            continue
+        if q and q not in r["name"].lower():
+            continue
+        tr = int(r["team_rounds"] or 0)
+        opr = int(r["op_rounds"] or 0)
+        out.append(
+            {
+                "teamId": r["team_id"],
+                "name": r["name"],
+                "circuit": r["circuit"],
+                "seriesCount": r["series_count"],
+                "gamesPlayed": r["games_played"],
+                "teamRounds": tr,
+                "opRounds": opr,
+                "outlawRounds": int(r["outlaw_rounds"] or 0),
+                "opRate": round(opr / tr, 4) if tr else 0.0,
+                "roundWinRate": round((r["rounds_won"] or 0) / tr, 4) if tr else 0.0,
+                "isCloud9": r["team_id"] in (CLOUD9_VCT_ID, CLOUD9_GC_ID),
+            }
+        )
+    return out
+
+
+def list_team_maps(db_path: str, team_id: str) -> list[dict]:
+    with _connect(db_path) as conn:
+        rows = conn.execute(
+            """
+            SELECT
+                map,
+                COUNT(DISTINCT game_id) AS games,
+                COUNT(DISTINCT series_id) AS series_count,
+                COUNT(*) AS rounds,
+                SUM(won) AS rounds_won,
+                SUM(has_operator) AS op_rounds,
+                SUM(CASE WHEN side='defender' THEN has_operator ELSE 0 END) AS def_op_rounds,
+                SUM(CASE WHEN side='attacker' THEN has_operator ELSE 0 END) AS atk_op_rounds
+            FROM rounds
+            WHERE team_id = ?
+            GROUP BY map
+            ORDER BY games DESC, rounds DESC
+            """,
+            (team_id,),
+        ).fetchall()
+    return [
+        {
+            "map": r["map"],
+            "games": r["games"],
+            "seriesCount": r["series_count"],
+            "rounds": r["rounds"],
+            "roundWinRate": round((r["rounds_won"] or 0) / max(1, r["rounds"]), 4),
+            "opRounds": int(r["op_rounds"] or 0),
+            "defOpRounds": int(r["def_op_rounds"] or 0),
+            "atkOpRounds": int(r["atk_op_rounds"] or 0),
+        }
+        for r in rows
+    ]
+
+
+def _build_counter_recommendations(
+    team_name: str,
+    map_key: str,
+    side: str,
+    op_summary: dict,
+    op_spots: list[dict],
+    paired_syncs: list[dict],
+    utility_spots: list[dict],
+    op_validation: dict,
+    util_validation: dict,
+) -> list[dict]:
+    """Generate concrete, evidence-backed 10-second coach counter-calls."""
+    cards: list[dict] = []
+
+    # Card 1: Primary Operator / Sniper Counter-Call
+    op_n = op_summary["operatorRounds"]
+    total_r = op_summary["totalRounds"]
+    if op_n >= 2 and op_spots:
+        top_spot = op_spots[0]
+        primary_holder = op_summary["holders"][0] if op_summary["holders"] else None
+        holder_txt = (
+            f"{primary_holder['player']} ({primary_holder['agent'].title()})"
+            if primary_holder
+            else team_name
+        )
+        fk_rate = op_summary["sniperFirstKillCI"]["rate"]
+        op_wr = op_summary["opRoundWinCI"]["rate"]
+        t_win = f"{top_spot['p25T']:.0f}–{top_spot['p75T']:.0f}s"
+        if side == "defender":
+            action = (
+                f"Smoke/flash off {top_spot['callout']} before {max(2.0, top_spot['medianT'] - 3.0):.0f}s "
+                f"or default away when {team_name} avg loadout ≥ ${op_summary['medianTeamLoadoutOnOp']:.0f}."
+            )
+            if paired_syncs:
+                ps = paired_syncs[0]
+                action += f" Watch {ps['agent'].title()} {ps['abilityLabel']} from {ps['callout']} (~{ps['medianT']:.0f}s) setting up the peek."
+        else:
+            action = (
+                f"Deny {holder_txt}'s attack Op line from {top_spot['callout']} ({t_win}); "
+                f"avoid dry-peeking long lanes — force close-range re-clear with flash/jump-spot."
+            )
+
+        cards.append(
+            {
+                "priority": 1,
+                "tag": "OPERATOR COUNTER",
+                "severity": "HIGH" if op_summary["opRateCI"]["rate"] >= 0.18 or fk_rate >= 0.25 else "MEDIUM",
+                "headline": f"{holder_txt} anchors {top_spot['callout']} on {op_n}/{total_r} {side} rounds ({op_summary['opRateCI']['rate']*100:.0f}%)",
+                "action": action,
+                "evidence": (
+                    f"n={top_spot['count']} sniper engagements across {top_spot['seriesCount']} series · "
+                    f"Op round WR {op_wr*100:.0f}% (95% CI {op_summary['opRoundWinCI']['low']*100:.0f}–{op_summary['opRoundWinCI']['high']*100:.0f}%) · "
+                    f"Median first contact {top_spot['medianT']:.1f}s"
+                ),
+                "confidence": confidence_tier(op_n),
+                "repeatability": (
+                    f"Walk-forward next-series top-2 hit: {op_validation['top2Hits']}/{op_validation['evaluatedSeries']} ({op_validation['top2Rate']*100:.0f}%)"
+                    if op_validation["evaluatedSeries"] > 0
+                    else "Insufficient prior series for walk-forward test"
+                ),
+                "focusCallout": top_spot["callout"],
+                "focusUv": [top_spot["u"], top_spot["v"]],
+            }
+        )
+    else:
+        cards.append(
+            {
+                "priority": 1,
+                "tag": "OPERATOR WATCH",
+                "severity": "LOW",
+                "headline": f"Low Operator frequency on {map_key.title()} {side} ({op_n}/{total_r} rounds)",
+                "action": f"Expect rifle-heavy defaults rather than dedicated Operator holds; still respect Outlaw force buys ({op_summary['outlawRounds']} rounds).",
+                "evidence": f"n={total_r} {side} rounds analyzed · Operator rate {op_summary['opRateCI']['rate']*100:.1f}%",
+                "confidence": confidence_tier(total_r),
+                "repeatability": "Low-Op baseline",
+                "focusCallout": None,
+                "focusUv": None,
+            }
+        )
+
+    # Card 2: Utility-to-Op Sync or Opening Protocol Counter
+    if paired_syncs:
+        ps = paired_syncs[0]
+        cards.append(
+            {
+                "priority": 2,
+                "tag": "OP + UTILITY SYNC",
+                "severity": "HIGH" if ps["count"] >= 4 else "MEDIUM",
+                "headline": f"{ps['agent'].title()} {ps['abilityLabel']} pairs with sniper rounds from {ps['callout']} (~{ps['medianT']:.0f}s)",
+                "action": (
+                    f"Treat early {ps['abilityLabel']} from {ps['callout']} at {ps['medianT']:.0f}s as a live tell for an active sniper lane — "
+                    f"counter-utility or bait shot before committing entry."
+                ),
+                "evidence": f"Paired within ±6.5s on n={ps['count']} sniper rounds ({ps['shareOfOpRounds']*100:.0f}% of Op rounds)",
+                "confidence": confidence_tier(ps["count"]),
+                "repeatability": f"Aim ray direction recorded at cast origin ({ps['category']})",
+                "focusCallout": ps["callout"],
+                "focusUv": [ps["u"], ps["v"]],
+            }
+        )
+    elif utility_spots:
+        u0 = utility_spots[0]
+        cards.append(
+            {
+                "priority": 2,
+                "tag": "OPENING UTILITY TELL",
+                "severity": "HIGH" if u0["count"] >= 8 else "MEDIUM",
+                "headline": f"Opening {u0['agent'].title()} {u0['abilityLabel']} cast from {u0['callout']} at {u0['medianT']:.1f}s",
+                "action": (
+                    f"Expect early {u0['category']} pressure originating from {u0['callout']} ({u0['p25T']:.0f}–{u0['p75T']:.0f}s); "
+                    f"pre-aim anti-flash or counter-reclear immediately after cast."
+                ),
+                "evidence": (
+                    f"n={u0['count']} casts across {u0['seriesCount']} series · "
+                    f"Aim coherence {u0['aimCoherence']*100:.0f}% (cast origin & aim ray from GRID supplement)"
+                ),
+                "confidence": confidence_tier(u0["count"]),
+                "repeatability": (
+                    f"Walk-forward next-series top-2 hit: {util_validation['top2Hits']}/{util_validation['evaluatedSeries']} ({util_validation['top2Rate']*100:.0f}%)"
+                    if util_validation["evaluatedSeries"] > 0
+                    else "Single-series observation"
+                ),
+                "focusCallout": u0["callout"],
+                "focusUv": [u0["u"], u0["v"]],
+            }
+        )
+
+    # Card 3: Placeable Trap / Early Opening Utility Clear Priority
+    placeables = [u for u in utility_spots if u["isPlaceable"]]
+    if placeables:
+        p0 = placeables[0]
+        cards.append(
+            {
+                "priority": 3,
+                "tag": "CLEAR FIRST (SETUP)",
+                "severity": "MEDIUM",
+                "headline": f"Clear {p0['agent'].title()} {p0['abilityLabel']} setup at {p0['callout']} ({p0['count']} rounds)",
+                "action": (
+                    f"Send drone/dog/shock-clear through {p0['callout']} before scaling; "
+                    f"caster sets up here around {p0['medianT']:.1f}s across {p0['seriesCount']} distinct series."
+                ),
+                "evidence": f"n={p0['count']} placeable casts · {p0['seriesCount']} series · Team round WR when cast: {p0['roundWinRate']*100:.0f}%",
+                "confidence": confidence_tier(p0["count"]),
+                "repeatability": f"Directional coherence {p0['aimCoherence']*100:.0f}%",
+                "focusCallout": p0["callout"],
+                "focusUv": [p0["u"], p0["v"]],
+            }
+        )
+    elif len(utility_spots) >= 2:
+        u1 = utility_spots[1]
+        cards.append(
+            {
+                "priority": 3,
+                "tag": "SECONDARY HABIT",
+                "severity": "MEDIUM",
+                "headline": f"Secondary {u1['agent'].title()} {u1['abilityLabel']} setup from {u1['callout']} (~{u1['medianT']:.1f}s)",
+                "action": f"Punish predictable {u1['category']} timing at {u1['callout']} with fast mid-round counter-aggression once cooldowns expire.",
+                "evidence": f"n={u1['count']} casts across {u1['seriesCount']} series · Round WR {u1['roundWinRate']*100:.0f}%",
+                "confidence": confidence_tier(u1["count"]),
+                "repeatability": f"Aim coherence {u1['aimCoherence']*100:.0f}%",
+                "focusCallout": u1["callout"],
+                "focusUv": [u1["u"], u1["v"]],
+            }
+        )
+
+    return cards
+
+
+def build_team_map_report(
+    db_path: str,
+    team_id: str,
+    map_key: str,
+    side: str = "defender",
+    phase_max_t: float = 35.0,
+) -> dict:
+    """Build complete tactical scouting + Operator + Utility-Sync + Validation report."""
+    mkey = map_key.lower()
+    side_l = side.lower()
+    if side_l not in ("defender", "attacker", "both"):
+        side_l = "defender"
+    side_filter = ("defender", "attacker") if side_l == "both" else (side_l,)
+    placeholders = ",".join("?" for _ in side_filter)
+
+    with _connect(db_path) as conn:
+        trow = conn.execute("SELECT * FROM teams WHERE team_id = ?", (team_id,)).fetchone()
+        if not trow:
+            raise ValueError(f"Unknown team_id: {team_id}")
+
+        round_rows = conn.execute(
+            f"""
+            SELECT * FROM rounds
+            WHERE team_id = ? AND map = ? AND side IN ({placeholders})
+            ORDER BY scheduled_start ASC, series_id ASC, round_num ASC
+            """,
+            (team_id, mkey, *side_filter),
+        ).fetchall()
+
+        sniper_rows = conn.execute(
+            f"""
+            SELECT * FROM sniper_rounds
+            WHERE team_id = ? AND map = ? AND side IN ({placeholders})
+            ORDER BY scheduled_start ASC, series_id ASC, round_num ASC
+            """,
+            (team_id, mkey, *side_filter),
+        ).fetchall()
+
+        cast_rows = conn.execute(
+            f"""
+            SELECT * FROM ability_casts
+            WHERE team_id = ? AND map = ? AND side IN ({placeholders}) AND t_round <= ?
+            ORDER BY scheduled_start ASC, series_id ASC, round_num ASC
+            """,
+            (team_id, mkey, *side_filter, phase_max_t),
+        ).fetchall()
+
+        replay_rows = conn.execute(
+            f"""
+            SELECT id, series_id, game_id, round_num, opponent_id, side, has_operator, summary, events_json
+            FROM round_replays
+            WHERE team_id = ? AND map = ? AND side IN ({placeholders})
+            ORDER BY has_operator DESC, id DESC
+            LIMIT 12
+            """,
+            (team_id, mkey, *side_filter),
+        ).fetchall()
+
+        # Map opponent IDs to names for replay titles
+        team_names = {r["team_id"]: r["name"] for r in conn.execute("SELECT team_id, name FROM teams").fetchall()}
+
+    total_rounds = len(round_rows)
+    distinct_games = len({r["game_id"] for r in round_rows})
+    distinct_series = len({r["series_id"] for r in round_rows})
+    wins = sum(r["won"] for r in round_rows)
+    op_round_rows = [r for r in round_rows if r["has_operator"]]
+    outlaw_round_rows = [r for r in round_rows if r["has_outlaw"]]
+    marshal_round_rows = [r for r in round_rows if r["has_marshal"]]
+    full_buy_rounds = [r for r in round_rows if r["econ_tier"] == "full_buy"]
+    full_buy_op = [r for r in full_buy_rounds if r["has_operator"]]
+
+    # Economy threshold when buying Operator
+    op_only_snipers = [s for s in sniper_rows if s["weapon"] == "operator"]
+    op_team_loadouts = [float(s["team_avg_loadout"]) for s in op_only_snipers]
+    op_money_left = [int(s["money_left"]) for s in op_only_snipers]
+
+    # Operator win rate & first-kill impact
+    op_wins = sum(r["won"] for r in op_round_rows)
+    non_op_full_buy = [r for r in full_buy_rounds if not r["has_operator"]]
+    non_op_fb_wins = sum(r["won"] for r in non_op_full_buy)
+    sniper_fks = sum(s["first_kill_by_sniper"] for s in op_only_snipers)
+    sniper_fds = sum(s["first_death_by_sniper"] for s in op_only_snipers)
+    sniper_kills_total = sum(s["sniper_kills"] for s in op_only_snipers)
+    sniper_survived = sum(1 - s["died"] for s in op_only_snipers)
+
+    # Breakdown by holder (player + agent + weapon)
+    holder_acc: dict[tuple[str, str, str], dict] = defaultdict(
+        lambda: {"rounds": 0, "wins": 0, "kills": 0, "fks": 0, "fds": 0, "died": 0, "times": [], "callouts": Counter()}
+    )
+    for s in sniper_rows:
+        key = (s["player_name"], s["agent"], s["weapon"])
+        h = holder_acc[key]
+        h["rounds"] += 1
+        h["wins"] += s["round_won"]
+        h["kills"] += s["sniper_kills"]
+        h["fks"] += s["first_kill_by_sniper"]
+        h["fds"] += s["first_death_by_sniper"]
+        h["died"] += s["died"]
+        if s["first_action_t"] is not None:
+            h["times"].append(float(s["first_action_t"]))
+        c_lbl = s["first_action_callout"] or s["freeze_callout"]
+        if c_lbl:
+            h["callouts"][c_lbl] += 1
+
+    holders = []
+    for (pname, agent, weapon), h in sorted(
+        holder_acc.items(), key=lambda kv: (0 if kv[0][2] == "operator" else 1, -kv[1]["rounds"])
+    ):
+        rn = h["rounds"]
+        top_c = h["callouts"].most_common(2)
+        holders.append(
+            {
+                "player": pname,
+                "agent": agent,
+                "weapon": weapon,
+                "rounds": rn,
+                "roundWinCI": wilson_interval(h["wins"], rn).to_dict(),
+                "killsPerRound": round(h["kills"] / rn, 2),
+                "firstKillRate": round(h["fks"] / rn, 3),
+                "firstDeathRate": round(h["fds"] / rn, 3),
+                "survivalRate": round((rn - h["died"]) / rn, 3),
+                "medianFirstContactT": round(median(h["times"]), 1) if h["times"] else None,
+                "topCallouts": [{"callout": c, "count": cnt} for c, cnt in top_c],
+            }
+        )
+
+    # Spatial clustering of Sniper engagement / holding spots (using first_action or freeze fallback)
+    sniper_points: list[SpatialPoint] = []
+    sniper_series_seq: dict[str, list[str]] = defaultdict(list)
+    sniper_series_order: list[str] = []
+
+    for s in sniper_rows:
+        if s["weapon"] != "operator" and len(op_only_snipers) >= 3:
+            continue  # Focus spatial clusters on Operator when enough Op rounds exist
+        px = s["first_action_x"] if s["first_action_x"] is not None else s["freeze_x"]
+        py = s["first_action_y"] if s["first_action_y"] is not None else s["freeze_y"]
+        pt = s["first_action_t"] if s["first_action_t"] is not None else 5.0
+        clbl = s["first_action_callout"] or s["freeze_callout"] or "Unknown"
+        sid = s["series_id"]
+        if sid not in sniper_series_seq:
+            sniper_series_order.append(sid)
+        sniper_series_seq[sid].append(clbl)
+        if px is not None and py is not None:
+            sniper_points.append(
+                SpatialPoint(x=float(px), y=float(py), t=float(pt), series_id=sid, round_num=s["round_num"])
+            )
+
+    raw_op_clusters = cluster_spatial_points(
+        sniper_points,
+        radius_cm=850.0,
+        min_count=1 if len(sniper_points) < 4 else 2,
+        max_clusters=5,
+        callout_fn=lambda x, y: nearest_callout(mkey, x, y)[0],
+    )
+    op_spots = []
+    for cl in raw_op_clusters:
+        u, v = world_to_uv(mkey, cl.x, cl.y)
+        op_spots.append(
+            {
+                "callout": cl.callout,
+                "x": cl.x,
+                "y": cl.y,
+                "u": u,
+                "v": v,
+                "radiusCm": cl.radius,
+                "count": cl.count,
+                "share": round(cl.count / max(1, len(sniper_points)), 3),
+                "seriesCount": cl.series_count,
+                "medianT": cl.median_t,
+                "p25T": cl.p25_t,
+                "p75T": cl.p75_t,
+            }
+        )
+
+    # Paired Utility-to-Op Sync detection (the signature feature combining Blueprint A & B!)
+    sync_acc: dict[tuple[str, str, str], dict] = defaultdict(
+        lambda: {"count": 0, "times": [], "xs": [], "ys": [], "vxs": [], "vys": [], "category": "other"}
+    )
+    for s in sniper_rows:
+        if s["weapon"] != "operator" and len(op_only_snipers) >= 3:
+            continue
+        try:
+            paired = json.loads(s["paired_utils_json"] or "[]")
+        except Exception:
+            paired = []
+        seen_in_round: set[tuple[str, str, str]] = set()
+        for p in paired:
+            key = (p["agent"], p["ability"], p["callout"])
+            if key in seen_in_round:
+                continue
+            seen_in_round.add(key)
+            acc = sync_acc[key]
+            acc["count"] += 1
+            acc["times"].append(float(p["t"]))
+            acc["xs"].append(float(p["x"]))
+            acc["ys"].append(float(p["y"]))
+            acc["vxs"].append(float(p["vx"]))
+            acc["vys"].append(float(p["vy"]))
+            acc["category"] = p.get("category") or ability_category(p["ability"])
+
+    denom_op = max(1, len(op_only_snipers) if len(op_only_snipers) >= 3 else len(sniper_rows))
+    paired_syncs = []
+    for (agent, ab, callout_lbl), acc in sorted(sync_acc.items(), key=lambda kv: -kv[1]["count"])[:6]:
+        if acc["count"] < 2 and denom_op >= 4:
+            continue
+        mx = sum(acc["xs"]) / len(acc["xs"])
+        my = sum(acc["ys"]) / len(acc["ys"])
+        mvx = sum(acc["vxs"]) / len(acc["vxs"])
+        mvy = sum(acc["vys"]) / len(acc["vys"])
+        u, v = world_to_uv(mkey, mx, my)
+        du, dv = view_to_uv_delta(mkey, mvx, mvy, length_cm=1500.0)
+        paired_syncs.append(
+            {
+                "agent": agent,
+                "ability": ab,
+                "abilityLabel": ability_label(ab),
+                "category": acc["category"],
+                "callout": callout_lbl,
+                "count": acc["count"],
+                "shareOfOpRounds": round(acc["count"] / denom_op, 3),
+                "medianT": round(median(acc["times"]), 1),
+                "u": u,
+                "v": v,
+                "du": du,
+                "dv": dv,
+            }
+        )
+
+    # Utility Placement & Opening Ability Clusters (Blueprint A — strictly Cast Origin + Aim Ray)
+    casts_by_ab: dict[tuple[str, str], list[sqlite3.Row]] = defaultdict(list)
+    util_series_seq: dict[str, list[str]] = defaultdict(list)
+    util_series_order: list[str] = []
+    category_counts = Counter()
+
+    for c in cast_rows:
+        casts_by_ab[(c["agent"], c["ability"])].append(c)
+        category_counts[c["category"]] += 1
+        sid = c["series_id"]
+        if sid not in util_series_seq:
+            util_series_order.append(sid)
+        if c["t_round"] <= 20.0:
+            util_series_seq[sid].append(f"{c['ability']}@{c['callout']}")
+
+    utility_spots = []
+    for (agent, ab), rows in sorted(casts_by_ab.items(), key=lambda kv: -len(kv[1])):
+        if len(rows) < 2:
+            continue
+        pts = [
+            SpatialPoint(
+                x=float(r["x"]),
+                y=float(r["y"]),
+                vx=float(r["vx"]),
+                vy=float(r["vy"]),
+                t=float(r["t_round"]),
+                series_id=r["series_id"],
+                round_num=r["round_num"],
+            )
+            for r in rows
+        ]
+        clusters = cluster_spatial_points(
+            pts,
+            radius_cm=600.0,
+            min_count=2,
+            max_clusters=2,
+            callout_fn=lambda x, y: nearest_callout(mkey, x, y)[0],
+        )
+        for cl in clusters:
+            u, v = world_to_uv(mkey, cl.x, cl.y)
+            du, dv = view_to_uv_delta(mkey, cl.aim_vx, cl.aim_vy, length_cm=1500.0)
+            # Compute round win rate for rounds matching this cluster's callout
+            matching_rows = [r for r in rows if r["callout"] == cl.callout]
+            wr_k = sum(r["round_won"] for r in matching_rows)
+            wr_n = max(1, len(matching_rows))
+            op_pair_cnt = sum(r["team_has_op"] for r in matching_rows)
+            utility_spots.append(
+                {
+                    "agent": agent,
+                    "ability": ab,
+                    "abilityLabel": ability_label(ab),
+                    "category": ability_category(ab),
+                    "isPlaceable": ab in PLACEABLE_ABILITIES,
+                    "callout": cl.callout,
+                    "x": cl.x,
+                    "y": cl.y,
+                    "u": u,
+                    "v": v,
+                    "du": du,
+                    "dv": dv,
+                    "radiusCm": cl.radius,
+                    "aimCoherence": cl.aim_coherence,
+                    "count": cl.count,
+                    "seriesCount": cl.series_count,
+                    "medianT": cl.median_t,
+                    "p25T": cl.p25_t,
+                    "p75T": cl.p75_t,
+                    "roundWinRate": round(wr_k / wr_n, 3),
+                    "opPairedCount": op_pair_cnt,
+                }
+            )
+    utility_spots.sort(key=lambda s: (-s["count"], s["medianT"]))
+    utility_spots = utility_spots[:18]
+
+    # Walk-forward temporal repeatability validation (out-of-sample next-series check)
+    op_validation = walk_forward_repeatability(
+        [(sid, sniper_series_seq[sid]) for sid in sniper_series_order], min_prior_series=2
+    )
+    util_validation = walk_forward_repeatability(
+        [(sid, util_series_seq[sid]) for sid in util_series_order], min_prior_series=2
+    )
+
+    op_summary = {
+        "totalRounds": total_rounds,
+        "operatorRounds": len(op_round_rows),
+        "outlawRounds": len(outlaw_round_rows),
+        "marshalRounds": len(marshal_round_rows),
+        "fullBuyRounds": len(full_buy_rounds),
+        "opOnFullBuyRate": round(len(full_buy_op) / max(1, len(full_buy_rounds)), 4),
+        "opRateCI": wilson_interval(len(op_round_rows), total_rounds).to_dict(),
+        "opRoundWinCI": wilson_interval(op_wins, len(op_round_rows)).to_dict(),
+        "nonOpFullBuyWinCI": wilson_interval(non_op_fb_wins, len(non_op_full_buy)).to_dict(),
+        "sniperFirstKillCI": wilson_interval(sniper_fks, len(op_only_snipers)).to_dict(),
+        "sniperFirstDeathCI": wilson_interval(sniper_fds, len(op_only_snipers)).to_dict(),
+        "sniperKillsPerOpRound": round(sniper_kills_total / max(1, len(op_only_snipers)), 2),
+        "sniperSurvivalRate": round(sniper_survived / max(1, len(op_only_snipers)), 3),
+        "medianTeamLoadoutOnOp": round(median(op_team_loadouts), 0) if op_team_loadouts else 0,
+        "p25TeamLoadoutOnOp": round(percentile(op_team_loadouts, 25), 0) if op_team_loadouts else 0,
+        "medianMoneyLeftOnOp": round(median(op_money_left), 0) if op_money_left else 0,
+        "holders": holders,
+    }
+
+    counter_cards = _build_counter_recommendations(
+        team_name=trow["name"],
+        map_key=mkey,
+        side=side_l,
+        op_summary=op_summary,
+        op_spots=op_spots,
+        paired_syncs=paired_syncs,
+        utility_spots=utility_spots,
+        op_validation=op_validation,
+        util_validation=util_validation,
+    )
+
+    # Site plant distribution (when attacking or defending against plants)
+    plant_counts = Counter(r["plant_site"] for r in round_rows if r["plant_site"])
+    plant_times = [float(r["plant_time"]) for r in round_rows if r["plant_time"] is not None]
+
+    # Prepare compact 2D replays with UV pre-computed for instant Canvas/SVG playback
+    replays = []
+    for rr in replay_rows:
+        evs_raw = json.loads(rr["events_json"])
+        evs_uv = []
+        for e in evs_raw:
+            item = dict(e)
+            if "x" in e and "y" in e:
+                u, v = world_to_uv(mkey, e["x"], e["y"])
+                item["u"], item["v"] = u, v
+            if "vx" in e and "vy" in e and e.get("kind") == "ability":
+                du, dv = view_to_uv_delta(mkey, e["vx"], e["vy"], length_cm=1400.0)
+                item["du"], item["dv"] = du, dv
+            if "kx" in e and "ky" in e:
+                item["ku"], item["kv"] = world_to_uv(mkey, e["kx"], e["ky"])
+            if "vx" in e and "vy" in e and e.get("kind") == "kill":
+                item["vu"], item["vv"] = world_to_uv(mkey, e["vx"], e["vy"])
+            evs_uv.append(item)
+        replays.append(
+            {
+                "id": rr["id"],
+                "seriesId": rr["series_id"],
+                "roundNum": rr["round_num"],
+                "opponent": team_names.get(rr["opponent_id"], rr["opponent_id"]),
+                "side": rr["side"],
+                "hasOperator": bool(rr["has_operator"]),
+                "summary": rr["summary"],
+                "events": evs_uv,
+            }
+        )
+
+    map_meta = load_maps().get(mkey, {"name": mkey.title(), "key": mkey, "callouts": []})
+
+    return {
+        "team": {
+            "teamId": trow["team_id"],
+            "name": trow["name"],
+            "circuit": trow["circuit"],
+            "isCloud9": trow["team_id"] in (CLOUD9_VCT_ID, CLOUD9_GC_ID),
+        },
+        "map": {
+            "key": mkey,
+            "name": map_meta.get("name", mkey.title()),
+            "callouts": map_meta.get("callouts", []),
+        },
+        "side": side_l,
+        "phaseMaxT": phase_max_t,
+        "sample": {
+            "seriesCount": distinct_series,
+            "gamesCount": distinct_games,
+            "roundsCount": total_rounds,
+            "roundWinCI": wilson_interval(wins, total_rounds).to_dict(),
+            "confidenceTier": confidence_tier(total_rounds),
+            "abilityCastsAnalyzed": len(cast_rows),
+        },
+        "counterCards": counter_cards,
+        "operatorProfile": op_summary,
+        "operatorSpots": op_spots,
+        "pairedUtilitySyncs": paired_syncs,
+        "utilitySpots": utility_spots,
+        "utilityCategoryMix": dict(category_counts),
+        "plantProfile": {
+            "sites": dict(plant_counts),
+            "medianPlantTime": round(median(plant_times), 1) if plant_times else None,
+        },
+        "validation": {
+            "operatorWalkForward": op_validation,
+            "utilityWalkForward": util_validation,
+            "spatialHonestyNote": "All utility coordinates show exact caster position and aim ray at cast time from GRID's ability supplement; landing spots are never fabricated.",
+        },
+        "replays": replays,
+    }
+
+
+def compare_matchup(
+    db_path: str,
+    our_team_id: str,
+    opponent_team_id: str,
+    map_key: str,
+    our_side: str = "attacker",
+) -> dict:
+    """Head-to-head matchup: Our side (e.g., Cloud9 Attack) vs Opponent side (e.g., G2 Defense)."""
+    opp_side = "defender" if our_side == "attacker" else "attacker"
+    ours = build_team_map_report(db_path, our_team_id, map_key, side=our_side)
+    opp = build_team_map_report(db_path, opponent_team_id, map_key, side=opp_side)
+
+    # Identify direct callout collisions: where our opening utility/sniper meets their sniper/setup
+    opp_callouts = {s["callout"]: s for s in opp["operatorSpots"]}
+    our_util_callouts = {u["callout"]: u for u in ours["utilitySpots"]}
+    collisions = []
+    for callout, osp in opp_callouts.items():
+        if callout in our_util_callouts:
+            u = our_util_callouts[callout]
+            collisions.append(
+                {
+                    "callout": callout,
+                    "opponentThreat": f"Operator spot ({osp['count']} rounds, ~{osp['medianT']}s)",
+                    "ourExistingTool": f"{u['agent'].title()} {u['abilityLabel']} ({u['count']} casts, ~{u['medianT']}s)",
+                    "timingDeltaSec": round(u["medianT"] - osp["medianT"], 1),
+                    "verdict": "CONTESTED_EARLY" if u["medianT"] <= osp["medianT"] + 2.0 else "LATE_RESPONSE",
+                }
+            )
+
+    return {
+        "map": map_key.lower(),
+        "ourSide": our_side,
+        "opponentSide": opp_side,
+        "ours": {
+            "team": ours["team"],
+            "sample": ours["sample"],
+            "opRate": ours["operatorProfile"]["opRateCI"],
+            "topUtilitySpots": ours["utilitySpots"][:5],
+        },
+        "opponent": {
+            "team": opp["team"],
+            "sample": opp["sample"],
+            "opRate": opp["operatorProfile"]["opRateCI"],
+            "topOperatorSpots": opp["operatorSpots"][:4],
+            "pairedUtilitySyncs": opp["pairedUtilitySyncs"][:4],
+        },
+        "counterCards": opp["counterCards"],
+        "calloutCollisions": collisions,
+    }
+
+
+def compute_league_benchmark(db_path: str) -> dict:
+    """Compute corpus-wide walk-forward validation across all teams with >=4 series on a map.
+
+    This produces real, reproducible out-of-sample accuracy metrics (never hand-estimated).
+    """
+    with _connect(db_path) as conn:
+        op_rows = conn.execute(
+            """
+            SELECT team_id, map, side, series_id, scheduled_start,
+                   COALESCE(first_action_callout, freeze_callout) AS callout
+            FROM sniper_rounds
+            WHERE weapon = 'operator' AND COALESCE(first_action_callout, freeze_callout) IS NOT NULL
+            ORDER BY team_id, map, side, scheduled_start ASC, series_id ASC
+            """
+        ).fetchall()
+
+        util_rows = conn.execute(
+            """
+            SELECT team_id, map, side, series_id, scheduled_start,
+                   ability || '@' || callout AS token
+            FROM ability_casts
+            WHERE t_round <= 20.0
+            ORDER BY team_id, map, side, scheduled_start ASC, series_id ASC
+            """
+        ).fetchall()
+
+    def _agg_wf(rows, col_key: str) -> dict:
+        grouped: dict[tuple[str, str, str], list[tuple[str, list[str]]]] = {}
+        tmp: dict[tuple[str, str, str], dict[str, list[str]]] = defaultdict(lambda: defaultdict(list))
+        order: dict[tuple[str, str, str], list[str]] = defaultdict(list)
+        for r in rows:
+            gkey = (r["team_id"], r["map"], r["side"])
+            sid = r["series_id"]
+            if sid not in tmp[gkey]:
+                order[gkey].append(sid)
+            tmp[gkey][sid].append(r[col_key])
+        for gkey, sids in order.items():
+            grouped[gkey] = [(sid, tmp[gkey][sid]) for sid in sids]
+
+        tot_eval = tot_top1 = tot_top2 = 0
+        baselines = []
+        cohorts = 0
+        for gkey, seq in grouped.items():
+            wf = walk_forward_repeatability(seq, min_prior_series=2)
+            if wf["evaluatedSeries"] > 0:
+                cohorts += 1
+                tot_eval += wf["evaluatedSeries"]
+                tot_top1 += wf["top1Hits"]
+                tot_top2 += wf["top2Hits"]
+                baselines.append(wf["randomTop2Baseline"])
+
+        w1 = wilson_interval(tot_top1, tot_eval)
+        w2 = wilson_interval(tot_top2, tot_eval)
+        avg_base = sum(baselines) / len(baselines) if baselines else 0.0
+        return {
+            "teamMapCohorts": cohorts,
+            "evaluatedNextSeries": tot_eval,
+            "top1Wilson": w1.to_dict(),
+            "top2Wilson": w2.to_dict(),
+            "avgRandomTop2Baseline": round(avg_base, 4),
+            "liftVsRandom": round(w2.rate - avg_base, 4) if tot_eval else 0.0,
+        }
+
+    return {
+        "operatorSpotRepeatability": _agg_wf(op_rows, "callout"),
+        "openingUtilityRepeatability": _agg_wf(util_rows, "token"),
+    }

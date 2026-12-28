@@ -1,0 +1,287 @@
+export interface WilsonCI {
+  k: number;
+  n: number;
+  rate: number;
+  low: number;
+  high: number;
+}
+
+export interface OverviewData {
+  mode: string;
+  builtAt: string | null;
+  seriesProcessed: number;
+  teamRounds: number;
+  sniperRounds: number;
+  abilityCasts: number;
+  replaysStored: number;
+  teamsIndexed: number;
+  maps: { map: string; games: number }[];
+}
+
+export interface TeamItem {
+  teamId: string;
+  name: string;
+  circuit: string;
+  seriesCount: number;
+  gamesPlayed: number;
+  teamRounds: number;
+  opRounds: number;
+  outlawRounds: number;
+  opRate: number;
+  roundWinRate: number;
+  isCloud9: boolean;
+}
+
+export interface TeamMapItem {
+  map: string;
+  games: number;
+  seriesCount: number;
+  rounds: number;
+  roundWinRate: number;
+  opRounds: number;
+  defOpRounds: number;
+  atkOpRounds: number;
+}
+
+export interface CounterCard {
+  priority: number;
+  tag: string;
+  severity: 'HIGH' | 'MEDIUM' | 'LOW';
+  headline: string;
+  action: string;
+  evidence: string;
+  confidence: string;
+  repeatability: string;
+  focusCallout: string | null;
+  focusUv: [number, number] | null;
+}
+
+export interface SniperHolder {
+  player: string;
+  agent: string;
+  weapon: string;
+  rounds: number;
+  roundWinCI: WilsonCI;
+  killsPerRound: number;
+  firstKillRate: number;
+  firstDeathRate: number;
+  survivalRate: number;
+  medianFirstContactT: number | null;
+  topCallouts: { callout: string; count: number }[];
+}
+
+export interface OperatorSpot {
+  callout: string;
+  x: number;
+  y: number;
+  u: number;
+  v: number;
+  radiusCm: number;
+  count: number;
+  share: number;
+  seriesCount: number;
+  medianT: number;
+  p25T: number;
+  p75T: number;
+}
+
+export interface PairedUtilitySync {
+  agent: string;
+  ability: string;
+  abilityLabel: string;
+  category: string;
+  callout: string;
+  count: number;
+  shareOfOpRounds: number;
+  medianT: number;
+  u: number;
+  v: number;
+  du: number;
+  dv: number;
+}
+
+export interface UtilitySpot {
+  agent: string;
+  ability: string;
+  abilityLabel: string;
+  category: string;
+  isPlaceable: boolean;
+  callout: string;
+  x: number;
+  y: number;
+  u: number;
+  v: number;
+  du: number;
+  dv: number;
+  radiusCm: number;
+  aimCoherence: number;
+  count: number;
+  seriesCount: number;
+  medianT: number;
+  p25T: number;
+  p75T: number;
+  roundWinRate: number;
+  opPairedCount: number;
+}
+
+export interface WalkForwardResult {
+  evaluatedSeries: number;
+  top1Hits: number;
+  top2Hits: number;
+  top1Rate: number;
+  top2Rate: number;
+  top2Wilson: WilsonCI;
+  randomTop2Baseline?: number;
+  liftVsRandom?: number;
+  status: string;
+}
+
+export interface ReplayEvent {
+  t: number;
+  kind: 'spawn' | 'ability' | 'kill' | 'plant';
+  teamId?: string;
+  side?: string;
+  player?: string;
+  agent?: string;
+  ability?: string;
+  category?: string;
+  callout?: string;
+  killer?: string;
+  victim?: string;
+  weapon?: string;
+  firstKill?: boolean;
+  site?: string;
+  u?: number;
+  v?: number;
+  du?: number;
+  dv?: number;
+  ku?: number;
+  kv?: number;
+  vu?: number;
+  vv?: number;
+}
+
+export interface RoundReplay {
+  id: number;
+  seriesId: string;
+  roundNum: number;
+  opponent: string;
+  side: string;
+  hasOperator: boolean;
+  summary: string;
+  events: ReplayEvent[];
+}
+
+export interface MapCallout {
+  region: string;
+  superRegion: string;
+  label: string;
+  x: number;
+  y: number;
+  u: number;
+  v: number;
+}
+
+export interface TeamMapReport {
+  team: {
+    teamId: string;
+    name: string;
+    circuit: string;
+    isCloud9: boolean;
+  };
+  map: {
+    key: string;
+    name: string;
+    callouts: MapCallout[];
+  };
+  side: string;
+  phaseMaxT: number;
+  sample: {
+    seriesCount: number;
+    gamesCount: number;
+    roundsCount: number;
+    roundWinCI: WilsonCI;
+    confidenceTier: string;
+    abilityCastsAnalyzed: number;
+  };
+  counterCards: CounterCard[];
+  operatorProfile: {
+    totalRounds: number;
+    operatorRounds: number;
+    outlawRounds: number;
+    marshalRounds: number;
+    fullBuyRounds: number;
+    opOnFullBuyRate: number;
+    opRateCI: WilsonCI;
+    opRoundWinCI: WilsonCI;
+    nonOpFullBuyWinCI: WilsonCI;
+    sniperFirstKillCI: WilsonCI;
+    sniperFirstDeathCI: WilsonCI;
+    sniperKillsPerOpRound: number;
+    sniperSurvivalRate: number;
+    medianTeamLoadoutOnOp: number;
+    p25TeamLoadoutOnOp: number;
+    medianMoneyLeftOnOp: number;
+    holders: SniperHolder[];
+  };
+  operatorSpots: OperatorSpot[];
+  pairedUtilitySyncs: PairedUtilitySync[];
+  utilitySpots: UtilitySpot[];
+  utilityCategoryMix: Record<string, number>;
+  plantProfile: {
+    sites: Record<string, number>;
+    medianPlantTime: number | null;
+  };
+  validation: {
+    operatorWalkForward: WalkForwardResult;
+    utilityWalkForward: WalkForwardResult;
+    spatialHonestyNote: string;
+  };
+  replays: RoundReplay[];
+}
+
+export interface MatchupReport {
+  map: string;
+  ourSide: string;
+  opponentSide: string;
+  ours: {
+    team: { teamId: string; name: string; circuit: string };
+    sample: { roundsCount: number; gamesCount: number; roundWinCI: WilsonCI };
+    opRate: WilsonCI;
+    topUtilitySpots: UtilitySpot[];
+  };
+  opponent: {
+    team: { teamId: string; name: string; circuit: string };
+    sample: { roundsCount: number; gamesCount: number; roundWinCI: WilsonCI };
+    opRate: WilsonCI;
+    topOperatorSpots: OperatorSpot[];
+    pairedUtilitySyncs: PairedUtilitySync[];
+  };
+  counterCards: CounterCard[];
+  calloutCollisions: {
+    callout: string;
+    opponentThreat: string;
+    ourExistingTool: string;
+    timingDeltaSec: number;
+    verdict: string;
+  }[];
+}
+
+export interface LeagueBenchmark {
+  operatorSpotRepeatability: {
+    teamMapCohorts: number;
+    evaluatedNextSeries: number;
+    top1Wilson: WilsonCI;
+    top2Wilson: WilsonCI;
+    avgRandomTop2Baseline: number;
+    liftVsRandom: number;
+  };
+  openingUtilityRepeatability: {
+    teamMapCohorts: number;
+    evaluatedNextSeries: number;
+    top1Wilson: WilsonCI;
+    top2Wilson: WilsonCI;
+    avgRandomTop2Baseline: number;
+    liftVsRandom: number;
+  };
+}
