@@ -2,7 +2,7 @@ import React from 'react';
 import { ArrowUpRight, ShieldCheck } from 'lucide-react';
 import type { LeagueBenchmark, MatchupReport, TeamMapReport } from '../types';
 import { wfChip, wfForTag } from '../brief';
-import { pct } from '../format';
+import { ciRange, pct } from '../format';
 import { calibration } from '../lib/calibration';
 import { CiWhisker } from './CiWhisker';
 
@@ -46,9 +46,32 @@ export const ScoutPanel: React.FC<Props> = ({
     <div className="pane-body">
       <button type="button" className={`wf-pill is-${calib.tone}`} onClick={onOpenMethodology} title={calib.tooltip}>
         <ShieldCheck size={14} aria-hidden="true" />
-        <span className="wf-pill-k">Walk-forward</span>
-        <span className="wf-pill-v">{calib.headline}</span>
+        <span className="wf-pill-head">
+          <span className="wf-pill-k">Walk-forward</span>
+          <span className="wf-pill-v">{calib.headline}</span>
+        </span>
         <ArrowUpRight size={12} className="wf-pill-go" aria-label="Open Methodology" />
+        {calib.rows.map((r) => (
+          <span key={r.label} className="wf-row">
+            <span>{r.label}</span>
+            <b className="num" title="Next series where a top-2 pick from earlier series showed up">
+              {r.hits}/{r.n}
+            </b>
+            <CiWhisker
+              ci={r.ci}
+              baseline={r.chance}
+              tone={r.beatsChance ? 'valid' : 'neutral'}
+              readout="none"
+              width={56}
+              label={`${r.label} top-2 hit rate`}
+            />
+            <span className="num">CI {ciRange(r.ci)}</span>
+            <span className="num">
+              chance {pct(r.chance)}
+              {r.mapMeta !== null && ` · meta ${pct(r.mapMeta)}`}
+            </span>
+          </span>
+        ))}
       </button>
 
       <ol className="brief">

@@ -5,7 +5,7 @@
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-Zero--Login%20Preview-00AEEF?style=flat-square)](https://keyrook-labs.github.io/countercall/)
 [![Category 1](https://img.shields.io/badge/Cloud9%20x%20JetBrains-Category%201%20VAL%2FGC-FF4655?style=flat-square)](https://cloud9.devpost.com/)
 [![JetBrains Tools](https://img.shields.io/badge/Built%20with-JetBrains%20Air%20%26%20IDE-6B57FF?style=flat-square)](docs_dev/JETBRAINS_AI_WORKFLOW.md)
-[![Tests](https://img.shields.io/badge/Tests-125%20Passing-2DD4A8?style=flat-square)](#run-tests)
+[![Tests](https://img.shields.io/badge/Tests-145%20Passing-2DD4A8?style=flat-square)](#run-tests)
 [![Spatial Honesty](https://img.shields.io/badge/Spatial-Cast%20Origin%20%2B%20Aim%20Ray-E5A93C?style=flat-square)](docs_dev/METHODOLOGY.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](LICENSE)
 
@@ -13,23 +13,30 @@
 >
 > **Built for Cloud9 × JetBrains: Sky's The Limit 2026 (Category 1: VALORANT / Game Changers)** — unifying both featured blueprints (*Utility Placement & Ability Analysis Engine* + *Operator Tendency & Sniper Profiler*) with **Tactical Timeout Mode**, **Interactive Execute Stress-Testing**, **2D Round Replay**, and strict **out-of-sample walk-forward validation**.
 
-![CounterCall VCT Masters Scout Workbench with Operator Tendency Map, Utility-to-Op Sync, Tactical Timeout Mode & Execute Stress-Test](docs_dev/screenshot-scout.png)
+![CounterCall Scout workbench on the synthetic demo, Aurora Red GC on Lotus defense: walk-forward scores with Wilson intervals, a replay paused on an Operator first contact, and stacked event markers on the round clock](docs_dev/screenshot-scout.png)
 
 ![CounterCall 60s Tactical Timeout Clock in the final 10s: OP ALERT, UTILITY COUNTER and EXECUTE CALL cadence strip with sample sizes and Wilson CIs](docs_dev/screenshot-timeout.png)
 
 ![Execute Lab playback on synthetic Haven defense: the squad marker crosses a recorded Operator sightline wedge at C Garage while its −15 term lights up in 100 − 15 − 12 − 6 − 6 = 61](docs_dev/screenshot-execute.png)
 
-![A4 landscape Coach Binder page for synthetic Helios Five on Pearl: defense and attack minimaps with Operator aim wedges and lettered paired setups, three voice callouts with sample sizes and Wilson CIs, timeout Op probabilities, walk-forward status and Op holders](docs_dev/screenshot-dossier.png)
+![A4 landscape Coach Binder page for synthetic Aurora Red GC on Lotus: defense and attack minimaps with Operator aim wedges and lettered paired setups, three voice callouts with sample sizes and Wilson CIs, timeout Op probabilities, walk-forward scores for both sides and Op holders](docs_dev/screenshot-dossier.png)
 
 **Shareable coach view:** every view syncs to the URL (`?team=SYN-AUR&map=split&side=defender&bucket=eco`), and **Copy view link** next to **Copy brief** puts that permalink on the clipboard for Discord. Unknown teams, maps, sides or buckets fall back to the defaults, and the `#/dossier` hash route is left untouched.
 
 ---
 
+## New in v0.9
+
+- **Walk-forward scores in the zero-login demo.** Aurora Red GC and Helios Five now play four series on each of their primary maps, with a few scripted changes of look, so the last two series are predicted from the earlier ones and some predictions miss. The default view (Aurora Red GC, Lotus defense) reads **Op spot 1/2** (95% CI 9–91%, chance 50%) and **Utility 2/2** (34–100%, chance 58%). The Scout pill shows hits, interval, chance and series count, and the dossier scores both sides.
+- **Operator wedges on both sides of the first-click dossier.** Pressing **Dossier** with no query string opens Lotus, Ascent and Haven, each with defense and attack aim wedges.
+- **Replay markers no longer cover each other.** They stack in three lanes with a stem to their exact time, and slide sideways only when all lanes are full.
+- **Walk-forward leak fixed.** In the report's utility test, a series whose first recorded cast came after 20s could be listed more than once and scored against itself. Each series is now listed once. The corpus benchmark below was computed separately and did not have this fault.
+
 ## New in v0.8
 
 - **Coach Binder (`#/dossier`).** One A4 landscape page per map. The defense and attack minimaps draw the Operator's recorded aim as a wedge (only where at least two aims are within 20° of each other) and letter up to three paired setups. The side column holds up to three voice callouts with sample size and Wilson 95% CI, the timeout Op probability table, walk-forward repeatability and the Op holders.
 - **Replay event seek.** Every recorded cast, kill and plant is a marker on the round clock. Clicking one jumps to 1.5s before it, and a strip on the map names the live event and counts down to the next.
-- **Walk-forward status on the Scout panel.** It shows the team's next-series hit rate against chance, falls back to a labelled league score, or says why there is no score. Scoring needs three series on a map-side and the synthetic demo has at most two, so the demo always reads *Not scored*.
+- **Walk-forward status on the Scout panel.** It shows the team's next-series hit rate against chance, falls back to a labelled league score, or says why there is no score. Scoring needs three series on a map-side.
 
 ---
 
@@ -125,10 +132,10 @@ cd web && npm install && npm run build && cd ..
 ## Run Tests
 
 ```bash
-# Backend ingest, statistical, map-pool, API, timeout, stress-test, sightline & license tests (36 tests)
+# Backend ingest, statistics, map-pool, API, timeout, stress-test, sightline, synthetic walk-forward & license tests (44 tests)
 .venv/bin/pytest -v
 
-# Frontend typecheck, golden parity, execute playback, replay event seek, walk-forward status, dossier, map-pool, timeout clock, permalink & license boundary tests (89 tests)
+# Frontend typecheck, golden parity, execute playback, replay event seek and marker lanes, walk-forward, dossier, map-pool, timeout clock, permalink & license boundary tests (101 tests)
 cd web && npm run typecheck && npm test
 ```
 

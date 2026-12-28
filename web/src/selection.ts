@@ -1,4 +1,4 @@
-import type { TeamItem } from './types';
+import type { TeamItem, TeamMapItem } from './types';
 
 export function byVolume(a: TeamItem, b: TeamItem): number {
   return b.gamesPlayed - a.gamesPlayed || b.opRounds - a.opRounds || a.name.localeCompare(b.name);
@@ -23,4 +23,9 @@ export function pickDefaultTeams(
     sorted[0] ??
     null;
   return { squadId: squad?.teamId ?? null, scoutId: scout?.teamId ?? null };
+}
+
+/** The map a team opens on, and so page 1 of its dossier: most played, then most Operator rounds. */
+export function pickDefaultMap(maps: TeamMapItem[]): string {
+  return [...maps].sort((a, b) => b.games - a.games || b.opRounds - a.opRounds)[0]?.map ?? '';
 }

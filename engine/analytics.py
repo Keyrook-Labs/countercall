@@ -738,10 +738,11 @@ def build_team_map_report(
     for c in cast_rows:
         casts_by_ab[(c["agent"], c["ability"])].append(c)
         category_counts[c["category"]] += 1
-        sid = c["series_id"]
-        if sid not in util_series_seq:
-            util_series_order.append(sid)
         if c["t_round"] <= 20.0:
+            # Listed once, when its first opening cast appears: a repeated series would be scored against itself.
+            sid = c["series_id"]
+            if sid not in util_series_seq:
+                util_series_order.append(sid)
             util_series_seq[sid].append(f"{c['ability']}@{c['callout']}")
 
     utility_spots = []

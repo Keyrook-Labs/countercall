@@ -1,8 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { reportKey, type SyntheticBundle } from './api';
+import { fetchMapPool, reportKey, type SyntheticBundle } from './api';
 import syntheticBundle from './data/synthetic-bundle.json';
-import { DOSSIER_SETUPS, buildDossierLink, composeDossier, parseDossierHash, voiceCallouts } from './dossier';
+import {
+  DOSSIER_SETUPS,
+  SYNTHETIC_WATERMARK,
+  buildDossierLink,
+  composeDossier,
+  dossierMaps,
+  loadDossier,
+  parseDossierHash,
+  voiceCallouts,
+} from './dossier';
 import { parseViewSearch } from './lib/urlState';
+import { pickDefaultMap, pickDefaultTeams } from './selection';
 
 const BUNDLE = syntheticBundle as unknown as SyntheticBundle;
 const report = (team: string, map: string, side: 'defender' | 'attacker') => BUNDLE.reports[reportKey(team, map, side)] ?? null;
@@ -30,7 +40,7 @@ describe('dossier voice callouts', () => {
       expect(p.callouts.length).toBeLessThanOrEqual(3);
       for (const c of p.callouts) {
         expect(c.evidence).toMatch(/\d+\/\d+ [\w ]*rds \(CI \d+–\d+%\)/);
-        expect(c.wf).toBe('WF: no prior series');
+        expect(c.wf).toMatch(/^WF(: no prior series| top-2 \d+\/\d+)$/);
         expect(`${c.say} ${c.evidence}`).not.toMatch(/undefined|NaN|null/);
       }
     }
@@ -44,7 +54,7 @@ describe('dossier voice callouts', () => {
   });
 
   it('says "sniper", not "Op", when the perch pools Outlaw buys', () => {
-    const base = report('SYN-KRN', 'ascent', 'defender');
+    const base = report('SYN-AUR', 'bind', 'attacker');
     expect(base.operatorProfile.operatorRounds).toBeLessThan(3);
     const [anchor] = voiceCallouts(base, null);
     expect(anchor.say).toMatch(/^Their sniper plays /);
@@ -67,14 +77,21 @@ describe('dossier voice callouts', () => {
 });
 
 describe('dossier binder page', () => {
-  it('letters the drawn setups in report order and explains an unscored walk-forward', () => {
+  it('letters the drawn setups in report order and scores or explains each walk-forward', () => {
     for (const p of PAGES) {
       for (const s of [p.defense, p.attack]) {
         const syncs = s.report!.pairedUtilitySyncs.slice(0, DOSSIER_SETUPS);
         expect(s.setups.map((x) => x.letter)).toEqual(['A', 'B', 'C'].slice(0, syncs.length));
         expect(s.setups.map((x) => x.from)).toEqual(syncs.map((x) => x.callout));
-        expect(s.walkForward).toEqual([]);
-        expect(s.walkForwardNote).toMatch(/^Not scored: needs 3\+ series/);
+        if (s.report!.sample.seriesCount < 3) {
+          expect(s.walkForward).toEqual([]);
+          expect(s.walkForwardNote).toMatch(/^Not scored: needs 3\+ series/);
+        } else if (s.walkForward.length) {
+          expect(s.walkForwardNote).toBeNull();
+          for (const w of s.walkForward) expect(w.n).toBeGreaterThan(0);
+        } else {
+          expect(s.walkForwardNote).toMatch(/^Not scored: /);
+        }
       }
     }
   });
@@ -92,5 +109,47 @@ describe('dossier binder page', () => {
     expect(link.pathname).toBe('/countercall/');
     expect(parseDossierHash(link.hash)).toEqual(params);
     expect(parseViewSearch(link.search)).toMatchObject({ team: 'SYN-KRN', map: 'pearl' });
+  });
+});
+
+/** What the top bar's Dossier button opens for a team with its default map, no squad chosen. */
+async function firstClickDossier(teamId: string) {
+  const selected = pickDefaultMap(BUNDLE.teamMaps[teamId]);
+  const pool = await fetchMapPool(teamId, null);
+  const maps = dossierMaps(selected, pool.maps.map((m) => m.map));
+  return loadDossier({ teamId, maps, vsTeamId: null }, BUNDLE.teams, true, undefined, BUNDLE.benchmark);
+}
+
+describe('first-click demo dossier', () => {
+  it('opens on Aurora Red GC · Lotus with Operator wedges and walk-forward on both sides', async () => {
+    const { squadId, scoutId } = pickDefaultTeams(BUNDLE.teams);
+    expect([squadId, scoutId]).toEqual([null, 'SYN-AUR']);
+    const dossier = await firstClickDossier(scoutId!);
+    expect(dossier.watermark).toBe(SYNTHETIC_WATERMARK);
+    expect(dossier.pages.map((p) => p.mapKey)).toEqual(['lotus', 'ascent', 'haven']);
+    for (const page of dossier.pages) {
+      for (const side of [page.defense, page.attack]) {
+        expect(side.walkForward.map((w) => `${w.label} n=${w.n}`)).toEqual(['Op spot n=2', 'Utility n=2']);
+        expect(side.walkForwardNote).toBeNull();
+      }
+    }
+    const [lotus] = dossier.pages;
+    for (const side of [lotus.defense, lotus.attack]) {
+      expect(side.report!.operatorSpots.some((o) => o.sightline)).toBe(true);
+      expect(side.topSpots[0].wedge).toMatch(/^\d+\/\d+ aims$/);
+    }
+  });
+
+  it('keeps Helios Five · Pearl rich', async () => {
+    const [pearl] = (await firstClickDossier('SYN-KRN')).pages;
+    expect(pearl.mapKey).toBe('pearl');
+    for (const side of [pearl.defense, pearl.attack]) {
+      expect(side.topSpots.length).toBeGreaterThanOrEqual(2);
+      expect(side.topSpots[0].wedge).not.toBeNull();
+      expect(side.setups).toHaveLength(DOSSIER_SETUPS);
+      expect(side.walkForward).toHaveLength(2);
+    }
+    expect(pearl.callouts).toHaveLength(3);
+    for (const c of pearl.callouts) expect(c.wf).toMatch(/^WF top-2 \d\/2$/);
   });
 });

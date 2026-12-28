@@ -4,13 +4,18 @@ import syntheticBundle from '../data/synthetic-bundle.json';
 import type { MapCallout, ReplayEvent } from '../types';
 import {
   CALLOUT_WINDOW_S,
+  MARKER_LANES,
+  MARKER_SIZE,
   SEEK_LEAD_S,
   abilityName,
   activeCallouts,
+  layoutMarkers,
+  markerTop,
   nearestCallout,
   nextCallout,
   replayTimeline,
   seekTime,
+  type MarkerSpot,
   type ReplayContext,
 } from './replayEvents';
 
@@ -169,5 +174,92 @@ describe('marker seek', () => {
       }
     }
     expect(contacts).toBeGreaterThan(0);
+  });
+});
+
+/** Pairs of hit boxes that overlap; a marker is drawn centred on x at the top of its lane. */
+function collisions(spots: MarkerSpot[]): number {
+  let n = 0;
+  for (let i = 0; i < spots.length; i++)
+    for (let j = i + 1; j < spots.length; j++) {
+      const dx = Math.abs(spots[i].x - spots[j].x);
+      const dy = Math.abs(markerTop(spots[i].lane) - markerTop(spots[j].lane));
+      if (dx < MARKER_SIZE - 1e-6 && dy < MARKER_SIZE - 1e-6) n++;
+    }
+  return n;
+}
+
+/** Round-clock track width at 1280×800. */
+const TRACK = 954;
+
+describe('marker lanes', () => {
+  const mk = (id: number, t: number, kind: 'ability' | 'kill' | 'plant' = 'ability') => ({ id, t, kind });
+  const nudged = (spots: MarkerSpot[]) => spots.filter((s) => Math.abs(s.x - s.anchorX) > 1e-6);
+
+  it('stacks closely timed casts into lanes without moving them', () => {
+    const spots = layoutMarkers([mk(0, 8.2), mk(1, 8.2), mk(2, 8.4)], 25, TRACK);
+    expect(spots.map((s) => s.lane)).toEqual([1, 2, 0]);
+    expect(nudged(spots)).toEqual([]);
+    expect(collisions(spots)).toBe(0);
+    expect(spots[0].anchorX).toBeCloseTo((8.2 / 25) * TRACK, 6);
+  });
+
+  it('gives a kill or the plant the top lane', () => {
+    const spots = layoutMarkers([mk(0, 9.7), mk(1, 9.7, 'kill'), mk(2, 9.8), mk(3, 40, 'plant')], 45, TRACK);
+    expect(spots.map((s) => [s.id, s.lane])).toEqual([[0, 1], [1, 0], [2, 2], [3, 0]]);
+    expect(collisions(spots)).toBe(0);
+  });
+
+  it('slides a marker right only when every lane is taken, keeping its true time', () => {
+    const spots = layoutMarkers([0, 1, 2, 3, 4].map((id) => mk(id, 8.2)), 25, TRACK);
+    expect(nudged(spots).map((s) => s.id)).toEqual([MARKER_LANES, MARKER_LANES + 1]);
+    for (const s of nudged(spots)) {
+      expect(s.x - s.anchorX).toBeCloseTo(MARKER_SIZE, 6);
+      expect(s.anchorX).toBeCloseTo((8.2 / 25) * TRACK, 6);
+    }
+    expect(collisions(spots)).toBe(0);
+  });
+
+  it('keeps a burst at the end of the round inside the track', () => {
+    const spots = layoutMarkers(Array.from({ length: 9 }, (_, id) => mk(id, 25)), 25, TRACK);
+    expect(collisions(spots)).toBe(0);
+    for (const s of spots) expect(s.x).toBeLessThanOrEqual(TRACK);
+    expect(Math.min(...spots.map((s) => s.x))).toBeCloseTo(TRACK - 2 * MARKER_SIZE, 6);
+  });
+
+  it('tightens the spacing instead of spilling off a track too narrow for every marker', () => {
+    const spots = layoutMarkers(Array.from({ length: 30 }, (_, id) => mk(id, 1)), 25, 60);
+    for (const s of spots) {
+      expect(s.x).toBeGreaterThanOrEqual(0);
+      expect(s.x).toBeLessThanOrEqual(60);
+    }
+    expect(new Set(spots.map((s) => `${s.lane}:${s.x.toFixed(3)}`)).size).toBe(30);
+  });
+
+  it('lays out the same way whatever order the events arrive in', () => {
+    const events = [mk(0, 4.3), mk(1, 4.3), mk(2, 6.4), mk(3, 6.6, 'kill'), mk(4, 6.6), mk(5, 50.8, 'plant')];
+    expect(layoutMarkers([...events].reverse(), 53, TRACK)).toEqual(layoutMarkers(events, 53, TRACK));
+  });
+
+  it('leaves no marker covered in any demo replay, from phone width to 1280×800', () => {
+    let replays = 0;
+    let markers = 0;
+    for (const report of Object.values(BUNDLE.reports)) {
+      const ctx = { callouts: report.map.callouts, scoutedTeamId: report.team.teamId, syncs: report.pairedUtilitySyncs };
+      for (const replay of report.replays) {
+        const timeline = replayTimeline(replay.events, ctx);
+        // Same clock span as the workbench.
+        const domain = Math.max(25, Math.ceil(Math.max(...replay.events.map((e) => e.t)) + 2));
+        for (const width of [144, 500, TRACK]) {
+          const spots = layoutMarkers(timeline, domain, width);
+          expect(spots).toHaveLength(timeline.length);
+          expect(collisions(spots)).toBe(0);
+        }
+        replays++;
+        markers += timeline.length;
+      }
+    }
+    expect(replays).toBeGreaterThan(100);
+    expect(markers).toBeGreaterThan(1000);
   });
 });

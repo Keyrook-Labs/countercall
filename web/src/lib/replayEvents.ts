@@ -133,6 +133,59 @@ export function nextCallout(timeline: ReplayCallout[], t: number, leadS = SEEK_L
   return ahead.find((c) => c.tone === 'sniper' && c.t - t <= leadS + EPS) ?? ahead[0] ?? null;
 }
 
+/** Round-clock marker hit box and its three stacked lanes, which start under the tick labels (px). */
+export const MARKER_SIZE = 11;
+export const MARKER_LANES = 3;
+export const MARKER_TOP = 13;
+
+export const markerTop = (lane: number) => MARKER_TOP + lane * MARKER_SIZE;
+
+export interface MarkerSpot {
+  id: number;
+  lane: number;
+  /** Centre of the hit box, px from the track's left edge. */
+  x: number;
+  /** The event's true time on the axis. `x` differs only when all lanes were taken there. */
+  anchorX: number;
+}
+
+/**
+ * Stack replay markers so no two hit boxes overlap. Kills and the plant prefer the top lane, casts the
+ * lower two; a marker takes any free lane, and slides right only when none is free. Returned in time order.
+ */
+export function layoutMarkers(
+  timeline: Pick<ReplayCallout, 'id' | 't' | 'kind'>[],
+  domain: number,
+  width: number
+): MarkerSpot[] {
+  const lanes: MarkerSpot[][] = Array.from({ length: MARKER_LANES }, () => []);
+  // Full-size spacing, shrunk evenly only if the track is too narrow to hold every marker.
+  const gap = Math.min(MARKER_SIZE, width / Math.max(1, Math.ceil(timeline.length / MARKER_LANES)));
+  const edge = (lane: number) => lanes[lane][lanes[lane].length - 1]?.x ?? -Infinity;
+
+  const spots = [...timeline]
+    .sort((a, b) => a.t - b.t || a.id - b.id)
+    .map((e) => {
+      const anchorX = Math.max(0, Math.min(width, (e.t / domain) * width));
+      const order = e.kind === 'ability' ? [1, 2, 0] : [0, 1, 2];
+      const free = order.find((l) => edge(l) + gap <= anchorX);
+      const lane = free ?? order.reduce((best, l) => (edge(l) < edge(best) ? l : best));
+      const spot = { id: e.id, lane, anchorX, x: free === undefined ? edge(lane) + gap : anchorX };
+      lanes[lane].push(spot);
+      return spot;
+    });
+
+  // Pull anything pushed past the end back inside, keeping the spacing.
+  for (const lane of lanes) {
+    let limit = width;
+    for (let i = lane.length - 1; i >= 0; i--) {
+      lane[i].x = Math.min(lane[i].x, limit);
+      limit = lane[i].x - gap;
+    }
+  }
+  return spots;
+}
+
 /** Marker jump target: `leadS` seconds before the event, clamped to the replay. */
 export function seekTime(eventT: number, maxT: number, leadS = SEEK_LEAD_S): number {
   return Math.max(0, Math.min(maxT, Math.round((eventT - leadS) * 100) / 100));

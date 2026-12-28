@@ -182,8 +182,12 @@ const WalkForward: React.FC<{ page: DossierPage; league: WfRow[] }> = ({ page, l
         <thead>
           <tr>
             <th>Predicting</th>
-            <th>DEF</th>
-            <th>ATK</th>
+            {sides.map((s) => (
+              <th key={s.side}>
+                {sideShort(s.side)}
+                {s.report && ` · ${plural(s.report.sample.seriesCount, 'series', 'series')}`}
+              </th>
+            ))}
           </tr>
         </thead>
         <tbody>

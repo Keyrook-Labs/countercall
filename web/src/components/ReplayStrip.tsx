@@ -1,5 +1,13 @@
-import React from 'react';
-import { activeCallouts, nextCallout, type ReplayCallout } from '../lib/replayEvents';
+import React, { useLayoutEffect, useRef, useState } from 'react';
+import {
+  MARKER_SIZE,
+  SEEK_LEAD_S,
+  activeCallouts,
+  layoutMarkers,
+  markerTop,
+  nextCallout,
+  type ReplayCallout,
+} from '../lib/replayEvents';
 
 export interface ReplayTeams {
   scoutedId: string;
@@ -71,6 +79,70 @@ export const ReplayStrip: React.FC<Props> = ({ timeline, t, teams, onJump }) => 
       ) : (
         <div className="rstrip-next is-end">End of recorded events</div>
       )}
+    </div>
+  );
+};
+
+interface MarkerProps {
+  timeline: ReplayCallout[];
+  /** Seconds covered by the clock track. */
+  domain: number;
+  liveIds: Set<number>;
+  scoutedTeamId?: string;
+  /** Receives the event's own time; the caller applies the seek lead. */
+  onJump?: (eventT: number) => void;
+}
+
+/** Jump buttons on the round clock, one per recorded event, stacked so each keeps its own click target. */
+export const ReplayMarkers: React.FC<MarkerProps> = ({ timeline, domain, liveIds, scoutedTeamId, onJump }) => {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [width, setWidth] = useState(0);
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    setWidth(el.clientWidth);
+    const observer = new ResizeObserver(() => setWidth(el.clientWidth));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const events = new Map(timeline.map((c) => [c.id, c]));
+  const spots = width ? layoutMarkers(timeline, domain, width) : [];
+  // Half-pixel centres keep the 1px stems crisp.
+  const crisp = (x: number) => Math.floor(x) + 0.5;
+
+  return (
+    <div className="clock-mks" ref={ref}>
+      <svg className="clock-stems" aria-hidden="true">
+        {spots.map((s) => (
+          <line
+            key={s.id}
+            className={`clock-stem-${events.get(s.id)!.tone}`}
+            x1={crisp(s.x)}
+            y1={markerTop(s.lane) + MARKER_SIZE - 1}
+            x2={crisp(s.anchorX)}
+            y2="100%"
+          />
+        ))}
+      </svg>
+      {spots.map((s) => {
+        const ev = events.get(s.id)!;
+        const scouted = ev.kind === 'ability' && ev.teamId === scoutedTeamId;
+        return (
+          <button
+            key={s.id}
+            type="button"
+            className={`clock-mk clock-mk-${ev.tone} ${scouted ? 'is-scouted' : ''} ${liveIds.has(s.id) ? 'is-live' : ''}`}
+            style={{ left: s.x, top: markerTop(s.lane) }}
+            title={`T+${ev.t.toFixed(1)}s · ${ev.text}\nClick to jump ${SEEK_LEAD_S}s before`}
+            aria-label={`Jump ${SEEK_LEAD_S} seconds before T+${ev.t.toFixed(1)}s, ${ev.text}`}
+            onPointerDown={(e) => e.stopPropagation()}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => onJump?.(ev.t)}
+          />
+        );
+      })}
     </div>
   );
 };

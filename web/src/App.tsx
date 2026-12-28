@@ -16,10 +16,10 @@ import {
   runStressTest,
 } from './api';
 import { COPY_LABELS, TIMEOUT_SITUATIONS, coachBriefMarkdown, createCopyFeedback, writeClipboard, type CopyState } from './brief';
-import { buildDossierHash, parseDossierHash } from './dossier';
+import { buildDossierHash, dossierMaps, parseDossierHash } from './dossier';
 import { shortTeam } from './format';
 import { buildPresetRoutes } from './presets';
-import { pickDefaultTeams } from './selection';
+import { pickDefaultMap, pickDefaultTeams } from './selection';
 import { CiWhisker, type WhiskerTone } from './components/CiWhisker';
 import { CommandPalette } from './components/CommandPalette';
 import { DossierView } from './components/DossierView';
@@ -203,12 +203,7 @@ export function App() {
         setTeamMapsState({ teamId: scoutId, maps });
         const linked = resolveKnown(pendingMapRef.current, maps.map((m) => m.map));
         pendingMapRef.current = null;
-        setSelectedMap((prev) =>
-          linked ??
-          (maps.some((m) => m.map === prev)
-            ? prev
-            : [...maps].sort((a, b) => b.games - a.games || b.opRounds - a.opRounds)[0]?.map ?? '')
-        );
+        setSelectedMap((prev) => linked ?? (maps.some((m) => m.map === prev) ? prev : pickDefaultMap(maps)));
       })
       .catch(ignoreAbort);
     return () => ctrl.abort();
@@ -409,8 +404,7 @@ export function App() {
   const openDossier = () => {
     if (!scoutId) return;
     const ordered = pool?.maps.map((m) => m.map) ?? teamMapsState?.maps.map((m) => m.map) ?? [];
-    const maps = [selectedMap, ...ordered.filter((m) => m !== selectedMap)].filter(Boolean).slice(0, 3);
-    window.location.hash = buildDossierHash({ teamId: scoutId, maps, vsTeamId: vsId });
+    window.location.hash = buildDossierHash({ teamId: scoutId, maps: dossierMaps(selectedMap, ordered), vsTeamId: vsId });
   };
 
   const closeDossier = () => {

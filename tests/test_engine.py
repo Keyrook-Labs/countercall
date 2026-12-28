@@ -6,6 +6,7 @@ import json
 import math
 import pathlib
 import sqlite3
+from collections import Counter
 
 import pytest
 from fastapi.testclient import TestClient
@@ -34,7 +35,7 @@ from engine.stats import (
     walk_forward_repeatability,
     wilson_interval,
 )
-from engine.synthetic import build_synthetic_db
+from engine.synthetic import FLAGSHIP_HABITS, build_synthetic_db
 
 
 @pytest.fixture(scope="module")
@@ -750,3 +751,128 @@ def test_export_guard_rejects_real_team_id(tmp_path, monkeypatch):
     with pytest.raises(RuntimeError, match="forbidden real token"):
         export_static_demo_bundle(path)
     assert not path.exists()
+
+
+# ---------------- v0.9: flagship walk-forward, sightlines and replay flags in the synthetic league ----------------
+
+
+@pytest.fixture(scope="module")
+def demo_db(tmp_path_factory) -> str:
+    """The exact league the public demo is exported from (default seed)."""
+    path = tmp_path_factory.mktemp("demo") / "league.sqlite"
+    build_synthetic_db(path)
+    return str(path)
+
+
+def test_flagship_primary_maps_have_four_chronological_series(demo_db):
+    with sqlite3.connect(demo_db) as conn:
+        for team, map_key, side in FLAGSHIP_HABITS:
+            rows = conn.execute(
+                """
+                SELECT series_id, MIN(scheduled_start), SUM(has_operator) FROM rounds
+                WHERE team_id = ? AND map = ? AND side = ?
+                GROUP BY series_id ORDER BY MIN(scheduled_start)
+                """,
+                (team, map_key, side),
+            ).fetchall()
+            assert len(rows) == 4, (team, map_key, side)
+            assert len({stamp for _, stamp, _ in rows}) == 4
+            assert [sid for sid, _, _ in rows] == sorted(sid for sid, _, _ in rows)
+            assert [ops for _, _, ops in rows] == list(FLAGSHIP_HABITS[(team, map_key, side)]["buys"])
+
+
+def test_flagship_walk_forward_misses_only_on_a_change_of_look(demo_db):
+    op_hits, util_hits = [], []
+    for (team, map_key, side), habit in FLAGSHIP_HABITS.items():
+        report = build_team_map_report(demo_db, team, map_key, side)
+        op = report["validation"]["operatorWalkForward"]
+        util = report["validation"]["utilityWalkForward"]
+        # Four series: the first two only train, the last two are predicted.
+        assert (op["evaluatedSeries"], util["evaluatedSeries"]) == (2, 2), (team, map_key, side)
+        assert op["top2Hits"] == 2 - (habit.get("rotate") in (2, 3)), (team, map_key, side)
+        assert util["top2Hits"] == 2 - (habit.get("reset") in (2, 3)), (team, map_key, side)
+        for wf in (op, util):
+            assert wf["top2Wilson"] == wilson_interval(wf["top2Hits"], 2).to_dict()
+            assert 0.0 < wf["randomTop2Baseline"] < 1.0
+        op_hits.append(op["top2Hits"])
+        util_hits.append(util["top2Hits"])
+    assert {1, 2} == set(op_hits) == set(util_hits)
+
+
+def test_walk_forward_scores_each_series_from_earlier_series_only(demo_db):
+    """Recompute the Scout/Dossier score by hand, training strictly on the series before each test."""
+    with sqlite3.connect(demo_db) as conn:
+        rows = conn.execute(
+            """
+            SELECT series_id, COALESCE(first_action_callout, freeze_callout) FROM sniper_rounds
+            WHERE team_id = 'SYN-AUR' AND map = 'lotus' AND side = 'defender' AND weapon = 'operator'
+            ORDER BY scheduled_start, series_id, round_num
+            """
+        ).fetchall()
+    series = {}
+    for sid, callout in rows:
+        series.setdefault(sid, []).append(callout)
+    ordered = list(series.values())
+    hits = []
+    for index in range(2, len(ordered)):
+        prior = Counter(label for labels in ordered[:index] for label in labels)
+        top2 = sorted(prior, key=lambda label: (-prior[label], label))[:2]
+        hits.append(bool(set(ordered[index]) & set(top2)))
+    report = build_team_map_report(demo_db, "SYN-AUR", "lotus", "defender")
+    wf = report["validation"]["operatorWalkForward"]
+    assert (wf["top2Hits"], wf["evaluatedSeries"]) == (sum(hits), len(hits)) == (1, 2)
+    # The rotation in the third series is the miss; the fourth returns to a spot seen before.
+    assert hits == [False, True]
+
+
+def test_utility_walk_forward_lists_each_series_once(small_db):
+    """A late cast recorded ahead of the opening casts must not enter a series into its own training set."""
+    with sqlite3.connect(small_db) as conn:
+        for day, series in enumerate(("S1", "S2", "S3"), 1):
+            for t_round, callout in ((25.0, "Late"), (6.0, f"Spot{day}")):
+                insert_cast(conn, series, series, f"2026-01-0{day}T00:00:00Z", 1, callout)
+                conn.execute("UPDATE ability_casts SET t_round = ? WHERE id = last_insert_rowid()", (t_round,))
+    wf = build_team_map_report(small_db, "A", "haven")["validation"]["utilityWalkForward"]
+    # Three series that never repeat an opening spot: one test, no hit.
+    assert (wf["evaluatedSeries"], wf["top2Hits"]) == (1, 0)
+
+
+@pytest.mark.parametrize("team,map_key", [("SYN-AUR", "lotus"), ("SYN-KRN", "pearl")])
+def test_showcase_maps_have_operator_wedges_on_both_sides(demo_db, team, map_key):
+    maps = list_team_maps(demo_db, team)
+    assert max(maps, key=lambda m: (m["games"], m["opRounds"]))["map"] == map_key
+    for side in ("defender", "attacker"):
+        spots = build_team_map_report(demo_db, team, map_key, side)["operatorSpots"]
+        assert spots[0]["sightline"] is not None, side
+
+
+def test_replay_op_flag_matches_the_recorded_buy(demo_db):
+    with sqlite3.connect(demo_db) as conn:
+        total, mismatched = conn.execute(
+            """
+            SELECT COUNT(*), SUM(p.has_operator != r.has_operator) FROM round_replays p
+            JOIN rounds r USING (game_id, round_num, team_id)
+            """
+        ).fetchone()
+    assert total > 0 and mismatched == 0
+
+
+def test_flagship_scripting_leaves_other_squads_untouched(demo_db, tmp_path, monkeypatch):
+    def other_rows(path):
+        with sqlite3.connect(path) as conn:
+            return [
+                conn.execute(
+                    f"SELECT {columns} FROM {table} WHERE team_id NOT IN ('SYN-AUR', 'SYN-KRN') ORDER BY id"
+                ).fetchall()
+                for table, columns in (
+                    ("rounds", "series_id, map, round_num, team_id, won, avg_loadout, has_operator"),
+                    ("sniper_rounds", "series_id, map, round_num, team_id, freeze_x, freeze_y"),
+                    ("ability_casts", "series_id, map, round_num, team_id, ability, t_round, x, y, vx, vy"),
+                )
+            ]
+
+    scripted = other_rows(demo_db)
+    monkeypatch.setattr("engine.synthetic.FLAGSHIP_HABITS", {})
+    unscripted_db = tmp_path / "unscripted.sqlite"
+    build_synthetic_db(unscripted_db)
+    assert other_rows(unscripted_db) == scripted

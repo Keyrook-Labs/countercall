@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import type { MapPoolEntry, MapPoolResponse } from '../types';
 import { pct, titleCase } from '../format';
@@ -11,11 +11,36 @@ interface StripProps {
   onSelect: (map: string) => void;
 }
 
+/** Width of the strip's right-edge fade (styles.css `.pool-strip` mask). */
+const STRIP_FADE = 26;
+
 export const MapPoolStrip: React.FC<StripProps> = ({ pool, selectedMap, side, onSelect }) => {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [scrolled, setScrolled] = useState(false);
+
+  // The open map stays readable even when the pool is wider than the top bar.
+  useLayoutEffect(() => {
+    const strip = ref.current;
+    const tile = strip?.querySelector('[aria-selected="true"]');
+    if (!strip || !tile) return;
+    const s = strip.getBoundingClientRect();
+    const t = tile.getBoundingClientRect();
+    if (t.right > s.right - STRIP_FADE) strip.scrollLeft += t.right - (s.right - STRIP_FADE);
+    else if (t.left < s.left + STRIP_FADE) strip.scrollLeft -= s.left + STRIP_FADE - t.left;
+    // A new team's pool can load without firing a scroll event.
+    setScrolled(strip.scrollLeft > 0);
+  }, [pool, selectedMap]);
+
   if (!pool) return <div className="pool-strip is-loading" aria-busy="true" />;
   if (pool.maps.length === 0) return <div className="pool-strip pool-empty">No maps recorded</div>;
   return (
-    <div className="pool-strip" role="listbox" aria-label="Map pool">
+    <div
+      ref={ref}
+      className={`pool-strip ${scrolled ? 'is-scrolled' : ''}`}
+      onScroll={(e) => setScrolled(e.currentTarget.scrollLeft > 0)}
+      role="listbox"
+      aria-label="Map pool"
+    >
       {pool.maps.map((m) => {
         const active = m.map === selectedMap;
         return (

@@ -55,6 +55,7 @@ export interface Calibration {
   rows: WfRow[];
   /** `valid` only when the Op row's interval clears chance and does not trail league map meta. */
   tone: 'valid' | 'neutral';
+  /** What was tested; the pill prints each row under it. */
   headline: string;
   tooltip: string;
 }
@@ -77,11 +78,13 @@ export function calibration(report: TeamMapReport, benchmark: LeagueBenchmark | 
   }
   const scope = team.length ? 'team' : 'league';
   const [first] = rows;
-  const summary = (r: WfRow) => `${r.label} ${pct(r.hits / r.n)} vs ${pct(r.chance)} chance`;
+  const series = report.sample.seriesCount;
   const headline =
     scope === 'team'
-      ? [`${summary(first)} (${first.hits}/${first.n})`, ...rows.slice(1).map(summary)].join(' · ')
-      : `League ${summary(first)}${first.mapMeta === null ? '' : ` · ${pct(first.mapMeta)} map meta`}`;
+      ? `${series} series · later ones predicted from earlier ones`
+      : series < 3
+        ? `League-wide · this map-side has ${series} series, needs 3+`
+        : 'League-wide · this map-side has too little history to test';
   const who =
     scope === 'team'
       ? 'This team on this map-side.'

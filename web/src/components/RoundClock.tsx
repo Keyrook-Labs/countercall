@@ -1,7 +1,8 @@
 import React, { useEffect, useRef } from 'react';
 import { Pause, Play, X } from 'lucide-react';
 import type { OperatorSpot, PairedUtilitySync, RoundReplay } from '../types';
-import { activeCallouts, SEEK_LEAD_S, type ReplayCallout } from '../lib/replayEvents';
+import { activeCallouts, type ReplayCallout } from '../lib/replayEvents';
+import { ReplayMarkers } from './ReplayStrip';
 
 export type ReplaySpeed = 1 | 2 | 4;
 
@@ -213,7 +214,8 @@ export const RoundClock: React.FC<RoundClockProps> = ({
             <span
               key={`${o.callout}-${i}`}
               className={`clock-op ${focusCallout === o.callout ? 'is-focus' : ''}`}
-              style={{ left: pos(o.p25T), width: `calc(${pos(o.p75T)} - ${pos(o.p25T)} + 2px)`, top: `${i * 5}px` }}
+              // Under a replay the windows collapse onto one baseline, out of the event markers' lanes.
+              style={{ left: pos(o.p25T), width: `calc(${pos(o.p75T)} - ${pos(o.p25T)} + 2px)`, top: activeReplay ? 0 : `${i * 5}px` }}
               title={`#${i + 1} ${o.callout}: contact ${Math.round(o.p25T)}–${Math.round(o.p75T)}s, n=${o.count}`}
             />
           ))}
@@ -230,22 +232,15 @@ export const RoundClock: React.FC<RoundClockProps> = ({
           ))}
         </div>
 
-        {activeReplay &&
-          timeline.map((ev) => (
-            <button
-              key={ev.id}
-              type="button"
-              className={`clock-mk clock-mk-${ev.tone} ${ev.kind === 'ability' && ev.teamId === scoutedTeamId ? 'is-scouted' : ''} ${
-                liveIds.has(ev.id) ? 'is-live' : ''
-              }`}
-              style={{ left: pos(ev.t) }}
-              title={`T+${ev.t.toFixed(1)}s · ${ev.text}\nClick to jump ${SEEK_LEAD_S}s before`}
-              aria-label={`Jump ${SEEK_LEAD_S} seconds before T+${ev.t.toFixed(1)}s, ${ev.text}`}
-              onPointerDown={(e) => e.stopPropagation()}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => onJumpToEvent?.(ev.t)}
-            />
-          ))}
+        {activeReplay && (
+          <ReplayMarkers
+            timeline={timeline}
+            domain={domain}
+            liveIds={liveIds}
+            scoutedTeamId={scoutedTeamId}
+            onJump={onJumpToEvent}
+          />
+        )}
 
         {executeMode && !activeReplay && (
           <div

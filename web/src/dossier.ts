@@ -9,6 +9,11 @@ export const SYNTHETIC_WATERMARK = 'SYNTHETIC DEMO · NOT REAL MATCH DATA';
 /** Paired setups drawn and lettered on each dossier minimap. */
 export const DOSSIER_SETUPS = 3;
 
+/** The toolbar's dossier: the open map first, then the pool in order, three pages at most. */
+export function dossierMaps(selected: string, ordered: string[]): string[] {
+  return [selected, ...ordered.filter((m) => m !== selected)].filter(Boolean).slice(0, 3);
+}
+
 export interface DossierParams {
   teamId: string;
   maps: string[];

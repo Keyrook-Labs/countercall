@@ -21,9 +21,9 @@ A tactical timeout lasts 60 seconds. A coach needs to know where the Operator is
 - **Shareable view link.** Team, map, side and timeout bucket live in the URL. One click copies the link for Discord; unknown values fall back to defaults.
 - **Execute stress-test.** Pick a preset or draw a route, then play it against the round clock. Each historical hazard lights up with its integer penalty, over the Operator's recorded sightlines.
 - **Map Pool Op-Threat Board.** Op rate by map and side, with Newcombe 95% intervals for head-to-head differences.
-- **2D round replay with event seek (new in v0.8).** Every recorded cast, kill and plant is a marker on the round clock. One click jumps to 1.5s before it, and a strip on the map names the live event and the next one.
-- **Coach Binder (new in v0.8).** A printable A4 landscape dossier, one page per map: defense and attack minimaps with Operator aim wedges and lettered paired setups, up to three voice callouts with `n` and a Wilson CI, timeout Op probabilities and walk-forward repeatability. A copyable Discord brief comes with it.
-- **Walk-forward status on the Scout panel (new in v0.8).** It compares the team's next-series hit rate with chance, falls back to a labelled league score when the team can't be tested, and says why when neither exists. The synthetic demo has too few series per map-side, so it reads "Not scored" there.
+- **2D round replay with event seek.** Every recorded cast, kill and plant is a marker on the round clock. One click jumps to 1.5s before it, and a strip on the map names the live event and the next one. Since v0.9, close events stack in separate lanes so no marker covers another.
+- **Coach Binder.** A printable A4 landscape dossier, one page per map: defense and attack minimaps with Operator aim wedges and lettered paired setups, up to three voice callouts with `n` and a Wilson CI, timeout Op probabilities and walk-forward repeatability. A copyable Discord brief comes with it. In the demo, one click on **Dossier** gives three pages with wedges on both sides.
+- **Walk-forward on the Scout panel and dossier.** It compares the team's next-series hit rate with chance, with the Wilson 95% interval, falls back to a labelled league score when the team can't be tested, and says why when neither exists. Since v0.9 the zero-login demo is scored too: the default view reads Op spot 1/2 (CI 9–91%, chance 50%) and Utility 2/2 (CI 34–100%, chance 58%), each series predicted only from earlier ones.
 
 It combines the two suggested Category 1 blueprints: utility placement and Operator profiling.
 
@@ -33,7 +33,7 @@ On Haven defense, Cloud9 fields an Operator in 30 of 81 rounds (37%, 95% CI 27�
 
 Python streams the official GRID feeds and `val-ability-supplements` into a local SQLite cache. FastAPI serves reports to a React and TypeScript console. The public preview is built from an invented league run through the same analytics, so no GRID data is redistributed.
 
-125 automated tests: 36 in pytest (ingest, statistics, API, stress-test, sightlines, license boundary) and 89 in Vitest (golden Python ↔ TypeScript parity, execute playback, replay event seek, walk-forward status, dossier, timeout clock, permalink, license boundary).
+145 automated tests: 44 in pytest (ingest, statistics, API, stress-test, sightlines, strictly chronological walk-forward, license boundary) and 101 in Vitest (golden Python ↔ TypeScript parity, execute playback, replay event seek and marker lanes, walk-forward, dossier, timeout clock, permalink, license boundary).
 
 ![Architecture](https://raw.githubusercontent.com/Keyrook-Labs/countercall/main/docs_dev/architecture.svg)
 
