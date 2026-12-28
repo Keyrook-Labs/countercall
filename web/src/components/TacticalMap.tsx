@@ -151,7 +151,12 @@ const AimRay: React.FC<{ id: string; u: number; v: number; du: number; dv: numbe
           <stop offset="0" style={{ stopColor: color, stopOpacity: 0.95 }} />
           <stop offset="1" style={{ stopColor: color, stopOpacity: 0 }} />
         </linearGradient>
+        <linearGradient id={`${id}-c`} gradientUnits="userSpaceOnUse" x1={x1} y1={y1} x2={x2} y2={y2}>
+          <stop offset="0" style={{ stopColor: 'var(--m-casing)', stopOpacity: 0.7 }} />
+          <stop offset="1" style={{ stopColor: 'var(--m-casing)', stopOpacity: 0 }} />
+        </linearGradient>
       </defs>
+      <line className="ray-casing" x1={x1} y1={y1} x2={x2} y2={y2} stroke={`url(#${id}-c)`} strokeWidth={width + 2} strokeLinecap="round" />
       <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={`url(#${id})`} strokeWidth={width} strokeLinecap="round" />
     </>
   );
@@ -364,6 +369,8 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
 }) => {
   const isPrint = variant === 'print';
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
+  // Screen-only elevation for pins and badges; the print dossier stays flat ink on paper.
+  const lift = isPrint ? undefined : `url(#${uid}-lift)`;
   const [imgFailed, setImgFailed] = useState(false);
   const [hud, setHud] = useState<HudNode | null>(null);
   const [cursor, setCursor] = useState<[number, number] | null>(null);
@@ -586,6 +593,13 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
           onPointerCancel={isPrint ? undefined : endDrag}
           onPointerLeave={isPrint ? undefined : () => setCursor(null)}
         >
+          {!isPrint && (
+            <defs>
+              <filter id={`${uid}-lift`} x="-60%" y="-60%" width="220%" height="220%" colorInterpolationFilters="sRGB">
+                <feDropShadow dx="0" dy="1.5" stdDeviation="1.8" floodColor="#000" floodOpacity="0.8" />
+              </filter>
+            </defs>
+          )}
           <rect className="tmap-bg" x="0" y="0" width={SIZE} height={SIZE} />
           {mapImgUrl && !imgFailed && (
             <image
@@ -680,8 +694,10 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
                       {...nodeProps(node, op.callout, `Operator anchor ${idx + 1} at ${op.callout}, ${op.count} rounds`)}
                     >
                       {focused && <circle className="focus-ring" cx={cx} cy={cy} r={r + 5} />}
+                      <circle className="op-casing" cx={cx} cy={cy} r={r} />
                       <circle className="op-ring" cx={cx} cy={cy} r={r} />
-                      <text className="op-rank num" x={cx} y={cy + 4} textAnchor="middle">
+                      <circle className="op-badge" cx={cx} cy={cy} r={7.5} filter={lift} />
+                      <text className="op-rank num" x={cx} y={cy + 3.8} textAnchor="middle">
                         {idx + 1}
                       </text>
                       {tag && (
@@ -711,7 +727,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
                         {...nodeProps(node, h.callout, `Hazard ${idx + 1}: ${h.title}, penalty ${h.penalty}`)}
                       >
                         <circle className="hz-ring" cx={hx} cy={hy} r={r} />
-                        <rect className="hz-badge" x={hx + r * 0.7 - 1} y={hy - r * 0.7 - 12} width={14} height={14} />
+                        <rect className="hz-badge" x={hx + r * 0.7 - 1} y={hy - r * 0.7 - 12} width={14} height={14} rx={2} filter={lift} />
                         <text className="hz-num num" x={hx + r * 0.7 + 6} y={hy - r * 0.7 - 1.5} textAnchor="middle">
                           {idx + 1}
                         </text>
@@ -798,7 +814,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
                           : undefined
                       }
                     >
-                      <circle className="wp-dot" cx={px(pt[0])} cy={px(pt[1])} r={9} />
+                      <circle className="wp-dot" cx={px(pt[0])} cy={px(pt[1])} r={9} filter={lift} />
                       <text className="wp-num num" x={px(pt[0])} y={px(pt[1]) + 3.5} textAnchor="middle">
                         {idx + 1}
                       </text>

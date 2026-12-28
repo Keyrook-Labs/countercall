@@ -19,7 +19,7 @@ function tagTone(tag: string): string {
   const t = tag.toUpperCase();
   if (t.includes('SYNC')) return 'is-tell';
   if (t.includes('OPERATOR')) return 'is-threat';
-  return '';
+  return 'is-neutral';
 }
 
 export const ScoutPanel: React.FC<Props> = ({ report, matchup, matchupStatus, squadName, focusCallout, onFocus }) => {
@@ -41,7 +41,10 @@ export const ScoutPanel: React.FC<Props> = ({ report, matchup, matchupStatus, sq
                 disabled={!c.focusCallout}
                 aria-pressed={focused}
               >
-                <span className={`brief-rank num ${tagTone(c.tag)}`}>{i + 1}</span>
+                <span className={`brief-rank ${tagTone(c.tag)}`}>
+                  <span className="num">{String(i + 1).padStart(2, '0')}</span>
+                  <i className="brief-dot" aria-hidden="true" />
+                </span>
                 <span className="brief-main">
                   <span className="brief-tag">{c.tag.toLowerCase()}</span>
                   <span className="brief-head">{c.headline}</span>

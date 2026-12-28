@@ -20,7 +20,7 @@ import { buildDossierHash, parseDossierHash } from './dossier';
 import { shortTeam } from './format';
 import { buildPresetRoutes } from './presets';
 import { pickDefaultTeams } from './selection';
-import { CiWhisker } from './components/CiWhisker';
+import { CiWhisker, type WhiskerTone } from './components/CiWhisker';
 import { CommandPalette } from './components/CommandPalette';
 import { DossierView } from './components/DossierView';
 import { ExecutePanel } from './components/ExecutePanel';
@@ -39,6 +39,7 @@ import type {
   TeamItem,
   TeamMapItem,
   TeamMapReport,
+  WilsonCI,
 } from './types';
 
 type Mode = 'scout' | 'timeout' | 'execute';
@@ -46,6 +47,24 @@ type Side = 'defender' | 'attacker';
 type Waypoints = [number, number][];
 
 const SQUAD_STORAGE_KEY = 'countercall.squad';
+
+/** Telemetry cell: headline rate as a large numeral, whisker and Wilson 95% CI + n underneath. */
+const TeleCI: React.FC<{ ci: WilsonCI; baseline?: number | null; tone?: WhiskerTone; label: string }> = ({
+  ci,
+  baseline = null,
+  tone = 'neutral',
+  label,
+}) => (
+  <>
+    <span className="tele-value num">{ci.n ? `${Math.round(ci.rate * 100)}%` : '–'}</span>
+    <span className="tele-ci">
+      <CiWhisker ci={ci} baseline={baseline} tone={tone} readout="none" width={56} label={label} />
+      <small className="num">
+        {ci.n ? `${Math.round(ci.low * 100)}–${Math.round(ci.high * 100)} · ` : ''}n={ci.n}
+      </small>
+    </span>
+  </>
+);
 
 function ignoreAbort(err: unknown) {
   if (!isAbortError(err)) console.error(err);
@@ -504,31 +523,37 @@ export function App() {
                   </span>
                 </div>
                 <dl className="pane-stats">
-                  <div>
+                  <div className="tele">
                     <dt>Sample</dt>
-                    <dd className="num">
-                      n={report.sample.roundsCount}
+                    <dd>
+                      <span className="tele-value num">n={report.sample.roundsCount}</span>
                       <small>
                         {report.sample.gamesCount} maps · {report.sample.seriesCount} series
                       </small>
                     </dd>
                   </div>
-                  <div>
+                  <div className="tele">
                     <dt>Op rate</dt>
                     <dd>
-                      <CiWhisker ci={op.opRateCI} tone="threat" label="Op buy rate" />
+                      <TeleCI ci={op.opRateCI} tone="threat" label="Op buy rate" />
                     </dd>
                   </div>
-                  <div>
-                    <dt>Op round win vs rifle</dt>
+                  <div className="tele">
+                    <dt title="Op round win rate vs full-buy rifle rounds (dashed line)">Op round win vs rifle</dt>
                     <dd>
-                      <CiWhisker ci={op.opRoundWinCI} baseline={op.nonOpFullBuyWinCI.n ? op.nonOpFullBuyWinCI.rate : null} label="Op round win rate" />
+                      <TeleCI
+                        ci={op.opRoundWinCI}
+                        baseline={op.nonOpFullBuyWinCI.n ? op.nonOpFullBuyWinCI.rate : null}
+                        label="Op round win rate"
+                      />
                     </dd>
                   </div>
-                  <div>
+                  <div className="tele">
                     <dt>Op buy loadout</dt>
-                    <dd className="num">
-                      {op.operatorRounds > 0 ? `$${op.medianTeamLoadoutOnOp.toLocaleString()}` : '–'}
+                    <dd>
+                      <span className="tele-value num">
+                        {op.operatorRounds > 0 ? `$${op.medianTeamLoadoutOnOp.toLocaleString()}` : '–'}
+                      </span>
                       <small>median</small>
                     </dd>
                   </div>

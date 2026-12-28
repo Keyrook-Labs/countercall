@@ -34,6 +34,19 @@
   --m-ink: var(--g4);
   --m-label-stroke: var(--g0);
   --m-util: rgba(236, 232, 225, 0.72);
+  --m-casing: #050608;
+
+  /* Depth: surfaces step up in lightness as they come toward the viewer. */
+  --stage-floor: #0b0d12;
+  --stage-spot: #151923;
+  --rail: #101319;
+  --plate: #141821;
+  --plate-hover: #171c26;
+  --tele: #151922;
+  --edge-top: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --edge-top-hi: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  --lift-1: 0 2px 10px rgba(0, 0, 0, 0.28);
+  --lift-2: 0 4px 16px rgba(0, 0, 0, 0.45);
 }
 
 * {
@@ -576,6 +589,7 @@ kbd {
   min-width: 0;
   display: flex;
   padding: 8px 16px 12px;
+  background: radial-gradient(ellipse at 50% 48%, var(--stage-spot) 0%, var(--stage-floor) 72%);
 }
 
 .map-empty {
@@ -584,12 +598,14 @@ kbd {
 }
 
 .stage-pane {
+  position: relative;
   min-height: 0;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  border-left: 1px solid var(--rule);
-  background: var(--g0);
+  border-left: 1px solid rgba(255, 255, 255, 0.06);
+  background: var(--rail);
+  box-shadow: inset 10px 0 14px -12px rgba(0, 0, 0, 0.7);
 }
 
 .pane-head {
@@ -604,24 +620,61 @@ kbd {
 
 .pane-stats {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px 20px;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.8fr) minmax(0, 1.3fr) minmax(0, 0.85fr);
   margin: 16px 0 0;
+  background: var(--tele);
+  border-radius: 6px;
+  box-shadow: var(--edge-top), 0 1px 0 rgba(0, 0, 0, 0.5), var(--lift-1);
+}
+
+.tele {
+  min-width: 0;
+  padding: 10px 10px 11px 12px;
+}
+
+.tele + .tele {
+  box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.05);
 }
 
 .pane-stats dt {
   font-size: var(--t11);
   color: var(--ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .pane-stats dd {
   margin: 4px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tele-value {
+  font-size: 21px;
+  font-weight: 600;
+  line-height: 1.05;
+  color: var(--ink);
+}
+
+.tele-ci {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
 }
 
 .pane-stats dd small {
   display: block;
   font-family: var(--f-ui);
   color: var(--ink-3);
+  line-height: 1.25;
+}
+
+.pane-stats dd small.num {
+  font-family: var(--f-ui);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .modes {
@@ -634,7 +687,7 @@ kbd {
   border-bottom: 1px solid var(--rule);
   position: sticky;
   top: 0;
-  background: var(--g0);
+  background: var(--rail);
   z-index: 2;
 }
 
@@ -675,6 +728,16 @@ kbd {
   font-size: var(--t11);
   color: var(--ink-3);
   border-top: 1px solid var(--rule);
+}
+
+/* Elevated plate: the shared surface for briefing cards, calls and hazards. */
+.plate,
+.brief-item,
+.call,
+.hazards > li {
+  background: var(--plate);
+  border-radius: 8px;
+  box-shadow: var(--edge-top), var(--lift-1);
 }
 
 .block-title {
@@ -740,7 +803,7 @@ kbd {
 }
 
 .table tr.is-clickable:hover td {
-  background: var(--g1);
+  background: rgba(255, 255, 255, 0.025);
 }
 
 .table tr.is-selected td:first-child {
@@ -758,20 +821,32 @@ kbd {
   list-style: none;
   margin: 0;
   padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
-.brief-item + .brief-item {
-  border-top: 1px solid var(--rule);
+.brief-item {
+  transition: background-color 120ms ease, box-shadow 120ms ease;
+}
+
+.brief-item:has(.brief-btn:not(:disabled):hover) {
+  background: var(--plate-hover);
+}
+
+.brief-item.is-focus {
+  box-shadow: var(--edge-top), var(--lift-1), 0 0 0 1px rgba(0, 174, 239, 0.55);
 }
 
 .brief-btn {
   display: grid;
-  grid-template-columns: 28px minmax(0, 1fr);
+  grid-template-columns: 40px minmax(0, 1fr);
   gap: 12px;
   width: 100%;
-  padding: 14px 0;
+  padding: 14px 16px 14px 12px;
   background: none;
   border: 0;
+  border-radius: 8px;
   text-align: left;
   cursor: pointer;
 }
@@ -781,9 +856,36 @@ kbd {
 }
 
 .brief-rank {
-  font-size: var(--t18);
-  color: var(--ink-3);
-  line-height: 1.2;
+  position: relative;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #0d1016;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08), inset 0 1px 2px rgba(0, 0, 0, 0.6);
+  font-size: var(--t14);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.brief-dot {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ink-3);
+  box-shadow: 0 0 0 2px var(--plate);
+}
+
+.brief-rank.is-threat .brief-dot {
+  background: var(--threat);
+}
+
+.brief-rank.is-tell .brief-dot {
+  background: var(--tell);
 }
 
 .brief-main {
@@ -798,8 +900,10 @@ kbd {
 }
 
 .brief-head {
+  font-size: 15px;
   font-weight: 600;
-  margin: 2px 0 4px;
+  line-height: 1.35;
+  margin: 2px 0 6px;
 }
 
 .brief-item.is-focus .brief-head {
@@ -856,7 +960,14 @@ kbd {
 .buckets {
   list-style: none;
   margin: 0;
-  padding: 0;
+  padding: 4px;
+  background: #0d1015;
+  border-radius: 8px;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.5), 0 1px 0 rgba(255, 255, 255, 0.03);
+}
+
+.buckets > li:last-child .bucket {
+  border-bottom: 0;
 }
 
 .bucket {
@@ -869,16 +980,19 @@ kbd {
   background: transparent;
   border: 0;
   border-bottom: 1px solid var(--rule);
+  border-radius: 5px;
   text-align: left;
   cursor: pointer;
 }
 
 .bucket:hover:not(:disabled) {
-  background: var(--g1);
+  background: rgba(255, 255, 255, 0.03);
 }
 
 .bucket.is-active {
-  background: var(--g2);
+  background: var(--plate);
+  border-bottom-color: transparent;
+  box-shadow: var(--edge-top), 0 1px 4px rgba(0, 0, 0, 0.4);
 }
 
 .bucket.is-active kbd {
@@ -909,7 +1023,6 @@ kbd {
 
 .call {
   padding: 16px;
-  background: var(--g1);
 }
 
 .call-kicker {
@@ -1014,9 +1127,10 @@ kbd {
 }
 
 .exposure {
-  padding: 16px 0;
-  border-top: 1px solid var(--rule);
-  border-bottom: 1px solid var(--rule);
+  padding: 14px 16px 16px;
+  background: var(--tele);
+  border-radius: 8px;
+  box-shadow: var(--edge-top), 0 1px 0 rgba(0, 0, 0, 0.5), var(--lift-1);
 }
 
 .exposure-label {
@@ -1050,7 +1164,9 @@ kbd {
 
 .formula {
   font-size: var(--t12);
-  background: var(--g2);
+  background: #0d1015;
+  border-radius: 4px;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.55);
   padding: 2px 6px;
   color: var(--ink);
 }
@@ -1059,6 +1175,17 @@ kbd {
   list-style: none;
   margin: 0;
   padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.hazards > li:has(.hazard:hover) {
+  background: var(--plate-hover);
+}
+
+.hazards > li:has(.hazard.is-focus) {
+  box-shadow: var(--edge-top), var(--lift-1), 0 0 0 1px rgba(0, 174, 239, 0.55);
 }
 
 .hazard {
@@ -1066,10 +1193,10 @@ kbd {
   grid-template-columns: 22px minmax(0, 1fr) auto;
   gap: 12px;
   width: 100%;
-  padding: 12px 0;
+  padding: 12px 14px 12px 12px;
   background: none;
   border: 0;
-  border-bottom: 1px solid var(--rule);
+  border-radius: 8px;
   text-align: left;
   cursor: pointer;
 }
@@ -1085,6 +1212,8 @@ kbd {
   place-items: center;
   background: var(--ink);
   color: var(--g0);
+  border-radius: 3px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
   font-size: var(--t11);
   font-weight: 600;
 }
@@ -1171,26 +1300,34 @@ kbd {
 .tmap-layers {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 6px;
 }
 
 .layer {
-  height: 24px;
+  height: 26px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 0 8px;
-  background: none;
-  border: 1px solid transparent;
+  padding: 0 10px;
+  background: rgba(21, 25, 34, 0.55);
+  border: 0;
+  border-radius: 13px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05);
   color: var(--ink-3);
   font-size: var(--t12);
   font-weight: 500;
   cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.layer:hover {
+  color: var(--ink-2);
 }
 
 .layer[aria-pressed='true'] {
   color: var(--ink);
-  border-color: var(--g3);
+  background: linear-gradient(180deg, #1b2029 0%, #161a22 100%);
+  box-shadow: var(--edge-top-hi), inset 0 0 0 1px rgba(255, 255, 255, 0.07), var(--lift-2);
 }
 
 .layer .num {
@@ -1222,6 +1359,7 @@ kbd {
   height: 24px;
   background: var(--g2);
   border: 1px solid var(--g3);
+  border-radius: 4px;
   color: var(--ink);
   font-size: var(--t12);
   padding: 0 4px;
@@ -1239,7 +1377,26 @@ kbd {
 .tmap-canvas {
   position: relative;
   aspect-ratio: 1 / 1;
-  width: min(100cqw, 100cqh);
+  width: min(100cqw - 32px, 100cqh - 32px);
+}
+
+/* Blueprint ticks: 10% divisions along each edge of the map floor, longer at 0/50/100%. */
+.tmap-canvas::before {
+  --tick: rgba(236, 232, 225, 0.16);
+  --major: rgba(236, 232, 225, 0.3);
+  content: '';
+  position: absolute;
+  inset: -12px;
+  pointer-events: none;
+  background:
+    repeating-linear-gradient(90deg, var(--tick) 0 1px, transparent 1px 10%) 12px 4px / calc(100% - 23px) 4px no-repeat,
+    repeating-linear-gradient(90deg, var(--tick) 0 1px, transparent 1px 10%) 12px calc(100% - 4px) / calc(100% - 23px) 4px no-repeat,
+    repeating-linear-gradient(180deg, var(--tick) 0 1px, transparent 1px 10%) 4px 12px / 4px calc(100% - 23px) no-repeat,
+    repeating-linear-gradient(180deg, var(--tick) 0 1px, transparent 1px 10%) calc(100% - 4px) 12px / 4px calc(100% - 23px) no-repeat,
+    repeating-linear-gradient(90deg, var(--major) 0 1px, transparent 1px 50%) 12px 0 / calc(100% - 23px) 8px no-repeat,
+    repeating-linear-gradient(90deg, var(--major) 0 1px, transparent 1px 50%) 12px 100% / calc(100% - 23px) 8px no-repeat,
+    repeating-linear-gradient(180deg, var(--major) 0 1px, transparent 1px 50%) 0 12px / 8px calc(100% - 23px) no-repeat,
+    repeating-linear-gradient(180deg, var(--major) 0 1px, transparent 1px 50%) 100% 12px / 8px calc(100% - 23px) no-repeat;
 }
 
 .tmap-svg {
@@ -1248,6 +1405,8 @@ kbd {
   height: 100%;
   user-select: none;
   touch-action: none;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.05), 0 18px 48px rgba(0, 0, 0, 0.5);
 }
 
 .tmap-svg.is-plotting {
@@ -1344,15 +1503,28 @@ kbd {
   opacity: 0.9;
 }
 
+.op-casing {
+  fill: none;
+  stroke: var(--m-casing);
+  stroke-opacity: 0.75;
+  stroke-width: 4.5;
+}
+
 .op-ring {
-  fill: rgba(255, 70, 85, 0.1);
+  fill: rgba(255, 70, 85, 0.12);
   stroke: var(--threat);
-  stroke-width: 1.5;
+  stroke-width: 1.75;
 }
 
 .tnode-op.is-emph .op-ring {
   stroke-width: 3;
-  fill: rgba(255, 70, 85, 0.18);
+  fill: rgba(255, 70, 85, 0.2);
+}
+
+.op-badge {
+  fill: #0d0f14;
+  stroke: rgba(255, 255, 255, 0.22);
+  stroke-width: 0.75;
 }
 
 .focus-ring {
@@ -1370,8 +1542,8 @@ kbd {
 }
 
 .op-rank {
-  font-size: 11px;
-  font-weight: 500;
+  font-size: 10.5px;
+  font-weight: 700;
   fill: var(--m-ink);
   pointer-events: none;
 }
@@ -1425,7 +1597,7 @@ kbd {
 }
 
 .wp-dot {
-  fill: var(--g0);
+  fill: #0d0f14;
   stroke: var(--c9);
   stroke-width: 2;
 }
@@ -1520,7 +1692,7 @@ kbd {
   width: 248px;
   padding: 12px 14px;
   background: rgba(24, 27, 34, 0.97);
-  box-shadow: inset 0 0 0 1px var(--g3);
+  box-shadow: inset 0 0 0 1px var(--g3), var(--edge-top-hi), var(--lift-2);
   pointer-events: none;
   font-size: var(--t12);
   display: flex;
@@ -1679,6 +1851,21 @@ kbd {
   border: 1px solid #d6d3cc;
 }
 
+.tmap--print .tmap-canvas::before,
+.tmap--print .ray-casing,
+.tmap--print .op-casing {
+  display: none;
+}
+
+.tmap--print .tmap-svg {
+  box-shadow: none;
+}
+
+.tmap--print .op-badge {
+  fill: #ffffff;
+  stroke: #15171c;
+}
+
 .tmap--print .tmap-img {
   filter: grayscale(1) invert(1);
   opacity: 0.22;
@@ -1706,11 +1893,14 @@ kbd {
 
 /* Round clock */
 .clock {
+  position: relative;
+  z-index: 1;
   height: 64px;
   display: grid;
   grid-template-columns: 280px minmax(0, 1fr);
-  border-top: 1px solid var(--rule);
-  background: var(--g0);
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  background: #0e1116;
+  box-shadow: 0 -6px 16px rgba(0, 0, 0, 0.35);
 }
 
 .clock-ctl {
@@ -1762,6 +1952,20 @@ kbd {
   cursor: pointer;
 }
 
+/* Recessed groove the lanes sit in. */
+.clock-track::before {
+  content: '';
+  position: absolute;
+  top: 12px;
+  bottom: 0;
+  left: -6px;
+  right: -6px;
+  border-radius: 5px;
+  background: #080a0d;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.6), 0 1px 0 rgba(255, 255, 255, 0.04);
+  pointer-events: none;
+}
+
 .clock-tick {
   position: absolute;
   top: 0;
@@ -1798,6 +2002,7 @@ kbd {
 .clock-op {
   position: absolute;
   height: 3px;
+  border-radius: 2px;
   background: var(--threat);
   opacity: 0.85;
 }
@@ -1842,6 +2047,33 @@ kbd {
   transform: translateX(-1px);
   cursor: ew-resize;
   outline: none;
+}
+
+/* Elevated scrubber knob on the pace marker and replay playhead. */
+.clock-pace::before,
+.clock-head::before {
+  content: '';
+  position: absolute;
+  top: -5px;
+  left: 50%;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  transform: translateX(-50%);
+  box-shadow: 0 0 0 2px #0e1116, 0 2px 6px rgba(0, 0, 0, 0.7);
+}
+
+.clock-pace::before {
+  background: var(--c9);
+}
+
+.clock-head::before {
+  background: var(--ink);
+}
+
+.clock-pace,
+.clock-head {
+  box-shadow: 0 0 6px rgba(0, 0, 0, 0.6);
 }
 
 .clock-pace:focus-visible {
@@ -2323,7 +2555,17 @@ kbd {
   }
   .stage-pane {
     border-left: 0;
-    border-top: 1px solid var(--rule);
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+    box-shadow: inset 0 10px 14px -12px rgba(0, 0, 0, 0.7);
+  }
+  .pane-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .tele:nth-child(3) {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  }
+  .tele:nth-child(4) {
+    box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.05), inset 0 1px 0 rgba(255, 255, 255, 0.05);
   }
   .clock {
     position: sticky;
