@@ -87,6 +87,8 @@ export interface OperatorSpot {
 
 export interface PairedUtilitySync {
   agent: string;
+  linkedOpCallout?: string | null;
+  linkedOpUv?: [number, number] | null;
   ability: string;
   abilityLabel: string;
   category: string;
@@ -208,17 +210,23 @@ export interface ExecuteHazard {
   v: number;
   distanceUv: number;
   penalty: number;
+  segmentIndex: number;
 }
 
+export type StressVerdict = 'GREEN_LOW_EXPOSURE' | 'AMBER_CONTESTED' | 'RED_HIGH_EXPOSURE' | 'INSUFFICIENT_DATA';
+
 export interface StressTestResult {
-  safetyScore: number;
-  verdict: 'GREEN_LOW_EXPOSURE' | 'AMBER_CONTESTED' | 'RED_HIGH_EXPOSURE';
+  safetyScore: number | null;
+  exposureIndex: number | null;
+  verdict: StressVerdict;
   verdictLabel: string;
   executePaceSec: number;
   waypointsCount: number;
   hazardsCount: number;
+  totalHazardsFound: number;
   hazards: ExecuteHazard[];
   preClearChecklist: string[];
+  penaltyFormula: string;
   honestyNote: string;
 }
 
@@ -308,7 +316,15 @@ export interface MatchupReport {
   }[];
 }
 
+export interface MapMetaRow {
+  map: string;
+  rounds: number;
+  opRounds: number;
+  opRateCI: WilsonCI;
+}
+
 export interface LeagueBenchmark {
+  mapMeta?: MapMetaRow[];
   operatorSpotRepeatability: {
     teamMapCohorts: number;
     evaluatedNextSeries: number;
@@ -316,6 +332,8 @@ export interface LeagueBenchmark {
     top2Wilson: WilsonCI;
     avgRandomTop2Baseline: number;
     liftVsRandom: number;
+    mapMetaTop2Baseline?: number;
+    liftVsMapMeta?: number;
   };
   openingUtilityRepeatability: {
     teamMapCohorts: number;
@@ -324,5 +342,44 @@ export interface LeagueBenchmark {
     top2Wilson: WilsonCI;
     avgRandomTop2Baseline: number;
     liftVsRandom: number;
+    mapMetaTop2Baseline?: number;
+    liftVsMapMeta?: number;
   };
+}
+
+export interface MapPoolSide {
+  rounds: number;
+  opRounds: number;
+  opRateCI: WilsonCI | null;
+  topOpCallout: string | null;
+  reportAvailable: boolean;
+}
+
+export interface MapPoolVs {
+  teamId: string;
+  games: number;
+  rounds: number;
+  roundWinRate: number;
+  signal?: 'FAVOURED' | 'UNFAVOURED' | 'NO_SIGNAL' | 'THIN_SAMPLE';
+  roundWinDiffCI?: { diff: number; low: number; high: number };
+}
+
+export interface MapPoolEntry {
+  map: string;
+  games: number;
+  seriesCount: number;
+  rounds: number;
+  roundWinRate: number;
+  defense: MapPoolSide;
+  attack: MapPoolSide;
+  vs: MapPoolVs | null;
+  stale?: boolean;
+}
+
+export interface MapPoolResponse {
+  teamId: string;
+  vsTeamId: string | null;
+  source: 'live' | 'bundle' | 'derived';
+  maps: MapPoolEntry[];
+  honesty?: string;
 }

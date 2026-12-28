@@ -1,0 +1,68 @@
+import type { WilsonCI } from './types';
+
+const Z95 = 1.959963984540054;
+
+function round4(x: number): number {
+  return Math.round(x * 10000) / 10000;
+}
+
+/** Wilson score interval, same formula and rounding as engine/stats.py:wilson_interval. */
+export function wilson(k: number, n: number, z = Z95): WilsonCI {
+  if (n <= 0) return { k: 0, n: 0, rate: 0, low: 0, high: 0 };
+  const kc = Math.max(0, Math.min(k, n));
+  const p = kc / n;
+  const z2 = z * z;
+  const denom = 1 + z2 / n;
+  const center = (p + z2 / (2 * n)) / denom;
+  const half = (z * Math.sqrt((p * (1 - p) + z2 / (4 * n)) / n)) / denom;
+  const low = kc > 0 ? Math.max(0, center - half) : 0;
+  const high = kc < n ? Math.min(1, center + half) : 1;
+  return { k: kc, n, rate: round4(p), low: round4(low), high: round4(high) };
+}
+
+export function pct(v: number | null | undefined): string {
+  if (v === undefined || v === null || Number.isNaN(v)) return '—';
+  return `${Math.round(v * 100)}%`;
+}
+
+export function ciRange(ci: WilsonCI | null | undefined): string {
+  if (!ci || ci.n === 0) return 'n=0';
+  return `${Math.round(ci.low * 100)}–${Math.round(ci.high * 100)}%`;
+}
+
+export function ciText(ci: WilsonCI | null | undefined): string {
+  if (!ci || ci.n === 0) return 'no sample';
+  return `${pct(ci.rate)} (95% CI ${ciRange(ci)}, n=${ci.n})`;
+}
+
+export function secs(t: number | null | undefined): string | null {
+  if (t === null || t === undefined || Number.isNaN(t)) return null;
+  return `${Math.round(t * 10) / 10}s`;
+}
+
+export function shortTeam(name: string): string {
+  return name.replace(/\s*\(Demo\)\s*$/i, '').trim();
+}
+
+export function circuitShort(c: string): string {
+  return c === 'Game Changers' ? 'GC' : c;
+}
+
+export function titleCase(s: string): string {
+  return s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
+}
+
+export function sideShort(side: string): 'DEF' | 'ATK' {
+  return side === 'attacker' ? 'ATK' : 'DEF';
+}
+
+/** Statistically separated above a baseline rate: the interval's lower bound clears it. */
+export function liftsAbove(ci: WilsonCI | null | undefined, baselineRate: number | null | undefined): boolean {
+  if (!ci || ci.n === 0 || baselineRate === null || baselineRate === undefined) return false;
+  return ci.low > baselineRate;
+}
+
+export function dropsBelow(ci: WilsonCI | null | undefined, baselineRate: number | null | undefined): boolean {
+  if (!ci || ci.n === 0 || baselineRate === null || baselineRate === undefined) return false;
+  return ci.high < baselineRate;
+}

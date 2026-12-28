@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Iterable, Sequence
+from typing import Sequence
 
 
 @dataclass(frozen=True)
@@ -44,6 +44,17 @@ def wilson_interval(k: int, n: int, z: float = 1.959963984540054) -> WilsonCI:
         low=low,
         high=high,
     )
+
+
+def newcombe_diff_interval(k1: int, n1: int, k2: int, n2: int) -> dict:
+    """Compute the Newcombe hybrid Wilson interval for a difference in proportions."""
+    if n1 <= 0 or n2 <= 0:
+        return {"diff": 0.0, "low": -1.0, "high": 1.0}
+    w1, w2 = wilson_interval(k1, n1), wilson_interval(k2, n2)
+    diff = w1.rate - w2.rate
+    low = max(-1.0, diff - math.hypot(w1.rate - w1.low, w2.high - w2.rate))
+    high = min(1.0, diff + math.hypot(w1.high - w1.rate, w2.rate - w2.low))
+    return {"diff": round(diff, 4), "low": round(low, 4), "high": round(high, 4)}
 
 
 def confidence_tier(n: int) -> str:
@@ -105,6 +116,7 @@ class SpatialCluster:
     p25_t: float
     p75_t: float
     callout: str
+    member_indices: tuple[int, ...]
 
 
 def cluster_spatial_points(
@@ -128,7 +140,6 @@ def cluster_spatial_points(
 
     while remaining and len(clusters) < max_clusters:
         # Pick point with highest neighbor density within radius_cm
-        best_seed = remaining[0]
         best_neighbors: list[int] = []
         for idx in remaining:
             pi = points[idx]
@@ -138,7 +149,6 @@ def cluster_spatial_points(
                 if math.hypot(points[j].x - pi.x, points[j].y - pi.y) <= radius_cm
             ]
             if len(neigh) > len(best_neighbors):
-                best_seed = idx
                 best_neighbors = neigh
 
         if len(best_neighbors) < min_count:
@@ -198,6 +208,7 @@ def cluster_spatial_points(
                 p25_t=round(percentile(times, 25), 1),
                 p75_t=round(percentile(times, 75), 1),
                 callout=label,
+                member_indices=tuple(members),
             )
         )
 
@@ -228,6 +239,8 @@ def walk_forward_repeatability(
             "top1Rate": 0.0,
             "top2Rate": 0.0,
             "top2Wilson": wilson_interval(0, 0).to_dict(),
+            "randomTop2Baseline": 0.0,
+            "liftVsRandom": 0.0,
             "status": "INSUFFICIENT_HISTORY",
         }
 
@@ -235,7 +248,7 @@ def walk_forward_repeatability(
     top1_hits = 0
     top2_hits = 0
     evaluated = 0
-    all_seen_labels: set[str] = set()
+    chance_sum = 0.0
 
     for idx, (_sid, labels) in enumerate(series_events):
         unique_actual = set(labels)
@@ -244,18 +257,20 @@ def walk_forward_repeatability(
             top1 = {ranked[0][0]}
             top2 = {kv[0] for kv in ranked[:2]}
             evaluated += 1
+            k = len(prior_counts)
+            m = len(unique_actual & prior_counts.keys())
+            q = min(2, k)
+            if m:
+                chance_sum += 1.0 - math.comb(k - m, q) / math.comb(k, q)
             if unique_actual & top1:
                 top1_hits += 1
             if unique_actual & top2:
                 top2_hits += 1
         for lbl in labels:
             prior_counts[lbl] = prior_counts.get(lbl, 0) + 1
-            all_seen_labels.add(lbl)
 
     w2 = wilson_interval(top2_hits, evaluated)
-    # Random baseline: picking 2 out of |all_seen_labels| callouts
-    k_labels = max(2, len(all_seen_labels))
-    random_top2_baseline = min(1.0, 2.0 / k_labels)
+    random_top2_baseline = chance_sum / evaluated if evaluated else 0.0
 
     return {
         "evaluatedSeries": evaluated,

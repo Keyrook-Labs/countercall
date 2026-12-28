@@ -1,30 +1,48 @@
-import React, { useMemo, useRef, useState } from 'react';
-import type { ExecuteHazard, MapCallout, OperatorSpot, PairedUtilitySync, ReplayEvent, UtilitySpot } from '../types';
+import React, { useId, useMemo, useRef, useState } from 'react';
+import type {
+  ExecuteHazard,
+  MapCallout,
+  OperatorSpot,
+  PairedUtilitySync,
+  ReplayEvent,
+  SniperHolder,
+  UtilitySpot,
+  WalkForwardResult,
+} from '../types';
+import { wilson } from '../format';
+import { wfChip } from '../brief';
+import { CiWhisker } from './CiWhisker';
 
-interface TacticalMapProps {
+export type MapLayer = 'operators' | 'sync' | 'utilities';
+
+export interface TacticalMapProps {
   mapKey: string;
   mapName: string;
   callouts: MapCallout[];
   operatorSpots: OperatorSpot[];
   pairedSyncs: PairedUtilitySync[];
   utilitySpots: UtilitySpot[];
-  showOperators: boolean;
-  showPairedSync: boolean;
-  showUtilities: boolean;
-  onToggleOperators: () => void;
-  onTogglePairedSync: () => void;
-  onToggleUtilities: () => void;
-  categoryFilter: string;
-  onChangeCategoryFilter: (val: string) => void;
-  focusCallout: string | null;
+  opRounds?: number;
+  holders?: SniperHolder[];
+  operatorWF?: WalkForwardResult | null;
+  utilityWF?: WalkForwardResult | null;
+  variant?: 'screen' | 'print';
+  title?: string;
+  layers?: Record<MapLayer, boolean>;
+  onToggleLayer?: (layer: MapLayer) => void;
+  categoryFilter?: string;
+  onChangeCategoryFilter?: (val: string) => void;
+  focusCallout?: string | null;
+  emphasisCallouts?: string[];
+  onSelectCallout?: (callout: string) => void;
   replayEvents?: ReplayEvent[];
   replayTime?: number | null;
-  stressMode?: boolean;
+  executeMode?: boolean;
   waypoints?: [number, number][];
-  stressHazards?: ExecuteHazard[];
-  stressVerdict?: string;
+  hazards?: ExecuteHazard[];
   onAddWaypoint?: (u: number, v: number) => void;
-  onSelectCallout?: (callout: string) => void;
+  onMoveWaypoint?: (idx: number, u: number, v: number) => void;
+  onDeleteWaypoint?: (idx: number) => void;
 }
 
 const MAP_ICON_UUIDS: Record<string, string> = {
@@ -42,20 +60,278 @@ const MAP_ICON_UUIDS: Record<string, string> = {
   haven: '2bee0dc9-4ffe-519b-1cbd-7fbe763a6047',
 };
 
-const CAT_COLORS: Record<string, string> = {
-  smoke: '#38bdf8',
-  flash: '#e5a93c',
-  recon: '#2dd4a8',
-  trap: '#b794f4',
-  molly: '#f08c4b',
-  stun: '#ec7fa9',
-  mobility: '#5eead4',
-  wall: '#94a3b8',
-  ultimate: '#ff4655',
-  other: '#94a3b8',
+const SIZE = 640;
+/** Rays are drawn to 1.25× the recorded aim delta, the same extent the route evaluator samples. */
+const RAY_SCALE = 1.25;
+const REPLAY_WINDOW_S = 9;
+const ALL_LAYERS: Record<MapLayer, boolean> = { operators: true, sync: true, utilities: false };
+
+type HudNode =
+  | { kind: 'op'; idx: number; spot: OperatorSpot }
+  | { kind: 'sync'; idx: number; sync: PairedUtilitySync }
+  | { kind: 'util'; idx: number; util: UtilitySpot }
+  | { kind: 'hazard'; idx: number; hazard: ExecuteHazard };
+
+function px(n: number): number {
+  return n * SIZE;
+}
+
+function clampBox(v: number, lo: number, hi: number): number {
+  return Math.max(lo, Math.min(hi, v));
+}
+
+function glyphShape(category: string, isPlaceable: boolean): 'square' | 'circle' | 'star' | 'ring2' | 'triangle' | 'diamond' {
+  if (isPlaceable || category === 'trap') return 'square';
+  if (category === 'smoke') return 'circle';
+  if (category === 'flash') return 'star';
+  if (category === 'recon') return 'ring2';
+  if (category === 'molly') return 'triangle';
+  return 'diamond';
+}
+
+const Glyph: React.FC<{ shape: ReturnType<typeof glyphShape>; cx: number; cy: number; r: number; className: string }> = ({
+  shape,
+  cx,
+  cy,
+  r,
+  className,
+}) => {
+  switch (shape) {
+    case 'square':
+      return <rect className={className} x={cx - r * 0.85} y={cy - r * 0.85} width={r * 1.7} height={r * 1.7} />;
+    case 'circle':
+      return <circle className={className} cx={cx} cy={cy} r={r} />;
+    case 'ring2':
+      return (
+        <g className={className}>
+          <circle cx={cx} cy={cy} r={r} />
+          <circle cx={cx} cy={cy} r={r * 0.5} />
+        </g>
+      );
+    case 'triangle':
+      return (
+        <polygon
+          className={className}
+          points={`${cx},${cy - r} ${cx + r * 0.95},${cy + r * 0.7} ${cx - r * 0.95},${cy + r * 0.7}`}
+        />
+      );
+    case 'star': {
+      const i = r * 0.32;
+      return (
+        <polygon
+          className={className}
+          points={`${cx},${cy - r} ${cx + i},${cy - i} ${cx + r},${cy} ${cx + i},${cy + i} ${cx},${cy + r} ${cx - i},${cy + i} ${cx - r},${cy} ${cx - i},${cy - i}`}
+        />
+      );
+    }
+    default:
+      return <polygon className={className} points={`${cx},${cy - r} ${cx + r},${cy} ${cx},${cy + r} ${cx - r},${cy}`} />;
+  }
 };
 
-const SIZE = 640;
+const AimRay: React.FC<{ id: string; u: number; v: number; du: number; dv: number; tone: 'tell' | 'util'; width?: number }> = ({
+  id,
+  u,
+  v,
+  du,
+  dv,
+  tone,
+  width = 1.6,
+}) => {
+  if (Math.abs(du) + Math.abs(dv) < 1e-5) return null;
+  const x1 = px(u);
+  const y1 = px(v);
+  const x2 = px(u + du * RAY_SCALE);
+  const y2 = px(v + dv * RAY_SCALE);
+  const color = tone === 'tell' ? 'var(--tell)' : 'var(--m-util)';
+  return (
+    <>
+      <defs>
+        <linearGradient id={id} gradientUnits="userSpaceOnUse" x1={x1} y1={y1} x2={x2} y2={y2}>
+          <stop offset="0" style={{ stopColor: color, stopOpacity: 0.95 }} />
+          <stop offset="1" style={{ stopColor: color, stopOpacity: 0 }} />
+        </linearGradient>
+      </defs>
+      <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={`url(#${id})`} strokeWidth={width} strokeLinecap="round" />
+    </>
+  );
+};
+
+function holdersAt(holders: SniperHolder[] | undefined, callout: string): SniperHolder[] {
+  if (!holders) return [];
+  return holders
+    .filter((h) => h.topCallouts.some((c) => c.callout === callout))
+    .sort(
+      (a, b) =>
+        (b.topCallouts.find((c) => c.callout === callout)?.count ?? 0) -
+        (a.topCallouts.find((c) => c.callout === callout)?.count ?? 0)
+    );
+}
+
+function linkedOpPoint(ps: PairedUtilitySync, ops: OperatorSpot[]): [number, number] | null {
+  if (ps.linkedOpUv && ps.linkedOpUv.length === 2) return ps.linkedOpUv;
+  if (ps.linkedOpCallout) {
+    const m = ops.find((o) => o.callout === ps.linkedOpCallout);
+    if (m) return [m.u, m.v];
+  }
+  return null;
+}
+
+function hazardTone(kind: ExecuteHazard['kind']): 'threat' | 'tell' | 'ink' {
+  if (kind === 'OPERATOR_ZONE') return 'threat';
+  if (kind === 'OP_SYNC_UTILITY') return 'tell';
+  return 'ink';
+}
+
+const SPATIAL_NOTE = 'Cast origin & aim ray at cast time. Landing point is not recorded.';
+
+const MapHud: React.FC<{
+  node: HudNode;
+  opRounds: number;
+  holders?: SniperHolder[];
+  operatorWF?: WalkForwardResult | null;
+  utilityWF?: WalkForwardResult | null;
+}> = ({ node, opRounds, holders, operatorWF, utilityWF }) => {
+  const anchor =
+    node.kind === 'op'
+      ? node.spot
+      : node.kind === 'sync'
+      ? node.sync
+      : node.kind === 'util'
+      ? node.util
+      : node.hazard;
+  const flip = anchor.u > 0.6;
+  const style: React.CSSProperties = {
+    top: `${clampBox(anchor.v * 100 - 3, 1, 64)}%`,
+    ...(flip ? { right: `${(1 - anchor.u) * 100 + 3}%` } : { left: `${anchor.u * 100 + 3}%` }),
+  };
+
+  let body: React.ReactNode = null;
+  if (node.kind === 'op') {
+    const s = node.spot;
+    const at = holdersAt(holders, s.callout).slice(0, 3);
+    const wf = wfChip(operatorWF);
+    body = (
+      <>
+        <div className="hud-kicker">Operator anchor #{node.idx + 1}</div>
+        <div className="hud-title">{s.callout}</div>
+        <div className="hud-row">
+          <span>Share of Op rounds</span>
+          <CiWhisker ci={wilson(s.count, Math.max(opRounds, s.count))} tone="threat" label="Share of Op rounds" />
+        </div>
+        <div className="hud-row">
+          <span>Contact window</span>
+          <span className="num">
+            {Math.round(s.p25T)}–{Math.round(s.p75T)}s <small>med {s.medianT}s</small>
+          </span>
+        </div>
+        <div className="hud-row">
+          <span>Sample</span>
+          <span className="num">
+            n={s.count} · {s.seriesCount} series
+          </span>
+        </div>
+        {at.length > 0 && (
+          <div className="hud-holders">
+            {at.map((h) => (
+              <span key={`${h.player}-${h.weapon}`}>
+                <b>{h.player}</b> {h.agent} · {h.weapon}{' '}
+                <span className="num">{h.topCallouts.find((c) => c.callout === s.callout)?.count ?? 0}</span>
+              </span>
+            ))}
+          </div>
+        )}
+        <span className={`chip ${wf.validated ? 'chip-valid' : ''}`}>{wf.label}</span>
+      </>
+    );
+  } else if (node.kind === 'sync') {
+    const p = node.sync;
+    const wf = wfChip(utilityWF);
+    body = (
+      <>
+        <div className="hud-kicker">Op-sync utility</div>
+        <div className="hud-title">
+          {p.agent} {p.abilityLabel}
+        </div>
+        <div className="hud-row">
+          <span>From</span>
+          <span>{p.callout}</span>
+        </div>
+        <div className="hud-row">
+          <span>Paired Op rounds</span>
+          <CiWhisker ci={wilson(p.count, Math.max(opRounds, p.count))} tone="tell" label="Paired with Op" />
+        </div>
+        <div className="hud-row">
+          <span>Median cast</span>
+          <span className="num">{p.medianT}s</span>
+        </div>
+        {p.linkedOpCallout && (
+          <div className="hud-row">
+            <span>Linked anchor</span>
+            <span>{p.linkedOpCallout}</span>
+          </div>
+        )}
+        <span className={`chip ${wf.validated ? 'chip-valid' : ''}`}>{wf.label}</span>
+        <p className="hud-note">{SPATIAL_NOTE}</p>
+      </>
+    );
+  } else if (node.kind === 'util') {
+    const u = node.util;
+    const wf = wfChip(utilityWF);
+    body = (
+      <>
+        <div className="hud-kicker">{u.isPlaceable ? 'Placeable setup' : `Opening ${u.category}`}</div>
+        <div className="hud-title">
+          {u.agent} {u.abilityLabel}
+        </div>
+        <div className="hud-row">
+          <span>From</span>
+          <span>{u.callout}</span>
+        </div>
+        <div className="hud-row">
+          <span>Casts</span>
+          <span className="num">
+            n={u.count} · {u.seriesCount} series
+          </span>
+        </div>
+        <div className="hud-row">
+          <span>Timing</span>
+          <span className="num">
+            {Math.round(u.p25T)}–{Math.round(u.p75T)}s <small>med {u.medianT}s</small>
+          </span>
+        </div>
+        <div className="hud-row">
+          <span>Aim coherence</span>
+          <span className="num">{Math.round(u.aimCoherence * 100)}%</span>
+        </div>
+        <span className={`chip ${wf.validated ? 'chip-valid' : ''}`}>{wf.label}</span>
+        <p className="hud-note">{SPATIAL_NOTE}</p>
+      </>
+    );
+  } else {
+    const h = node.hazard;
+    body = (
+      <>
+        <div className="hud-kicker">
+          Hazard {node.idx + 1} · segment {h.segmentIndex + 1}
+        </div>
+        <div className="hud-title">{h.callout}</div>
+        <p className="hud-text">{h.title}</p>
+        <div className="hud-row">
+          <span>Penalty</span>
+          <span className="num">−{h.penalty}</span>
+        </div>
+        <p className="hud-text">{h.counterAction}</p>
+      </>
+    );
+  }
+
+  return (
+    <div className={`map-hud clip-corner ${flip ? 'flip' : ''}`} style={style} role="tooltip">
+      {body}
+    </div>
+  );
+};
 
 export const TacticalMap: React.FC<TacticalMapProps> = ({
   mapKey,
@@ -64,641 +340,542 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
   operatorSpots,
   pairedSyncs,
   utilitySpots,
-  showOperators,
-  showPairedSync,
-  showUtilities,
-  onToggleOperators,
-  onTogglePairedSync,
-  onToggleUtilities,
-  categoryFilter,
+  opRounds = 0,
+  holders,
+  operatorWF,
+  utilityWF,
+  variant = 'screen',
+  title,
+  layers = ALL_LAYERS,
+  onToggleLayer,
+  categoryFilter = 'all',
   onChangeCategoryFilter,
-  focusCallout,
-  replayEvents,
-  replayTime,
-  stressMode = false,
-  waypoints = [],
-  stressHazards = [],
-  stressVerdict,
-  onAddWaypoint,
+  focusCallout = null,
+  emphasisCallouts = [],
   onSelectCallout,
+  replayEvents,
+  replayTime = null,
+  executeMode = false,
+  waypoints = [],
+  hazards = [],
+  onAddWaypoint,
+  onMoveWaypoint,
+  onDeleteWaypoint,
 }) => {
+  const isPrint = variant === 'print';
+  const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
   const [imgFailed, setImgFailed] = useState(false);
-  const [hovered, setHovered] = useState<string | null>(null);
-  const [hoveredSyncIdx, setHoveredSyncIdx] = useState<number | null>(null);
+  const [hud, setHud] = useState<HudNode | null>(null);
+  const [cursor, setCursor] = useState<[number, number] | null>(null);
+  const [dragIdx, setDragIdx] = useState<number | null>(null);
+  const dragMovedRef = useRef(false);
   const svgRef = useRef<SVGSVGElement | null>(null);
 
+  const inReplay = replayTime !== null && replayTime !== undefined && !!replayEvents;
+  const plotting = executeMode && !inReplay && !isPrint;
+
   const mapImgUrl = useMemo(() => {
-    const uuid = MAP_ICON_UUIDS[mapKey.toLowerCase()];
-    return uuid ? `https://media.valorant-api.com/maps/${uuid}/displayicon.png` : null;
+    const id = MAP_ICON_UUIDS[mapKey.toLowerCase()];
+    return id ? `https://media.valorant-api.com/maps/${id}/displayicon.png` : null;
   }, [mapKey]);
 
-  // Keep map uncluttered: show top 10 filtered utilities unless user filters to a specific category
   const filteredUtils = useMemo(() => {
     const base = utilitySpots.filter(
       (u) => categoryFilter === 'all' || u.category === categoryFilter || (categoryFilter === 'placeable' && u.isPlaceable)
     );
-    return categoryFilter === 'all' ? base.slice(0, 10) : base;
-  }, [utilitySpots, categoryFilter]);
+    return categoryFilter === 'all' ? base.slice(0, isPrint ? 6 : 10) : base;
+  }, [utilitySpots, categoryFilter, isPrint]);
 
   const visibleReplay = useMemo(() => {
-    if (!replayEvents || replayTime === null || replayTime === undefined) return [];
-    return replayEvents.filter((e) => e.t <= replayTime && e.t >= replayTime - 9.0);
-  }, [replayEvents, replayTime]);
+    if (!inReplay || !replayEvents) return [];
+    return replayEvents.filter((e) => e.t <= (replayTime ?? 0) && e.t >= (replayTime ?? 0) - REPLAY_WINDOW_S);
+  }, [inReplay, replayEvents, replayTime]);
 
-  const handleSvgClick = (e: React.MouseEvent<SVGSVGElement>) => {
-    if (!stressMode || !onAddWaypoint || (replayTime !== null && replayTime !== undefined)) return;
+  const killfeed = useMemo(() => {
+    if (!inReplay || !replayEvents) return [];
+    return replayEvents
+      .filter((e) => (e.kind === 'kill' || e.kind === 'plant') && e.t <= (replayTime ?? 0))
+      .slice(-6)
+      .reverse();
+  }, [inReplay, replayEvents, replayTime]);
+
+  const segmentExposure = useMemo(() => {
+    const out: { tone: 'threat' | 'tell' | 'ink' | 'c9'; penalty: number }[] = [];
+    for (let i = 0; i < Math.max(0, waypoints.length - 1); i++) {
+      const hs = hazards.filter((h) => h.segmentIndex === i);
+      const pen = hs.reduce((s, h) => s + h.penalty, 0);
+      const worst = [...hs].sort((a, b) => b.penalty - a.penalty)[0];
+      out.push({ tone: worst ? hazardTone(worst.kind) : 'c9', penalty: pen });
+    }
+    return out;
+  }, [waypoints, hazards]);
+
+  const nearestCallout = useMemo(() => {
+    if (!cursor || callouts.length === 0) return null;
+    let best = callouts[0];
+    let bd = Infinity;
+    for (const c of callouts) {
+      const d = Math.hypot(c.u - cursor[0], c.v - cursor[1]);
+      if (d < bd) {
+        bd = d;
+        best = c;
+      }
+    }
+    return best.label;
+  }, [cursor, callouts]);
+
+  const toUv = (clientX: number, clientY: number): [number, number] | null => {
     const svg = svgRef.current;
-    if (!svg) return;
-    const rect = svg.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) return;
-    const u = Math.max(0.02, Math.min(0.98, (e.clientX - rect.left) / rect.width));
-    const v = Math.max(0.02, Math.min(0.98, (e.clientY - rect.top) / rect.height));
-    onAddWaypoint(Number(u.toFixed(4)), Number(v.toFixed(4)));
+    if (!svg) return null;
+    const ctm = svg.getScreenCTM?.();
+    let x: number;
+    let y: number;
+    if (ctm) {
+      const inv = ctm.inverse();
+      x = inv.a * clientX + inv.c * clientY + inv.e;
+      y = inv.b * clientX + inv.d * clientY + inv.f;
+    } else {
+      const rect = svg.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return null;
+      x = ((clientX - rect.left) / rect.width) * SIZE;
+      y = ((clientY - rect.top) / rect.height) * SIZE;
+    }
+    const u = clampBox(x / SIZE, 0, 1);
+    const v = clampBox(y / SIZE, 0, 1);
+    return [Number(u.toFixed(4)), Number(v.toFixed(4))];
   };
 
-  const routeColor =
-    stressVerdict === 'GREEN_LOW_EXPOSURE'
-      ? '#2dd4a8'
-      : stressVerdict === 'AMBER_CONTESTED'
-      ? '#e5a93c'
-      : stressVerdict === 'RED_HIGH_EXPOSURE'
-      ? '#ff4655'
-      : '#00aeef';
+  const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (isPrint) return;
+    const uv = toUv(e.clientX, e.clientY);
+    setCursor(uv);
+    if (dragIdx !== null && uv && onMoveWaypoint) {
+      dragMovedRef.current = true;
+      onMoveWaypoint(dragIdx, uv[0], uv[1]);
+    }
+  };
 
-  const clampPx = (v: number) => Math.max(24, Math.min(SIZE - 24, v * SIZE));
+  const endDrag = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (dragIdx === null) return;
+    svgRef.current?.releasePointerCapture?.(e.pointerId);
+    setDragIdx(null);
+  };
+
+  const handleClick = (e: React.MouseEvent<SVGSVGElement>) => {
+    if (!plotting || !onAddWaypoint) return;
+    if (dragMovedRef.current) {
+      dragMovedRef.current = false;
+      return;
+    }
+    if (e.altKey) return;
+    const uv = toUv(e.clientX, e.clientY);
+    if (uv) onAddWaypoint(uv[0], uv[1]);
+  };
+
+  const nodeProps = (node: HudNode, callout: string, label: string) =>
+    isPrint
+      ? {}
+      : {
+          tabIndex: 0,
+          role: 'button' as const,
+          'aria-label': label,
+          onMouseEnter: () => setHud(node),
+          onMouseLeave: () => setHud(null),
+          onFocus: () => setHud(node),
+          onBlur: () => setHud(null),
+          onClick: () => {
+            if (!plotting) onSelectCallout?.(callout);
+          },
+          onKeyDown: (e: React.KeyboardEvent) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              onSelectCallout?.(callout);
+            }
+          },
+        };
+
+  const placedLabels: { x: number; y: number; w: number }[] = [];
+  const placeLabel = (cx: number, cy: number, r: number, w: number, preferLeft: boolean) => {
+    const candidates: [number, number][] = preferLeft
+      ? [
+          [cx - r - 6 - w, cy + 4],
+          [cx + r + 6, cy + 4],
+          [cx - w / 2, cy - r - 8],
+          [cx - w / 2, cy + r + 16],
+        ]
+      : [
+          [cx + r + 6, cy + 4],
+          [cx - r - 6 - w, cy + 4],
+          [cx - w / 2, cy - r - 8],
+          [cx - w / 2, cy + r + 16],
+        ];
+    for (const [x0, y0] of candidates) {
+      const x = clampBox(x0, 4, SIZE - w - 4);
+      const y = clampBox(y0, 14, SIZE - 6);
+      const hit = placedLabels.some((p) => Math.abs(p.x - x) < (p.w + w) / 2 + 4 && Math.abs(p.y - y) < 16);
+      if (!hit) {
+        placedLabels.push({ x, y, w });
+        return { x, y };
+      }
+    }
+    const x = clampBox(candidates[0][0], 4, SIZE - w - 4);
+    const y = clampBox(candidates[0][1], 14, SIZE - 6);
+    placedLabels.push({ x, y, w });
+    return { x, y };
+  };
 
   return (
-    <div className="map-shell">
-      {/* Integrated Tactical Map Header + Layer Controls */}
-      <div className="map-bar">
-        <div className="map-bar-left">
-          <span className="map-title">{mapName}</span>
-          <span className="map-mode-tag">
-            {replayTime !== null && replayTime !== undefined
-              ? `REPLAY · T+${replayTime.toFixed(1)}S`
-              : stressMode
-              ? 'ROUTE PLOTTER'
-              : 'CAST ORIGIN + AIM RAY'}
-          </span>
-        </div>
-
-        <div className="map-layer-chips">
-          <button
-            type="button"
-            className={`layer-chip op ${showOperators ? 'on' : ''}`}
-            aria-pressed={showOperators}
-            onClick={onToggleOperators}
-            title="Toggle Operator contact clusters"
-          >
-            <i className="sw op" /> OP <span>{operatorSpots.length}</span>
-          </button>
-          <button
-            type="button"
-            className={`layer-chip sync ${showPairedSync ? 'on' : ''}`}
-            aria-pressed={showPairedSync}
-            onClick={onTogglePairedSync}
-            title="Toggle teammate utility synced within ±6.5s of Operator contact"
-          >
-            <i className="sw sync" /> SYNC <span>{pairedSyncs.length}</span>
-          </button>
-          <button
-            type="button"
-            className={`layer-chip util ${showUtilities ? 'on' : ''}`}
-            aria-pressed={showUtilities}
-            onClick={onToggleUtilities}
-            title="Toggle opening ability cast origins & aim vectors"
-          >
-            <i className="sw util" /> UTILS <span>{utilitySpots.length}</span>
-          </button>
-          {showUtilities && (
-            <select
-              value={categoryFilter}
-              onChange={(e) => onChangeCategoryFilter(e.target.value)}
-              className="map-cat-select"
-              aria-label="Filter utility category"
-            >
-              <option value="all">Top 10</option>
-              <option value="placeable">Setups</option>
-              <option value="smoke">Smokes</option>
-              <option value="recon">Recon</option>
-              <option value="flash">Flashes</option>
-              <option value="stun">Stuns</option>
-              <option value="mobility">Mobility</option>
-            </select>
+    <div className={`tmap ${isPrint ? 'tmap--print' : ''}`}>
+      {!isPrint && (
+        <div className="tmap-bar">
+          <div className="tmap-bar-left">
+            <span className="tmap-title">{mapName}</span>
+            <span className="tmap-mode">
+              {inReplay
+                ? 'Round replay'
+                : plotting
+                ? 'Click to add · drag to move · Alt-click to delete'
+                : 'Cast origin & aim ray'}
+            </span>
+          </div>
+          {onToggleLayer && !inReplay && (
+            <div className="tmap-layers" role="group" aria-label="Map layers">
+              <button type="button" className="layer" aria-pressed={layers.operators} onClick={() => onToggleLayer('operators')}>
+                <i className="sw sw-threat" /> Op <span className="num">{operatorSpots.length}</span>
+              </button>
+              <button type="button" className="layer" aria-pressed={layers.sync} onClick={() => onToggleLayer('sync')}>
+                <i className="sw sw-tell" /> Op-sync <span className="num">{pairedSyncs.length}</span>
+              </button>
+              <button type="button" className="layer" aria-pressed={layers.utilities} onClick={() => onToggleLayer('utilities')}>
+                <i className="sw sw-util" /> Utility <span className="num">{utilitySpots.length}</span>
+              </button>
+              {layers.utilities && onChangeCategoryFilter && (
+                <select
+                  className="layer-select"
+                  value={categoryFilter}
+                  onChange={(e) => onChangeCategoryFilter(e.target.value)}
+                  aria-label="Utility category"
+                >
+                  <option value="all">Top 10</option>
+                  <option value="placeable">Setups</option>
+                  <option value="smoke">Smokes</option>
+                  <option value="flash">Flashes</option>
+                  <option value="recon">Recon</option>
+                  <option value="molly">Mollies</option>
+                  <option value="stun">Stuns</option>
+                  <option value="mobility">Mobility</option>
+                </select>
+              )}
+            </div>
           )}
         </div>
-      </div>
+      )}
+      {isPrint && title && <div className="tmap-print-title">{title}</div>}
 
-      <div className="map-canvas-wrap">
+      <div className="tmap-stage">
+      <div className="tmap-canvas">
         <svg
           ref={svgRef}
           viewBox={`0 0 ${SIZE} ${SIZE}`}
-          className={`map-svg ${stressMode && (replayTime === null || replayTime === undefined) ? 'stress-draw' : ''}`}
+          className={`tmap-svg ${plotting ? 'is-plotting' : ''} ${dragIdx !== null ? 'is-dragging' : ''}`}
           role="img"
-          aria-label={`${mapName} tactical minimap`}
-          onClick={handleSvgClick}
+          aria-label={`${mapName} minimap`}
+          onClick={isPrint ? undefined : handleClick}
+          onPointerMove={isPrint ? undefined : handlePointerMove}
+          onPointerUp={isPrint ? undefined : endDrag}
+          onPointerCancel={isPrint ? undefined : endDrag}
+          onPointerLeave={isPrint ? undefined : () => setCursor(null)}
         >
-          <defs>
-            <radialGradient id="opHalo" cx="50%" cy="50%" r="50%">
-              <stop offset="0%" stopColor="#ff4655" stopOpacity="0.34" />
-              <stop offset="65%" stopColor="#ff4655" stopOpacity="0.10" />
-              <stop offset="100%" stopColor="#ff4655" stopOpacity="0" />
-            </radialGradient>
-            <marker id="arrowSync" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
-              <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="#e5a93c" />
-            </marker>
-            <marker id="arrowUtil" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="4.5" markerHeight="4.5" orient="auto-start-reverse">
-              <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="#00aeef" />
-            </marker>
-            <marker id="arrowRoute" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse">
-              <path d="M 0 1 L 10 5 L 0 9 z" fill={routeColor} />
-            </marker>
-          </defs>
-
-          {/* Flat matte carbon canvas */}
-          <rect x="0" y="0" width={SIZE} height={SIZE} fill="#0c0e13" />
-
-          {/* Architectural hairline coordinate grid */}
-          {[1, 2, 3, 4, 5, 6, 7].map((i) => (
-            <g key={i} opacity="0.055">
-              <line x1={(SIZE / 8) * i} y1={0} x2={(SIZE / 8) * i} y2={SIZE} stroke="#ece8e1" strokeWidth="1" />
-              <line x1={0} y1={(SIZE / 8) * i} x2={SIZE} y2={(SIZE / 8) * i} stroke="#ece8e1" strokeWidth="1" />
-            </g>
-          ))}
-
-          {/* Official Valorant minimap architectural footprint */}
+          <rect className="tmap-bg" x="0" y="0" width={SIZE} height={SIZE} />
           {mapImgUrl && !imgFailed && (
             <image
+              className="tmap-img"
               href={mapImgUrl}
               x="0"
               y="0"
               width={SIZE}
               height={SIZE}
-              opacity="0.54"
               preserveAspectRatio="xMidYMid meet"
-              style={{ filter: 'grayscale(30%) contrast(1.08)' }}
               onError={() => setImgFailed(true)}
             />
           )}
 
-          {/* Clean architectural site markers & minimal callouts */}
           {callouts.map((c, idx) => {
-            const cx = clampPx(c.u);
-            const cy = clampPx(c.v);
             const isSite = c.region.toLowerCase() === 'site';
-            const isFocused = focusCallout && focusCallout === c.label;
-            return (
-              <g key={`${c.label}-${idx}`} opacity={isFocused ? 1 : isSite ? 0.92 : 0.34}>
-                {isSite && (
-                  <g>
-                    <rect
-                      x={cx - 14}
-                      y={cy - 14}
-                      width="28"
-                      height="28"
-                      fill="rgba(12, 14, 19, 0.72)"
-                      stroke={isFocused ? '#00aeef' : 'rgba(236, 232, 225, 0.42)'}
-                      strokeWidth="1"
-                    />
-                    <text
-                      x={cx}
-                      y={cy + 4.5}
-                      textAnchor="middle"
-                      fontSize="13"
-                      fontFamily="'Barlow Condensed', sans-serif"
-                      fontWeight="700"
-                      letterSpacing="0.06em"
-                      fill={isFocused ? '#00aeef' : '#ece8e1'}
-                      style={{ pointerEvents: 'none', userSelect: 'none' }}
-                    >
-                      {c.superRegion}
-                    </text>
-                  </g>
-                )}
-                {!isSite && (
-                  <text
-                    x={cx}
-                    y={cy - 4}
-                    textAnchor="middle"
-                    fontSize="8.5"
-                    fontFamily="'JetBrains Mono', monospace"
-                    fontWeight={isFocused ? '700' : '500'}
-                    fill={isFocused ? '#00aeef' : '#9ca3af'}
-                    style={{ pointerEvents: 'none', userSelect: 'none' }}
-                  >
-                    {c.region.toUpperCase()}
-                  </text>
-                )}
-              </g>
+            const focused = focusCallout === c.label;
+            if (!isSite && (isPrint || inReplay)) return null;
+            const lx = clampBox(px(c.u), 12, SIZE - 12);
+            const ly = clampBox(px(c.v), 12, SIZE - 8);
+            return isSite ? (
+              <text key={`c-${idx}`} className={`tmap-site ${focused ? 'is-focus' : ''}`} x={lx} y={ly + 7} textAnchor="middle">
+                {c.superRegion}
+              </text>
+            ) : (
+              <text key={`c-${idx}`} className={`tmap-callout ${focused ? 'is-focus' : ''}`} x={lx} y={ly} textAnchor="middle">
+                {c.region}
+              </text>
             );
           })}
 
-          {/* Static Tactical Overlay */}
-          {(replayTime === null || replayTime === undefined) && (
+          {!inReplay && (
             <>
-              {/* Utility cast origins + aim rays (clean, uncluttered) */}
-              {showUtilities &&
+              {layers.utilities &&
                 filteredUtils.map((u, idx) => {
-                  const cx = clampPx(u.u);
-                  const cy = clampPx(u.v);
-                  const tx = clampPx(u.u + u.du * 0.95);
-                  const ty = clampPx(u.v + u.dv * 0.95);
-                  const col = CAT_COLORS[u.category] || '#00aeef';
-                  const r = Math.min(14, Math.max(6, 5 + Math.sqrt(u.count) * 1.5));
-                  const isFocus = focusCallout === u.callout;
+                  const r = Math.min(11, 4 + Math.sqrt(u.count) * 1.3);
+                  const dim = focusCallout && focusCallout !== u.callout;
+                  const node: HudNode = { kind: 'util', idx, util: u };
                   return (
                     <g
                       key={`u-${idx}`}
-                      className="map-node"
-                      opacity={focusCallout && !isFocus ? 0.35 : 0.9}
-                      onMouseEnter={() =>
-                        setHovered(
-                          `${u.agent.toUpperCase()} · ${u.abilityLabel} from ${u.callout} — n=${u.count} (${u.seriesCount} series, ${u.medianT}s, ${Math.round(u.aimCoherence * 100)}% aim coherence)`
-                        )
-                      }
-                      onMouseLeave={() => setHovered(null)}
-                      onClick={() => {
-                        if (!stressMode) onSelectCallout?.(u.callout);
-                      }}
+                      className={`tnode tnode-util ${dim ? 'is-dim' : ''} ${focusCallout === u.callout ? 'is-focus' : ''}`}
+                      {...nodeProps(node, u.callout, `${u.agent} ${u.abilityLabel} from ${u.callout}, ${u.count} casts`)}
                     >
-                      <line
-                        x1={cx}
-                        y1={cy}
-                        x2={tx}
-                        y2={ty}
-                        stroke={col}
-                        strokeWidth={isFocus ? 2 : 1.3}
-                        strokeOpacity={0.75}
-                        markerEnd="url(#arrowUtil)"
-                      />
-                      <circle
-                        cx={cx}
-                        cy={cy}
-                        r={r}
-                        fill="#0c0e13"
-                        fillOpacity={0.85}
-                        stroke={col}
-                        strokeWidth={isFocus ? 2.2 : 1.4}
-                      />
-                      <text
-                        x={cx}
-                        y={cy + 3}
-                        textAnchor="middle"
-                        fontSize="8.5"
-                        fontFamily="'JetBrains Mono', monospace"
-                        fontWeight="700"
-                        fill={col}
-                      >
-                        {u.count}
-                      </text>
+                      <AimRay id={`${uid}-ru-${idx}`} u={u.u} v={u.v} du={u.du} dv={u.dv} tone="util" />
+                      <Glyph shape={glyphShape(u.category, u.isPlaceable)} cx={px(u.u)} cy={px(u.v)} r={r} className="g-util" />
+                      <circle className="hit" cx={px(u.u)} cy={px(u.v)} r={Math.max(12, r + 4)} />
                     </g>
                   );
                 })}
 
-              {/* Op-Synced Teammate Utility — clean diamonds + subtle sync links (brightens on hover/focus) */}
-              {showPairedSync &&
-                operatorSpots.length > 0 &&
-                pairedSyncs.slice(0, 5).map((ps, idx) => {
-                  const sx = clampPx(ps.u);
-                  const sy = clampPx(ps.v);
-                  const ox = clampPx(operatorSpots[0].u);
-                  const oy = clampPx(operatorSpots[0].v);
-                  const rx = clampPx(ps.u + ps.du * 0.85);
-                  const ry = clampPx(ps.v + ps.dv * 0.85);
-                  const active = hoveredSyncIdx === idx || focusCallout === ps.callout;
+              {layers.sync &&
+                pairedSyncs.slice(0, 6).map((ps, idx) => {
+                  const link = linkedOpPoint(ps, operatorSpots);
+                  const active = (hud?.kind === 'sync' && hud.idx === idx) || focusCallout === ps.callout;
+                  const node: HudNode = { kind: 'sync', idx, sync: ps };
                   return (
                     <g
-                      key={`ps-${idx}`}
-                      className="map-node"
-                      onMouseEnter={() => {
-                        setHoveredSyncIdx(idx);
-                        setHovered(
-                          `OP-SYNC · ${ps.agent.toUpperCase()} ${ps.abilityLabel} from ${ps.callout} (~${ps.medianT}s) paired on ${ps.count} Op rounds (${Math.round(ps.shareOfOpRounds * 100)}%)`
-                        );
-                      }}
-                      onMouseLeave={() => {
-                        setHoveredSyncIdx(null);
-                        setHovered(null);
-                      }}
-                      onClick={() => {
-                        if (!stressMode) onSelectCallout?.(ps.callout);
-                      }}
+                      key={`s-${idx}`}
+                      className={`tnode tnode-sync ${active ? 'is-active' : ''}`}
+                      {...nodeProps(node, ps.callout, `Op-sync ${ps.agent} ${ps.abilityLabel} from ${ps.callout}, ${ps.count} Op rounds`)}
                     >
-                      {/* Link to primary Op spot stays whisper-subtle until hovered or focused */}
-                      <line
-                        x1={sx}
-                        y1={sy}
-                        x2={ox}
-                        y2={oy}
-                        stroke="#e5a93c"
-                        strokeWidth={active ? 1.6 : 0.9}
-                        strokeDasharray="3 4"
-                        opacity={active ? 0.85 : 0.28}
-                      />
-                      <line
-                        x1={sx}
-                        y1={sy}
-                        x2={rx}
-                        y2={ry}
-                        stroke="#e5a93c"
-                        strokeWidth={active ? 2 : 1.4}
-                        opacity={active ? 1 : 0.72}
-                        markerEnd="url(#arrowSync)"
-                      />
-                      <polygon
-                        points={`${sx},${sy - 6.5} ${sx + 6.5},${sy} ${sx},${sy + 6.5} ${sx - 6.5},${sy}`}
-                        fill="#0c0e13"
-                        stroke="#e5a93c"
-                        strokeWidth={active ? 2.2 : 1.5}
-                      />
-                      <circle cx={sx} cy={sy} r="2" fill="#e5a93c" />
-                    </g>
-                  );
-                })}
-
-              {/* Operator Anchors with precision crosshairs & collision-free architectural tags */}
-              {showOperators && (() => {
-                const placedTags: { x: number; y: number; w: number }[] = [];
-                return operatorSpots.map((op, idx) => {
-                  const cx = clampPx(op.u);
-                  const cy = clampPx(op.v);
-                  const r = Math.min(26, Math.max(13, 10 + Math.sqrt(op.count) * 3.1));
-                  const isFocus = focusCallout === op.callout;
-                  const lblText = `#${idx + 1} ${op.callout.toUpperCase()} · ${op.count}`;
-                  const tagW = Math.max(76, lblText.length * 5.6 + 12);
-
-                  // Candidate positions around circle (top, bottom, right, left, offset-top, offset-bottom)
-                  const candidates: [number, number][] = [
-                    [cx, cy - r - 12],
-                    [cx, cy + r + 17],
-                    [cx + r + tagW / 2 + 6, cy + 4],
-                    [cx - r - tagW / 2 - 6, cy + 4],
-                    [cx, cy - r - 30],
-                    [cx, cy + r + 35],
-                  ];
-                  let tagX = Math.max(4, Math.min(SIZE - tagW - 4, cx - tagW / 2));
-                  let tagY = Math.max(18, Math.min(SIZE - 8, cy - r - 12));
-                  for (const [candCx, candY] of candidates) {
-                    const bx = Math.max(4, Math.min(SIZE - tagW - 4, candCx - tagW / 2));
-                    const by = Math.max(18, Math.min(SIZE - 8, candY));
-                    const midX = bx + tagW / 2;
-                    const overlaps = placedTags.some(
-                      (p) => Math.abs(p.x - midX) < (p.w + tagW) / 2 + 5 && Math.abs(p.y - by) < 19
-                    );
-                    if (!overlaps) {
-                      tagX = bx;
-                      tagY = by;
-                      break;
-                    }
-                  }
-                  placedTags.push({ x: tagX + tagW / 2, y: tagY, w: tagW });
-
-                  return (
-                    <g
-                      key={`op-${idx}`}
-                      className="map-node"
-                      onMouseEnter={() =>
-                        setHovered(
-                          `OP #${idx + 1} · ${op.callout} — n=${op.count} rounds (${Math.round(op.share * 100)}%) across ${op.seriesCount} series · first contact ${op.medianT}s`
-                        )
-                      }
-                      onMouseLeave={() => setHovered(null)}
-                      onClick={() => {
-                        if (!stressMode) onSelectCallout?.(op.callout);
-                      }}
-                    >
-                      {/* Soft heat halo */}
-                      <circle cx={cx} cy={cy} r={r * 1.65} fill="url(#opHalo)" />
-                      {/* Precision ring */}
-                      <circle
-                        cx={cx}
-                        cy={cy}
-                        r={r}
-                        fill="rgba(255, 70, 85, 0.14)"
-                        stroke={isFocus ? '#ece8e1' : '#ff4655'}
-                        strokeWidth={isFocus ? 2 : 1.4}
-                      />
-                      {/* Crosshair ticks */}
-                      <line x1={cx - 7} y1={cy} x2={cx - 2.5} y2={cy} stroke="#ece8e1" strokeWidth="1.2" />
-                      <line x1={cx + 2.5} y1={cy} x2={cx + 7} y2={cy} stroke="#ece8e1" strokeWidth="1.2" />
-                      <line x1={cx} y1={cy - 7} x2={cx} y2={cy - 2.5} stroke="#ece8e1" strokeWidth="1.2" />
-                      <line x1={cx} y1={cy + 2.5} x2={cx} y2={cy + 7} stroke="#ece8e1" strokeWidth="1.2" />
-                      <circle cx={cx} cy={cy} r="1.4" fill="#ff4655" />
-
-                      {/* Crisp leader hairline if label moved */}
-                      {Math.hypot(tagX + tagW / 2 - cx, tagY - 4 - cy) > r + 16 && (
-                        <line
-                          x1={cx}
-                          y1={cy}
-                          x2={tagX + tagW / 2}
-                          y2={tagY - 4}
-                          stroke="rgba(255, 70, 85, 0.45)"
-                          strokeWidth="0.9"
-                        />
+                      {link && layers.operators && (
+                        <line className="sync-link" x1={px(ps.u)} y1={px(ps.v)} x2={px(link[0])} y2={px(link[1])} />
                       )}
-
-                      {/* Sharp chamfered architectural tag */}
-                      <rect
-                        x={tagX}
-                        y={tagY - 12}
-                        width={tagW}
-                        height={15}
-                        fill="rgba(10, 11, 14, 0.92)"
-                        stroke={isFocus ? '#00aeef' : 'rgba(255, 70, 85, 0.65)'}
-                        strokeWidth="1"
-                      />
-                      <rect x={tagX} y={tagY - 12} width={2.5} height={15} fill={isFocus ? '#00aeef' : '#ff4655'} />
-                      <text
-                        x={tagX + tagW / 2 + 1}
-                        y={tagY - 1.5}
-                        textAnchor="middle"
-                        fontSize="8.8"
-                        fontFamily="'JetBrains Mono', monospace"
-                        fontWeight="700"
-                        fill="#ece8e1"
-                      >
-                        {lblText}
-                      </text>
+                      <AimRay id={`${uid}-rs-${idx}`} u={ps.u} v={ps.v} du={ps.du} dv={ps.dv} tone="tell" width={active ? 2.4 : 1.8} />
+                      <Glyph shape={glyphShape(ps.category, false)} cx={px(ps.u)} cy={px(ps.v)} r={6.5} className="g-tell" />
+                      <circle className="hit" cx={px(ps.u)} cy={px(ps.v)} r={13} />
                     </g>
                   );
-                });
-              })()}
+                })}
 
-              {/* Interactive Execute Stress-Test Route Overlay */}
-              {stressMode && waypoints.length > 0 && (
-                <g className="stress-overlay" style={{ pointerEvents: 'none' }}>
-                  {stressHazards.map((h, idx) => {
-                    const hx = clampPx(h.u);
-                    const hy = clampPx(h.v);
-                    const ringCol = h.severity === 'CRITICAL' ? '#ff4655' : h.severity === 'HIGH' ? '#e5a93c' : '#00aeef';
+              {layers.operators &&
+                operatorSpots.map((op, idx) => {
+                  const cx = px(op.u);
+                  const cy = px(op.v);
+                  const r = Math.min(30, 5 + Math.sqrt(op.count) * 3.2);
+                  const focused = focusCallout === op.callout;
+                  const emph = emphasisCallouts.includes(op.callout);
+                  const hovered = hud?.kind === 'op' && hud.idx === idx;
+                  const showTag = idx < 2 && !hovered;
+                  const tagText = `${op.callout}`;
+                  const tagW = tagText.length * 6.4 + 28;
+                  const tag = showTag ? placeLabel(cx, cy, r, tagW, op.u > 0.6) : null;
+                  const node: HudNode = { kind: 'op', idx, spot: op };
+                  return (
+                    <g
+                      key={`o-${idx}`}
+                      className={`tnode tnode-op ${focused ? 'is-focus' : ''} ${emph ? 'is-emph' : ''} ${
+                        focusCallout && !focused ? 'is-dim' : ''
+                      }`}
+                      {...nodeProps(node, op.callout, `Operator anchor ${idx + 1} at ${op.callout}, ${op.count} rounds`)}
+                    >
+                      {focused && <circle className="focus-ring" cx={cx} cy={cy} r={r + 5} />}
+                      <circle className="op-ring" cx={cx} cy={cy} r={r} />
+                      <text className="op-rank num" x={cx} y={cy + 4} textAnchor="middle">
+                        {idx + 1}
+                      </text>
+                      {tag && (
+                        <text className="op-tag" x={tag.x} y={tag.y}>
+                          {tagText}
+                          <tspan className="num" dx="5">
+                            {op.count}
+                          </tspan>
+                        </text>
+                      )}
+                      <circle className="hit" cx={cx} cy={cy} r={Math.max(14, r)} />
+                    </g>
+                  );
+                })}
+
+              {executeMode && waypoints.length > 0 && (
+                <g className="route">
+                  {hazards.map((h, idx) => {
+                    const hx = px(h.u);
+                    const hy = px(h.v);
+                    const r = h.kind === 'OPERATOR_ZONE' ? 22 : 15;
+                    const node: HudNode = { kind: 'hazard', idx, hazard: h };
                     return (
-                      <g key={`sh-${idx}`}>
-                        <circle
-                          cx={hx}
-                          cy={hy}
-                          r={h.kind === 'OPERATOR_ZONE' ? 28 : 19}
-                          fill={ringCol}
-                          fillOpacity="0.12"
-                          stroke={ringCol}
-                          strokeWidth="1.8"
-                          strokeDasharray="4 3"
-                        />
-                      </g>
-                    );
-                  })}
-
-                  {waypoints.length >= 2 &&
-                    waypoints.slice(0, -1).map((pt, i) => {
-                      const nx = waypoints[i + 1];
-                      const x1 = clampPx(pt[0]);
-                      const y1 = clampPx(pt[1]);
-                      const x2 = clampPx(nx[0]);
-                      const y2 = clampPx(nx[1]);
-                      return (
-                        <g key={`seg-${i}`}>
-                          <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#0a0b0e" strokeWidth="6" opacity="0.75" />
-                          <line
-                            x1={x1}
-                            y1={y1}
-                            x2={x2}
-                            y2={y2}
-                            stroke={routeColor}
-                            strokeWidth="2.8"
-                            strokeDasharray="7 4"
-                            markerEnd="url(#arrowRoute)"
-                          />
-                        </g>
-                      );
-                    })}
-
-                  {waypoints.map((pt, idx) => {
-                    const wx = clampPx(pt[0]);
-                    const wy = clampPx(pt[1]);
-                    return (
-                      <g key={`wp-${idx}`}>
-                        <rect
-                          x={wx - 9}
-                          y={wy - 9}
-                          width={18}
-                          height={18}
-                          fill="#0a0b0e"
-                          stroke={routeColor}
-                          strokeWidth="2"
-                        />
-                        <text
-                          x={wx}
-                          y={wy + 3.5}
-                          textAnchor="middle"
-                          fontSize="9.5"
-                          fontFamily="'JetBrains Mono', monospace"
-                          fontWeight="700"
-                          fill="#ece8e1"
-                        >
+                      <g
+                        key={`h-${idx}`}
+                        className={`hz hz-${hazardTone(h.kind)}`}
+                        {...nodeProps(node, h.callout, `Hazard ${idx + 1}: ${h.title}, penalty ${h.penalty}`)}
+                      >
+                        <circle className="hz-ring" cx={hx} cy={hy} r={r} />
+                        <rect className="hz-badge" x={hx + r * 0.7 - 1} y={hy - r * 0.7 - 12} width={14} height={14} />
+                        <text className="hz-num num" x={hx + r * 0.7 + 6} y={hy - r * 0.7 - 1.5} textAnchor="middle">
                           {idx + 1}
                         </text>
                       </g>
                     );
                   })}
+
+                  {waypoints.slice(0, -1).map((pt, i) => {
+                    const nx = waypoints[i + 1];
+                    const seg = segmentExposure[i] ?? { tone: 'c9', penalty: 0 };
+                    return (
+                      <line
+                        key={`seg-${i}`}
+                        className={`rseg rseg-${seg.tone}`}
+                        x1={px(pt[0])}
+                        y1={px(pt[1])}
+                        x2={px(nx[0])}
+                        y2={px(nx[1])}
+                        strokeWidth={2.5 + Math.min(4, seg.penalty / 8)}
+                      />
+                    );
+                  })}
+
+                  {plotting && cursor && dragIdx === null && waypoints.length < 8 && (
+                    <line
+                      className="ghost"
+                      x1={px(waypoints[waypoints.length - 1][0])}
+                      y1={px(waypoints[waypoints.length - 1][1])}
+                      x2={px(cursor[0])}
+                      y2={px(cursor[1])}
+                    />
+                  )}
+
+                  {waypoints.map((pt, idx) => (
+                    <g
+                      key={`wp-${idx}`}
+                      className={`wp ${dragIdx === idx ? 'is-drag' : ''}`}
+                      tabIndex={isPrint ? undefined : 0}
+                      role={isPrint ? undefined : 'button'}
+                      aria-label={`Waypoint ${idx + 1}. Arrow keys move, Delete removes.`}
+                      onPointerDown={
+                        plotting
+                          ? (e) => {
+                              if (e.altKey) return;
+                              e.stopPropagation();
+                              dragMovedRef.current = false;
+                              svgRef.current?.setPointerCapture?.(e.pointerId);
+                              setDragIdx(idx);
+                            }
+                          : undefined
+                      }
+                      onClick={
+                        plotting
+                          ? (e) => {
+                              e.stopPropagation();
+                              if (e.altKey) onDeleteWaypoint?.(idx);
+                              dragMovedRef.current = false;
+                            }
+                          : undefined
+                      }
+                      onKeyDown={
+                        plotting
+                          ? (e) => {
+                              const step = e.shiftKey ? 0.03 : 0.01;
+                              const moves: Record<string, [number, number]> = {
+                                ArrowLeft: [-step, 0],
+                                ArrowRight: [step, 0],
+                                ArrowUp: [0, -step],
+                                ArrowDown: [0, step],
+                              };
+                              if (moves[e.key]) {
+                                e.preventDefault();
+                                const [du, dv] = moves[e.key];
+                                onMoveWaypoint?.(
+                                  idx,
+                                  Number(clampBox(pt[0] + du, 0, 1).toFixed(4)),
+                                  Number(clampBox(pt[1] + dv, 0, 1).toFixed(4))
+                                );
+                              } else if (e.key === 'Delete' || e.key === 'Backspace') {
+                                e.preventDefault();
+                                onDeleteWaypoint?.(idx);
+                              }
+                            }
+                          : undefined
+                      }
+                    >
+                      <circle className="wp-dot" cx={px(pt[0])} cy={px(pt[1])} r={9} />
+                      <text className="wp-num num" x={px(pt[0])} y={px(pt[1]) + 3.5} textAnchor="middle">
+                        {idx + 1}
+                      </text>
+                    </g>
+                  ))}
                 </g>
               )}
             </>
           )}
 
-          {/* 2D Round Replay Layer with exact-width de-collision */}
-          {replayTime !== null &&
-            replayTime !== undefined && (() => {
-              const usedBoxes: { x: number; y: number; w: number }[] = [];
-              const placePill = (centerX: number, baseY: number, pw: number) => {
-                const px = Math.max(4, Math.min(SIZE - pw - 4, centerX - pw / 2));
-                const midX = px + pw / 2;
-                const clampedBase = Math.max(16, Math.min(SIZE - 12, baseY));
-                let chosenY = clampedBase;
-                const offsets = [0];
-                for (let k = 1; k <= 14; k++) {
-                  offsets.push(k * 18, -k * 18);
-                }
-                for (const off of offsets) {
-                  const cand = clampedBase + off;
-                  if (cand < 16 || cand > SIZE - 12) continue;
-                  const hit = usedBoxes.some(
-                    (b) => Math.abs(b.x - midX) < (b.w + pw) / 2 + 8 && Math.abs(b.y - cand) < 17
-                  );
-                  if (!hit) {
-                    chosenY = cand;
-                    break;
-                  }
-                }
-                usedBoxes.push({ x: midX, y: chosenY, w: pw });
-                return { px, ly: chosenY };
-              };
-              return visibleReplay.map((ev, idx) => {
-                if (ev.kind === 'ability' && ev.u !== undefined && ev.v !== undefined) {
-                  const cx = clampPx(ev.u);
-                  const cy = clampPx(ev.v);
-                  const tx = clampPx(ev.u + (ev.du || 0));
-                  const ty = clampPx(ev.v + (ev.dv || 0));
-                  const col = CAT_COLORS[ev.category || 'other'] || '#00aeef';
-                  const txt = `${ev.player} · ${ev.ability} (${ev.t}s)`;
-                  const pw = Math.max(76, txt.length * 5.4 + 12);
-                  const { px, ly } = placePill(cx, cy - 13, pw);
-                  return (
-                    <g key={`rep-a-${idx}`}>
-                      <line x1={cx} y1={cy} x2={tx} y2={ty} stroke={col} strokeWidth="2" markerEnd="url(#arrowUtil)" />
-                      <circle cx={cx} cy={cy} r="6.5" fill="#0c0e13" stroke={col} strokeWidth="1.8" />
-                      <rect x={px} y={ly - 10} width={pw} height={15} fill="rgba(10,11,14,0.92)" stroke={col} strokeOpacity="0.65" strokeWidth="1" />
-                      <text x={px + pw / 2} y={ly} textAnchor="middle" fontSize="8.8" fontFamily="'JetBrains Mono', monospace" fontWeight="600" fill="#ece8e1">
-                        {txt}
-                      </text>
-                    </g>
-                  );
-                }
-                if (ev.kind === 'kill' && ev.ku !== undefined && ev.kv !== undefined && ev.vu !== undefined && ev.vv !== undefined) {
-                  const kx = clampPx(ev.ku);
-                  const ky = clampPx(ev.kv);
-                  const vx = clampPx(ev.vu);
-                  const vy = clampPx(ev.vv);
-                  const isOp = ev.weapon === 'operator' || ev.weapon === 'outlaw';
-                  const txt = `${ev.killer} [${ev.weapon?.toUpperCase()}] → ${ev.victim}`;
-                  const pw = Math.max(100, txt.length * 5.6 + 14);
-                  const { px, ly } = placePill(kx, ky - 14, pw);
-                  return (
-                    <g key={`rep-k-${idx}`}>
-                      <line x1={kx} y1={ky} x2={vx} y2={vy} stroke={isOp ? '#ff4655' : '#e5a93c'} strokeWidth={isOp ? 2.5 : 1.6} />
-                      <circle cx={kx} cy={ky} r="6" fill={isOp ? '#ff4655' : '#2dd4a8'} stroke="#0a0b0e" strokeWidth="1.5" />
-                      <text x={vx} y={vy + 4} textAnchor="middle" fontSize="12" fontWeight="900" fill="#ff4655">
-                        ✕
-                      </text>
-                      <rect x={px} y={ly - 10} width={pw} height={15} fill="rgba(22,10,12,0.94)" stroke={isOp ? '#ff4655' : '#e5a93c'} strokeWidth="1" />
-                      <text x={px + pw / 2} y={ly} textAnchor="middle" fontSize="8.8" fontFamily="'JetBrains Mono', monospace" fontWeight="700" fill="#ece8e1">
-                        {txt}
-                      </text>
-                    </g>
-                  );
-                }
-                if (ev.kind === 'plant' && ev.u !== undefined && ev.v !== undefined) {
-                  const px = clampPx(ev.u);
-                  const py = clampPx(ev.v);
-                  return (
-                    <g key={`rep-p-${idx}`}>
-                      <rect x={px - 18} y={py - 9} width="36" height="18" fill="#ff4655" />
-                      <text x={px} y={py + 3.5} textAnchor="middle" fontSize="9" fontFamily="'JetBrains Mono', monospace" fontWeight="700" fill="#0a0b0e">
-                        SPIKE
-                      </text>
-                    </g>
-                  );
-                }
-                return null;
-              });
-            })()}
+          {inReplay &&
+            visibleReplay.map((ev, idx) => {
+              const age = (replayTime ?? 0) - ev.t;
+              const fade = clampBox(1 - age / REPLAY_WINDOW_S, 0.25, 1);
+              if (ev.kind === 'ability' && ev.u !== undefined && ev.v !== undefined) {
+                return (
+                  <g key={`ra-${idx}`} opacity={fade}>
+                    <AimRay id={`${uid}-rr-${idx}`} u={ev.u} v={ev.v} du={ev.du ?? 0} dv={ev.dv ?? 0} tone="util" />
+                    <Glyph shape={glyphShape(ev.category ?? 'other', ev.category === 'trap')} cx={px(ev.u)} cy={px(ev.v)} r={6} className="g-util" />
+                  </g>
+                );
+              }
+              if (ev.kind === 'kill' && ev.ku !== undefined && ev.kv !== undefined && ev.vu !== undefined && ev.vv !== undefined) {
+                const isSniper = ev.weapon === 'operator' || ev.weapon === 'outlaw' || ev.weapon === 'marshal';
+                const vx = px(ev.vu);
+                const vy = px(ev.vv);
+                return (
+                  <g key={`rk-${idx}`} opacity={fade} className={`rk ${isSniper ? 'rk-op' : ''}`}>
+                    <line className="rk-line" x1={px(ev.ku)} y1={px(ev.kv)} x2={vx} y2={vy} />
+                    <circle className="rk-killer" cx={px(ev.ku)} cy={px(ev.kv)} r={4.5} />
+                    <path className="rk-victim" d={`M${vx - 5},${vy - 5}L${vx + 5},${vy + 5}M${vx + 5},${vy - 5}L${vx - 5},${vy + 5}`} />
+                  </g>
+                );
+              }
+              if (ev.kind === 'plant' && ev.u !== undefined && ev.v !== undefined) {
+                return <rect key={`rp-${idx}`} className="rk-plant" x={px(ev.u) - 6} y={px(ev.v) - 6} width={12} height={12} />;
+              }
+              return null;
+            })}
         </svg>
 
-        <div className="map-status-bar">
-          {hovered
-            ? hovered
-            : stressMode && (replayTime === null || replayTime === undefined)
-            ? `ROUTE PLOTTER ACTIVE (${waypoints.length}/8 pts) — Click minimap to plot waypoints or pick a preset route.`
-            : 'Hover any anchor for sample size & timing. Arrows plot verified cast origin + aim direction (never fabricated landing spots).'}
-        </div>
+        {!isPrint && hud && !inReplay && (
+          <MapHud node={hud} opRounds={opRounds} holders={holders} operatorWF={operatorWF} utilityWF={utilityWF} />
+        )}
+
+        {!isPrint && inReplay && (
+          <ol className="killfeed" aria-label="Killfeed">
+            {killfeed.length === 0 && <li className="kf-empty">No kills yet</li>}
+            {killfeed.map((ev, i) =>
+              ev.kind === 'plant' ? (
+                <li key={`kf-${i}`} className="kf-plant">
+                  <span>Spike planted {ev.site ?? ''}</span>
+                  <span className="num">{ev.t.toFixed(1)}s</span>
+                </li>
+              ) : (
+                <li
+                  key={`kf-${i}`}
+                  className={ev.weapon === 'operator' || ev.weapon === 'outlaw' || ev.weapon === 'marshal' ? 'kf-op' : ''}
+                >
+                  <b>{ev.killer}</b>
+                  <span className="kf-wpn">{ev.weapon}</span>
+                  <span>{ev.victim}</span>
+                  {ev.firstKill && <span className="kf-fk">FK</span>}
+                  <span className="num">{ev.t.toFixed(1)}s</span>
+                </li>
+              )
+            )}
+          </ol>
+        )}
+
+        {!isPrint && cursor && (
+          <div className="tmap-readout num" aria-live="off">
+            {cursor[0].toFixed(3)}, {cursor[1].toFixed(3)}
+            {nearestCallout && <span>{nearestCallout}</span>}
+          </div>
+        )}
+      </div>
       </div>
     </div>
   );

@@ -13,6 +13,7 @@ import pathlib
 import tempfile
 
 from engine.analytics import (
+    build_map_pool,
     build_team_map_report,
     compare_matchup,
     compute_league_benchmark,
@@ -20,7 +21,7 @@ from engine.analytics import (
     list_team_maps,
     list_teams,
 )
-from engine.synthetic import DEMO_MAPS, SYNTHETIC_TEAMS, build_synthetic_db
+from engine.synthetic import DEMO_MAPS, build_synthetic_db
 
 FORBIDDEN_REAL_TOKENS = [
     "Cloud9 Kia",
@@ -29,6 +30,7 @@ FORBIDDEN_REAL_TOKENS = [
     "Sentinels",
     "FlyQuest Red",
     "Evil Geniuses",
+    '"teamId":"79"',
 ]
 
 
@@ -42,6 +44,16 @@ def export_static_demo_bundle(out_path: pathlib.Path) -> dict:
         teams = list_teams(db_str)
         team_maps = {t["teamId"]: list_team_maps(db_str, t["teamId"]) for t in teams}
         benchmark = compute_league_benchmark(db_str)
+        map_pools = {t["teamId"]: build_map_pool(db_str, t["teamId"]) for t in teams}
+        for team_id, vs_team_id in (
+            ("SYN-VPR", "SYN-C9"),
+            ("SYN-KRN", "SYN-C9"),
+            ("SYN-AUR", "SYN-GC"),
+            ("SYN-C9", "SYN-VPR"),
+            ("SYN-C9", "SYN-KRN"),
+            ("SYN-GC", "SYN-AUR"),
+        ):
+            map_pools[f"{team_id}|{vs_team_id}"] = build_map_pool(db_str, team_id, vs_team_id)
 
         reports: dict[str, dict] = {}
         for t in teams:
@@ -66,10 +78,11 @@ def export_static_demo_bundle(out_path: pathlib.Path) -> dict:
 
         bundle = {
             "isSyntheticDemo": True,
-            "notice": "Zero-login synthetic league preview. Zero GRID data is bundled. Run locally with STL_DATA_DIR to analyze all 857 official GRID VALORANT series.",
+            "notice": "Zero-login synthetic league preview. Zero GRID match data is bundled.",
             "overview": overview,
             "teams": teams,
             "teamMaps": team_maps,
+            "mapPools": map_pools,
             "benchmark": benchmark,
             "reports": reports,
             "matchups": matchups,

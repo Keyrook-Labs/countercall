@@ -1,0 +1,138 @@
+import React, { useMemo } from 'react';
+import type { TeamMapReport } from '../types';
+import { TIMEOUT_SITUATIONS, timeoutCall } from '../brief';
+import { liftsAbove } from '../format';
+import { CiWhisker } from './CiWhisker';
+
+interface Props {
+  report: TeamMapReport;
+  situationKey: string;
+  onSituation: (key: string) => void;
+  focusCallout: string | null;
+  onFocus: (callout: string | null) => void;
+}
+
+export const TimeoutPanel: React.FC<Props> = ({ report, situationKey, onSituation, focusCallout, onFocus }) => {
+  const buckets = report.timeoutBuckets ?? {};
+  const baseline = buckets.all ?? null;
+  const active = buckets[situationKey] ?? null;
+  const sit = TIMEOUT_SITUATIONS.find((s) => s.key === situationKey);
+  const call = useMemo(() => timeoutCall(active, baseline, sit?.label ?? situationKey), [active, baseline, sit, situationKey]);
+
+  return (
+    <div className="pane-body">
+      <ul className="buckets" role="listbox" aria-label="Round state">
+        {TIMEOUT_SITUATIONS.map((s, i) => {
+          const b = buckets[s.key];
+          const lift = !!b && s.key !== 'all' && b.rounds >= 4 && liftsAbove(b.opProbCI, baseline?.opProbCI.rate);
+          return (
+            <li key={s.key}>
+              <button
+                type="button"
+                role="option"
+                aria-selected={situationKey === s.key}
+                className={`bucket ${situationKey === s.key ? 'is-active' : ''}`}
+                disabled={!b}
+                onClick={() => onSituation(s.key)}
+                title={b ? s.hint : `${s.hint}. Not computed in this data build.`}
+              >
+                <kbd>{i + 1}</kbd>
+                <span className="bucket-label">{s.label}</span>
+                <span className="bucket-n num">{b ? `n=${b.rounds}` : 'n/a'}</span>
+                {b ? (
+                  <CiWhisker
+                    ci={b.opProbCI}
+                    baseline={s.key === 'all' ? null : baseline?.opProbCI.rate ?? null}
+                    tone="threat"
+                    label={`${s.label} Op probability`}
+                  />
+                ) : (
+                  <span className="muted bucket-na">not in this build</span>
+                )}
+                <span className={`bucket-lift ${lift ? 'is-threat' : ''}`}>{lift ? 'lift' : ''}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+
+      {active ? (
+        <section className={`call call-${call.level}`} aria-live="polite">
+          <div className="call-kicker">
+            {sit?.label} · <span className="num">n={active.rounds}</span> rounds · {active.seriesCount} series · {active.confidence.toLowerCase()}
+          </div>
+          <p className="call-head">{call.headline}</p>
+          {call.lines.length > 0 && (
+            <ul className="call-lines">
+              {call.lines.map((l) => (
+                <li key={l}>{l}</li>
+              ))}
+            </ul>
+          )}
+          <dl className="call-metrics">
+            <dt>Op probability</dt>
+            <dd>
+              <CiWhisker ci={active.opProbCI} baseline={situationKey === 'all' ? null : baseline?.opProbCI.rate ?? null} tone="threat" label="Op probability" />
+            </dd>
+            <dt>Outlaw</dt>
+            <dd>
+              <CiWhisker ci={active.outlawProbCI} baseline={situationKey === 'all' ? null : baseline?.outlawProbCI.rate ?? null} tone="neutral" label="Outlaw probability" />
+            </dd>
+            <dt>Round win</dt>
+            <dd>
+              <CiWhisker ci={active.winCI} tone="neutral" label="Round win rate" />
+            </dd>
+            <dt>First kill</dt>
+            <dd>
+              <CiWhisker ci={active.firstKillCI} tone="neutral" label="First kill rate" />
+            </dd>
+          </dl>
+        </section>
+      ) : (
+        <p className="empty">This round state is not available for this map side.</p>
+      )}
+
+      {active && (
+        <div className="cols-2">
+          <section className="block">
+            <h3 className="block-title">Op anchors in this state</h3>
+            {active.topOpCallouts.length === 0 ? (
+              <p className="empty">No Operator rounds in this state.</p>
+            ) : (
+              <ul className="rows">
+                {active.topOpCallouts.map((c, i) => (
+                  <li key={c.callout}>
+                    <button
+                      type="button"
+                      className={`row-btn ${focusCallout === c.callout ? 'is-focus' : ''}`}
+                      onClick={() => onFocus(focusCallout === c.callout ? null : c.callout)}
+                    >
+                      <span className="num is-threat">{i + 1}</span>
+                      <span>{c.callout}</span>
+                      <span className="num muted">{c.count} rds</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+          <section className="block">
+            <h3 className="block-title">Opening tells (≤20s)</h3>
+            {active.topOpeningTells.length === 0 ? (
+              <p className="empty">No recurring early tells in this state.</p>
+            ) : (
+              <ul className="rows">
+                {active.topOpeningTells.map((t) => (
+                  <li key={t.tell} className="row-static">
+                    <span>{t.tell}</span>
+                    <span className="num muted">{t.count} rds</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
+      )}
+    </div>
+  );
+};

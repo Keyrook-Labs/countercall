@@ -1,6 +1,10 @@
 import type {
   ExecuteHazard,
   LeagueBenchmark,
+  MapMetaRow,
+  MapPoolEntry,
+  MapPoolResponse,
+  MapPoolSide,
   MatchupReport,
   OverviewData,
   StressTestResult,
@@ -8,9 +12,10 @@ import type {
   TeamMapItem,
   TeamMapReport,
 } from './types';
+import { titleCase, wilson } from './format';
 import syntheticBundleRaw from './data/synthetic-bundle.json';
 
-interface SyntheticBundle {
+export interface SyntheticBundle {
   isSyntheticDemo: boolean;
   notice: string;
   overview: OverviewData;
@@ -19,6 +24,7 @@ interface SyntheticBundle {
   benchmark: LeagueBenchmark;
   reports: Record<string, TeamMapReport>;
   matchups: Record<string, MatchupReport>;
+  mapPools?: Record<string, MapPoolResponse | MapPoolEntry[]>;
 }
 
 const STATIC_BUNDLE = syntheticBundleRaw as unknown as SyntheticBundle;
@@ -26,18 +32,33 @@ const FORCE_STATIC = import.meta.env.VITE_STATIC_DEMO === '1';
 
 let backendMode: 'unknown' | 'live' | 'static' = FORCE_STATIC ? 'static' : 'unknown';
 
-async function tryFetch<T>(url: string): Promise<T | null> {
-  if (backendMode === 'static') return null;
+type FetchOutcome<T> = { kind: 'ok'; data: T } | { kind: 'missing' } | { kind: 'offline' };
+
+export function isAbortError(err: unknown): boolean {
+  return err instanceof DOMException ? err.name === 'AbortError' : (err as { name?: string })?.name === 'AbortError';
+}
+
+/**
+ * `ok`: backend answered with JSON. `missing`: backend is reachable but has no such resource
+ * (never substitute synthetic data in that case). `offline`: no backend, use the static bundle.
+ * Aborted requests re-throw so callers can drop stale responses.
+ */
+async function tryFetch<T>(url: string, signal?: AbortSignal): Promise<FetchOutcome<T>> {
+  if (backendMode === 'static') return { kind: 'offline' };
   try {
-    const res = await fetch(url, { headers: { Accept: 'application/json' } });
-    if (!res.ok) return null;
+    const res = await fetch(url, { headers: { Accept: 'application/json' }, signal });
     const ct = res.headers.get('content-type') || '';
-    if (!ct.includes('application/json')) return null;
+    if (!ct.includes('application/json')) {
+      if (backendMode !== 'live') backendMode = 'static';
+      return backendMode === 'live' ? { kind: 'missing' } : { kind: 'offline' };
+    }
     backendMode = 'live';
-    return (await res.json()) as T;
-  } catch {
-    backendMode = 'static';
-    return null;
+    if (!res.ok) return { kind: 'missing' };
+    return { kind: 'ok', data: (await res.json()) as T };
+  } catch (err) {
+    if (signal?.aborted || isAbortError(err)) throw err;
+    if (backendMode !== 'live') backendMode = 'static';
+    return backendMode === 'live' ? { kind: 'missing' } : { kind: 'offline' };
   }
 }
 
@@ -45,18 +66,23 @@ export function isStaticDemoActive(): boolean {
   return backendMode === 'static';
 }
 
-export async function fetchOverview(): Promise<OverviewData> {
-  const live = await tryFetch<OverviewData>('/api/overview');
-  return live ?? STATIC_BUNDLE.overview;
+export function reportKey(teamId: string, mapKey: string, side: string): string {
+  return `${teamId}|${mapKey.toLowerCase()}|${side}`;
 }
 
-export async function fetchTeams(circuit?: string, search?: string): Promise<TeamItem[]> {
+export async function fetchOverview(signal?: AbortSignal): Promise<OverviewData | null> {
+  const out = await tryFetch<OverviewData>('/api/overview', signal);
+  if (out.kind === 'ok') return out.data;
+  return out.kind === 'offline' ? STATIC_BUNDLE.overview : null;
+}
+
+export async function fetchTeams(circuit?: string, search?: string, signal?: AbortSignal): Promise<TeamItem[]> {
   const params = new URLSearchParams();
   if (circuit && circuit !== 'ALL') params.set('circuit', circuit);
   if (search) params.set('search', search);
-  const live = await tryFetch<{ teams: TeamItem[] }>(`/api/teams?${params.toString()}`);
-  if (live) return live.teams;
-
+  const out = await tryFetch<{ teams: TeamItem[] }>(`/api/teams?${params.toString()}`, signal);
+  if (out.kind === 'ok') return out.data.teams;
+  if (out.kind === 'missing') return [];
   return STATIC_BUNDLE.teams.filter((t) => {
     if (circuit && circuit !== 'ALL' && t.circuit.toLowerCase() !== circuit.toLowerCase()) return false;
     if (search && !t.name.toLowerCase().includes(search.toLowerCase())) return false;
@@ -64,40 +90,48 @@ export async function fetchTeams(circuit?: string, search?: string): Promise<Tea
   });
 }
 
-export async function fetchTeamMaps(teamId: string): Promise<TeamMapItem[]> {
-  const live = await tryFetch<{ maps: TeamMapItem[] }>(`/api/teams/${encodeURIComponent(teamId)}/maps`);
-  if (live) return live.maps;
+export async function fetchTeamMaps(teamId: string, signal?: AbortSignal): Promise<TeamMapItem[]> {
+  const out = await tryFetch<{ maps: TeamMapItem[] }>(`/api/teams/${encodeURIComponent(teamId)}/maps`, signal);
+  if (out.kind === 'ok') return out.data.maps;
+  if (out.kind === 'missing') return [];
   return STATIC_BUNDLE.teamMaps[teamId] ?? [];
 }
 
+/** Returns the exact team/map/side report, or null. Never substitutes a different map or side. */
 export async function fetchReport(
   teamId: string,
   mapKey: string,
-  side: string,
-  phaseMaxT = 35
+  side: 'defender' | 'attacker',
+  phaseMaxT = 35,
+  signal?: AbortSignal
 ): Promise<TeamMapReport | null> {
-  const params = new URLSearchParams({
-    team_id: teamId,
-    map: mapKey,
-    side,
-    phase_max_t: String(phaseMaxT),
-  });
-  const live = await tryFetch<TeamMapReport>(`/api/report?${params.toString()}`);
-  if (live) return live;
-  const key = `${teamId}|${mapKey.toLowerCase()}|${side === 'both' ? 'defender' : side}`;
-  const exact = STATIC_BUNDLE.reports[key];
-  if (exact) return exact;
-  // fallback first report for team
-  const prefix = `${teamId}|`;
-  const altKey = Object.keys(STATIC_BUNDLE.reports).find((k) => k.startsWith(prefix));
-  return altKey ? STATIC_BUNDLE.reports[altKey] : null;
+  const params = new URLSearchParams({ team_id: teamId, map: mapKey, side, phase_max_t: String(phaseMaxT) });
+  const out = await tryFetch<TeamMapReport>(`/api/report?${params.toString()}`, signal);
+  if (out.kind === 'ok') return reportMatches(out.data, teamId, mapKey, side) ? out.data : null;
+  if (out.kind === 'missing') return null;
+  return STATIC_BUNDLE.reports[reportKey(teamId, mapKey, side)] ?? null;
+}
+
+export function reportMatches(
+  report: TeamMapReport | null | undefined,
+  teamId: string,
+  mapKey: string,
+  side: string
+): boolean {
+  if (!report) return false;
+  return (
+    report.team.teamId === teamId &&
+    report.map.key.toLowerCase() === mapKey.toLowerCase() &&
+    report.side === side
+  );
 }
 
 export async function fetchMatchup(
   ourTeamId: string,
   opponentTeamId: string,
   mapKey: string,
-  ourSide: string
+  ourSide: 'defender' | 'attacker',
+  signal?: AbortSignal
 ): Promise<MatchupReport | null> {
   const params = new URLSearchParams({
     our_team_id: ourTeamId,
@@ -105,16 +139,239 @@ export async function fetchMatchup(
     map: mapKey,
     our_side: ourSide,
   });
-  const live = await tryFetch<MatchupReport>(`/api/matchup?${params.toString()}`);
-  if (live) return live;
-  const key = `${ourTeamId}|${opponentTeamId}|${mapKey.toLowerCase()}|${ourSide}`;
-  return STATIC_BUNDLE.matchups[key] ?? null;
+  const out = await tryFetch<MatchupReport>(`/api/matchup?${params.toString()}`, signal);
+  if (out.kind === 'ok') return out.data;
+  if (out.kind === 'missing') return null;
+  return STATIC_BUNDLE.matchups[`${ourTeamId}|${opponentTeamId}|${mapKey.toLowerCase()}|${ourSide}`] ?? null;
 }
 
-export async function fetchBenchmark(): Promise<LeagueBenchmark> {
-  const live = await tryFetch<LeagueBenchmark>('/api/benchmark');
-  return live ?? STATIC_BUNDLE.benchmark;
+/** League Op rate per map, pooled across every team's rounds on that map. */
+export function deriveMapMeta(teamMaps: Record<string, TeamMapItem[]>): MapMetaRow[] {
+  const acc = new Map<string, { rounds: number; opRounds: number }>();
+  for (const maps of Object.values(teamMaps)) {
+    for (const m of maps) {
+      const cur = acc.get(m.map) ?? { rounds: 0, opRounds: 0 };
+      cur.rounds += m.rounds;
+      cur.opRounds += m.opRounds;
+      acc.set(m.map, cur);
+    }
+  }
+  return [...acc.entries()]
+    .map(([map, v]) => ({ map, rounds: v.rounds, opRounds: v.opRounds, opRateCI: wilson(v.opRounds, v.rounds) }))
+    .sort((a, b) => b.rounds - a.rounds || (a.map < b.map ? -1 : 1));
 }
+
+export async function fetchBenchmark(signal?: AbortSignal): Promise<LeagueBenchmark | null> {
+  const out = await tryFetch<LeagueBenchmark>('/api/benchmark', signal);
+  if (out.kind === 'ok') return out.data;
+  if (out.kind === 'missing') return null;
+  return { ...STATIC_BUNDLE.benchmark, mapMeta: STATIC_BUNDLE.benchmark.mapMeta ?? deriveMapMeta(STATIC_BUNDLE.teamMaps) };
+}
+
+function poolSideFromReport(report: TeamMapReport | null | undefined, fallbackOpRounds: number): MapPoolSide {
+  if (!report) {
+    return { rounds: 0, opRounds: fallbackOpRounds, opRateCI: null, topOpCallout: null, reportAvailable: false };
+  }
+  const op = report.operatorProfile;
+  return {
+    rounds: op.totalRounds,
+    opRounds: op.operatorRounds,
+    opRateCI: op.opRateCI,
+    topOpCallout: report.operatorSpots[0]?.callout ?? null,
+    reportAvailable: true,
+  };
+}
+
+/** Client derivation of the map pool from per-team map lists and per-side reports. */
+export function deriveMapPool(
+  teamId: string,
+  vsTeamId: string | null | undefined,
+  teamMaps: Record<string, TeamMapItem[]>,
+  reports: Record<string, TeamMapReport>
+): MapPoolResponse {
+  const own = teamMaps[teamId] ?? [];
+  const vsMaps = vsTeamId ? teamMaps[vsTeamId] ?? [] : [];
+  const maps: MapPoolEntry[] = own.map((m) => {
+    const vsEntry = vsMaps.find((x) => x.map === m.map);
+    return {
+      map: m.map,
+      games: m.games,
+      seriesCount: m.seriesCount,
+      rounds: m.rounds,
+      roundWinRate: m.roundWinRate,
+      defense: poolSideFromReport(reports[reportKey(teamId, m.map, 'defender')], m.defOpRounds),
+      attack: poolSideFromReport(reports[reportKey(teamId, m.map, 'attacker')], m.atkOpRounds),
+      vs:
+        vsTeamId && vsEntry
+          ? { teamId: vsTeamId, games: vsEntry.games, rounds: vsEntry.rounds, roundWinRate: vsEntry.roundWinRate }
+          : null,
+    };
+  });
+  maps.sort(
+    (a, b) =>
+      b.games - a.games ||
+      b.defense.opRounds + b.attack.opRounds - (a.defense.opRounds + a.attack.opRounds) ||
+      (a.map < b.map ? -1 : 1)
+  );
+  return { teamId, vsTeamId: vsTeamId ?? null, source: 'derived', maps };
+}
+
+interface BackendMapPoolSide {
+  rounds: number;
+  roundWinCI: { k: number; n: number; rate: number; low: number; high: number };
+  opRateCI: { k: number; n: number; rate: number; low: number; high: number };
+  topOpCallout?: { callout: string; count: number; seriesCount: number } | null;
+}
+
+interface BackendMapPoolEntry {
+  map: string;
+  games: number;
+  series: number;
+  sides: { defender: BackendMapPoolSide; attacker: BackendMapPoolSide };
+  vs?: {
+    ourGames?: number;
+    ourRoundWinCI?: { k: number; n: number; rate: number; low: number; high: number };
+    vsGames?: number;
+    vsRoundWinCI?: { k: number; n: number; rate: number; low: number; high: number };
+    roundWinDiffCI?: { diff: number; low: number; high: number };
+    signal?: 'FAVOURED' | 'UNFAVOURED' | 'NO_SIGNAL' | 'THIN_SAMPLE';
+  } | null;
+  stale?: boolean;
+}
+
+interface BackendMapPoolPayload {
+  team?: { teamId: string };
+  vsTeam?: { teamId: string } | null;
+  maps?: (MapPoolEntry | BackendMapPoolEntry)[];
+  honesty?: string;
+}
+
+function adaptPoolSide(s: BackendMapPoolSide | undefined): MapPoolSide {
+  if (!s || s.rounds === 0) {
+    return { rounds: 0, opRounds: 0, opRateCI: null, topOpCallout: null, reportAvailable: false };
+  }
+  return {
+    rounds: s.rounds,
+    opRounds: s.opRateCI.k,
+    opRateCI: s.opRateCI,
+    topOpCallout: s.topOpCallout?.callout ?? null,
+    reportAvailable: true,
+  };
+}
+
+function adaptPoolEntry(raw: MapPoolEntry | BackendMapPoolEntry, vsTeamId: string | null): MapPoolEntry {
+  if ('defense' in raw && 'attack' in raw) return raw;
+  const def = raw.sides.defender;
+  const atk = raw.sides.attacker;
+  const totalRounds = (def?.rounds ?? 0) + (atk?.rounds ?? 0);
+  const totalWins = (def?.roundWinCI?.k ?? 0) + (atk?.roundWinCI?.k ?? 0);
+  let vs: MapPoolEntry['vs'] = null;
+  if (raw.vs && vsTeamId) {
+    const vsGames = raw.vs.vsGames ?? raw.vs.ourGames ?? 0;
+    const vsCi = raw.vs.vsRoundWinCI ?? raw.vs.ourRoundWinCI;
+    if (vsGames > 0) {
+      vs = {
+        teamId: vsTeamId,
+        games: vsGames,
+        rounds: vsCi?.n ?? 0,
+        roundWinRate: vsCi?.rate ?? 0,
+        signal: raw.vs.signal,
+        roundWinDiffCI: raw.vs.roundWinDiffCI,
+      };
+    }
+  }
+  return {
+    map: raw.map,
+    games: raw.games,
+    seriesCount: raw.series,
+    rounds: totalRounds,
+    roundWinRate: totalRounds > 0 ? totalWins / totalRounds : 0,
+    defense: adaptPoolSide(def),
+    attack: adaptPoolSide(atk),
+    vs,
+    stale: raw.stale,
+  };
+}
+
+function normalizePool(
+  raw: MapPoolResponse | MapPoolEntry[] | BackendMapPoolPayload,
+  teamId: string,
+  vsTeamId: string | null,
+  source: MapPoolResponse['source']
+): MapPoolResponse {
+  if (Array.isArray(raw)) {
+    return { teamId, vsTeamId, source, maps: raw.map((e) => adaptPoolEntry(e, vsTeamId)) };
+  }
+  const resolvedTeam = ('teamId' in raw && raw.teamId) || ('team' in raw && raw.team?.teamId) || teamId;
+  const resolvedVs =
+    ('vsTeamId' in raw ? raw.vsTeamId : undefined) ??
+    ('vsTeam' in raw ? raw.vsTeam?.teamId ?? null : undefined) ??
+    vsTeamId;
+  const rawMaps = raw.maps ?? [];
+  return {
+    teamId: resolvedTeam,
+    vsTeamId: resolvedVs,
+    source,
+    maps: rawMaps.map((e) => adaptPoolEntry(e, resolvedVs)),
+    honesty: 'honesty' in raw ? raw.honesty : undefined,
+  };
+}
+
+export function staticMapPool(teamId: string, vsTeamId?: string | null, bundle: SyntheticBundle = STATIC_BUNDLE): MapPoolResponse {
+  const vs = vsTeamId ?? null;
+  const pools = bundle.mapPools;
+  if (pools) {
+    const exact = vs ? pools[`${teamId}|${vs}`] : pools[teamId];
+    if (exact) return normalizePool(exact, teamId, vs, 'bundle');
+    const teamOnly = pools[teamId];
+    if (teamOnly) {
+      const base = normalizePool(teamOnly, teamId, vs, 'bundle');
+      const vsMaps = vs ? bundle.teamMaps[vs] ?? [] : [];
+      return {
+        ...base,
+        vsTeamId: vs,
+        source: 'bundle',
+        maps: base.maps.map((m) => {
+          const e = vsMaps.find((x) => x.map === m.map);
+          return { ...m, vs: vs && e ? { teamId: vs, games: e.games, rounds: e.rounds, roundWinRate: e.roundWinRate } : null };
+        }),
+      };
+    }
+  }
+  return deriveMapPool(teamId, vs, bundle.teamMaps, bundle.reports);
+}
+
+export async function fetchMapPool(teamId: string, vsTeamId?: string | null, signal?: AbortSignal): Promise<MapPoolResponse> {
+  const params = new URLSearchParams({ team_id: teamId });
+  if (vsTeamId) params.set('vs_team_id', vsTeamId);
+  const out = await tryFetch<MapPoolResponse | BackendMapPoolPayload>(`/api/map-pool?${params.toString()}`, signal);
+  if (out.kind === 'ok') {
+    return normalizePool(out.data, teamId, vsTeamId ?? null, 'live');
+  }
+  if (out.kind === 'offline') return staticMapPool(teamId, vsTeamId);
+
+  // Live backend without /api/map-pool: derive from the endpoints it does expose.
+  const [own, vsMaps] = await Promise.all([
+    fetchTeamMaps(teamId, signal),
+    vsTeamId ? fetchTeamMaps(vsTeamId, signal) : Promise.resolve([] as TeamMapItem[]),
+  ]);
+  const reports: Record<string, TeamMapReport> = {};
+  await Promise.all(
+    own.flatMap((m) =>
+      (['defender', 'attacker'] as const).map(async (side) => {
+        const r = await fetchReport(teamId, m.map, side, 35, signal);
+        if (r) reports[reportKey(teamId, m.map, side)] = r;
+      })
+    )
+  );
+  const teamMaps: Record<string, TeamMapItem[]> = { [teamId]: own };
+  if (vsTeamId) teamMaps[vsTeamId] = vsMaps;
+  return deriveMapPool(teamId, vsTeamId, teamMaps, reports);
+}
+
+/* ---------- Execute route stress-test (client mirror of engine/analytics.py:evaluate_execute_plan) ---------- */
+
+type Pt = [number, number];
 
 function pointToSegmentDist(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
   const dx = bx - ax;
@@ -125,118 +382,126 @@ function pointToSegmentDist(px: number, py: number, ax: number, ay: number, bx: 
   return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
 }
 
-function pointToPolylineDist(px: number, py: number, poly: [number, number][]): number {
-  if (poly.length === 1) return Math.hypot(px - poly[0][0], py - poly[0][1]);
+/** Distance to the polyline plus the 0-based index of the closest segment (first wins on ties). */
+export function closestSegment(px: number, py: number, poly: Pt[]): { dist: number; index: number } {
+  if (poly.length === 1) return { dist: Math.hypot(px - poly[0][0], py - poly[0][1]), index: 0 };
   let best = Infinity;
+  let index = 0;
   for (let i = 0; i < poly.length - 1; i++) {
     const d = pointToSegmentDist(px, py, poly[i][0], poly[i][1], poly[i + 1][0], poly[i + 1][1]);
-    if (d < best) best = d;
+    if (d < best) {
+      best = d;
+      index = i;
+    }
   }
-  return best;
+  return { dist: best, index };
 }
 
-function rayHitsPolyline(
-  ox: number,
-  oy: number,
-  du: number,
-  dv: number,
-  poly: [number, number][],
-  hitTolUv = 0.085
-): boolean {
+function rayHitsPolyline(ox: number, oy: number, du: number, dv: number, poly: Pt[], hitTolUv: number): boolean {
   if (Math.abs(du) + Math.abs(dv) < 1e-5) return false;
   for (const step of [0.25, 0.5, 0.75, 1.0, 1.25]) {
-    if (pointToPolylineDist(ox + du * step, oy + dv * step, poly) <= hitTolUv) return true;
+    if (closestSegment(ox + du * step, oy + dv * step, poly).dist <= hitTolUv) return true;
   }
   return false;
 }
 
-function titleCase(s: string): string {
-  return s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
+function cmpStr(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
 }
 
-/** Client-side mirror of engine/analytics.py:evaluate_execute_plan for instant 0-login GitHub Pages parity. */
-export function evaluateExecutePlanClient(
-  report: TeamMapReport,
-  waypointsUv: [number, number][],
-  executePaceSec = 18
-): StressTestResult {
+const EXECUTE_HONESTY_NOTE =
+  'Heuristic exposure against historical Operator contact zones, placeable setups, and utility cast origins/aim rays. It does not predict round outcomes.';
+
+export function evaluateExecutePlanClient(report: TeamMapReport, waypointsUv: Pt[], executePaceSec = 18): StressTestResult {
   if (waypointsUv.length < 2) {
     throw new Error('Provide at least 2 waypoints (u, v) to evaluate an execute route.');
   }
-  const hazards: ExecuteHazard[] = [];
-  let penalty = 0;
+  const pts: Pt[] = waypointsUv.map(([u, v]) => [Number(u), Number(v)]);
+
+  if (report.sample.roundsCount < 3) {
+    return {
+      safetyScore: null,
+      exposureIndex: null,
+      verdict: 'INSUFFICIENT_DATA',
+      verdictLabel: 'Insufficient data for route scoring',
+      executePaceSec,
+      waypointsCount: pts.length,
+      hazardsCount: 0,
+      totalHazardsFound: 0,
+      hazards: [],
+      preClearChecklist: [],
+      penaltyFormula: 'Insufficient sample (n < 3)',
+      honestyNote: EXECUTE_HONESTY_NOTE,
+    };
+  }
+
+  const all: ExecuteHazard[] = [];
 
   report.operatorSpots.forEach((op, i) => {
-    const idx = i + 1;
-    const dist = pointToPolylineDist(op.u, op.v, waypointsUv);
-    if (dist <= 0.145) {
-      const timeOverlap = Math.abs(op.medianT - executePaceSec) <= 18.0 || executePaceSec <= op.p75T + 5.0;
-      const sev: ExecuteHazard['severity'] = dist <= 0.095 && op.count >= 3 ? 'CRITICAL' : 'HIGH';
-      const pen = (sev === 'CRITICAL' ? 24.0 : 15.0) * (timeOverlap ? 1.0 : 0.7);
-      penalty += pen;
-      hazards.push({
-        kind: 'OPERATOR_ZONE',
-        severity: sev,
-        callout: op.callout,
-        title: `OP #${idx} anchor at ${op.callout} (${op.count} rounds, ${op.seriesCount} series)`,
-        detail: `Route passes within ${(dist * 100).toFixed(1)}% map-width of historical sniper contact (window ${Math.round(op.p25T)}–${Math.round(op.p75T)}s vs your ${Math.round(executePaceSec)}s pace).`,
-        counterAction: `Smoke or flash off ${op.callout} before T+${Math.round(Math.max(2, executePaceSec - 3))}s, or jump-spot to bait the first shot.`,
-        u: op.u,
-        v: op.v,
-        distanceUv: Number(dist.toFixed(4)),
-        penalty: Number(pen.toFixed(1)),
-      });
-    }
+    const { dist, index } = closestSegment(op.u, op.v, pts);
+    if (dist > 0.145) return;
+    const timeOverlap = Math.abs(op.medianT - executePaceSec) <= 18 || executePaceSec <= op.p75T + 5;
+    const critical = dist <= 0.095 && op.count >= 3;
+    const base = critical ? 24 : 15;
+    const penalty = timeOverlap ? base : Math.floor((base * 7) / 10);
+    all.push({
+      kind: 'OPERATOR_ZONE',
+      severity: critical ? 'CRITICAL' : 'HIGH',
+      callout: op.callout,
+      title: `OP #${i + 1} anchor at ${op.callout} (${op.count} rounds, ${op.seriesCount} series)`,
+      detail: `Route passes within ${(dist * 100).toFixed(1)}% map-width of historical sniper contact (window ${Math.round(op.p25T)}–${Math.round(op.p75T)}s vs your ${Math.round(executePaceSec)}s pace).`,
+      counterAction: `Smoke or flash off ${op.callout} before T+${Math.round(Math.max(2, executePaceSec - 3))}s, or jump-spot to bait the first shot.`,
+      u: op.u,
+      v: op.v,
+      distanceUv: Number(dist.toFixed(4)),
+      penalty,
+      segmentIndex: index,
+    });
   });
 
   for (const ps of report.pairedUtilitySyncs) {
-    const originDist = pointToPolylineDist(ps.u, ps.v, waypointsUv);
-    const rayHit = rayHitsPolyline(ps.u, ps.v, ps.du, ps.dv, waypointsUv, 0.085);
-    if (originDist <= 0.11 || rayHit) {
-      const pen = ps.count >= 3 ? 11.0 : 7.0;
-      penalty += pen;
-      hazards.push({
-        kind: 'OP_SYNC_UTILITY',
-        severity: ps.count >= 3 ? 'HIGH' : 'MEDIUM',
-        callout: ps.callout,
-        title: `Op-synced ${titleCase(ps.agent)} ${ps.abilityLabel} from ${ps.callout} (~${Math.round(ps.medianT)}s)`,
-        detail: `Paired on ${ps.count} Op rounds (${Math.round(ps.shareOfOpRounds * 100)}%); ${rayHit ? 'cast aim ray sweeps across your lane' : 'cast originates directly along your corridor'}.`,
-        counterAction: `Expect this ${ps.category} cue at ~${Math.round(ps.medianT)}s — pause 2s or counter-flash before scaling.`,
-        u: ps.u,
-        v: ps.v,
-        distanceUv: Number(originDist.toFixed(4)),
-        penalty: Number(pen.toFixed(1)),
-      });
-    }
+    const { dist, index } = closestSegment(ps.u, ps.v, pts);
+    const rayHit = rayHitsPolyline(ps.u, ps.v, ps.du, ps.dv, pts, 0.085);
+    if (dist > 0.11 && !rayHit) continue;
+    all.push({
+      kind: 'OP_SYNC_UTILITY',
+      severity: ps.count >= 3 ? 'HIGH' : 'MEDIUM',
+      callout: ps.callout,
+      title: `Op-synced ${titleCase(ps.agent)} ${ps.abilityLabel} from ${ps.callout} (~${Math.round(ps.medianT)}s)`,
+      detail: `Paired on ${ps.count} Op rounds (${Math.round(ps.shareOfOpRounds * 100)}%); ${rayHit ? 'cast aim ray sweeps across your lane' : 'cast originates directly along your corridor'}.`,
+      counterAction: `Expect this ${ps.category} cue at ~${Math.round(ps.medianT)}s. Pause 2s or counter-flash before scaling.`,
+      u: ps.u,
+      v: ps.v,
+      distanceUv: Number(dist.toFixed(4)),
+      penalty: ps.count >= 3 ? 11 : 7,
+      segmentIndex: index,
+    });
   }
 
-  const seenUtilKeys = new Set<string>();
+  const seen = new Set<string>();
   for (const u of report.utilitySpots) {
     const ukey = `${u.ability}|${u.callout}`;
-    if (seenUtilKeys.has(ukey)) continue;
-    const originDist = pointToPolylineDist(u.u, u.v, waypointsUv);
-    const rayHit = rayHitsPolyline(u.u, u.v, u.du, u.dv, waypointsUv, 0.075);
-    if (u.isPlaceable && originDist <= 0.125) {
-      seenUtilKeys.add(ukey);
-      const pen = u.count >= 5 ? 12.0 : 8.0;
-      penalty += pen;
-      hazards.push({
+    if (seen.has(ukey)) continue;
+    const { dist, index } = closestSegment(u.u, u.v, pts);
+    const rayHit = rayHitsPolyline(u.u, u.v, u.du, u.dv, pts, 0.075);
+    if (u.isPlaceable && dist <= 0.125) {
+      seen.add(ukey);
+      all.push({
         kind: 'PLACEABLE_SETUP',
         severity: u.count >= 5 ? 'HIGH' : 'MEDIUM',
         callout: u.callout,
         title: `Placeable ${titleCase(u.agent)} ${u.abilityLabel} setup at ${u.callout} (n=${u.count})`,
-        detail: `Recurring sentinel/trap anchor across ${u.seriesCount} series (median cast ${u.medianT.toFixed(1)}s).`,
+        detail: `Recurring trap anchor across ${u.seriesCount} series (median cast ${u.medianT.toFixed(1)}s).`,
         counterAction: `Lead with drone/dog/recon or shock-clear ${u.callout} before entry commits.`,
         u: u.u,
         v: u.v,
-        distanceUv: Number(originDist.toFixed(4)),
-        penalty: Number(pen.toFixed(1)),
+        distanceUv: Number(dist.toFixed(4)),
+        penalty: u.count >= 5 ? 12 : 8,
+        segmentIndex: index,
       });
-    } else if (!u.isPlaceable && rayHit && u.count >= 4 && Math.abs(u.medianT - executePaceSec) <= 15.0) {
-      seenUtilKeys.add(ukey);
-      const pen = 6.5;
-      penalty += pen;
-      hazards.push({
+    } else if (!u.isPlaceable && rayHit && u.count >= 4 && Math.abs(u.medianT - executePaceSec) <= 15) {
+      seen.add(ukey);
+      all.push({
         kind: 'UTILITY_RAY',
         severity: 'MEDIUM',
         callout: u.callout,
@@ -245,49 +510,73 @@ export function evaluateExecutePlanClient(
         counterAction: `Respect anti-flash / smoke timing around ${Math.round(u.medianT)}s or shift execute pace by ±6s.`,
         u: u.u,
         v: u.v,
-        distanceUv: Number(originDist.toFixed(4)),
-        penalty: Number(pen.toFixed(1)),
+        distanceUv: Number(dist.toFixed(4)),
+        penalty: 6,
+        segmentIndex: index,
       });
     }
   }
 
-  hazards.sort((a, b) => b.penalty - a.penalty || a.distanceUv - b.distanceUv);
-  const topHazards = hazards.slice(0, 8);
-  const safetyScore = Math.round(Math.max(5, Math.min(100, 100 - penalty)));
+  all.sort(
+    (a, b) =>
+      b.penalty - a.penalty || a.distanceUv - b.distanceUv || cmpStr(a.callout, b.callout) || cmpStr(a.title, b.title)
+  );
+  const top = all.slice(0, 8);
+  const sum = top.reduce((s, h) => s + h.penalty, 0);
+  const score = Math.max(5, Math.min(100, 100 - sum));
+  const penaltyFormula = top.length ? `100 − ${top.map((h) => h.penalty).join(' − ')} = ${score}` : '100 − 0 = 100';
+
   let verdict: StressTestResult['verdict'] = 'RED_HIGH_EXPOSURE';
-  let verdictLabel = 'HIGH OP & SETUP EXPOSURE — RE-ROUTE OR DOUBLE-UTILITY';
-  if (safetyScore >= 75) {
+  let verdictLabel = 'High historical Op & setup exposure';
+  if (score >= 75) {
     verdict = 'GREEN_LOW_EXPOSURE';
-    verdictLabel = 'LOW EXPOSURE — CLEAN LANE';
-  } else if (safetyScore >= 45) {
+    verdictLabel = 'Low historical exposure';
+  } else if (score >= 45) {
     verdict = 'AMBER_CONTESTED';
-    verdictLabel = 'CONTESTED — BRING COUNTER-UTILITY';
+    verdictLabel = 'Contested lane — bring counter-utility';
   }
 
   return {
-    safetyScore,
+    safetyScore: score,
+    exposureIndex: 100 - score,
     verdict,
     verdictLabel,
     executePaceSec,
-    waypointsCount: waypointsUv.length,
-    hazardsCount: topHazards.length,
-    hazards: topHazards,
-    preClearChecklist: topHazards.slice(0, 4).map((h) => h.counterAction),
-    honestyNote:
-      'Evaluates route exposure against historical Operator contact zones, placeable setups, and utility cast origins/aim rays — does not predict guaranteed round outcomes.',
+    waypointsCount: pts.length,
+    hazardsCount: top.length,
+    totalHazardsFound: all.length,
+    hazards: top,
+    preClearChecklist: top.slice(0, 4).map((h) => h.counterAction),
+    penaltyFormula,
+    honestyNote: EXECUTE_HONESTY_NOTE,
   };
 }
 
+function isV03StressResult(r: unknown): r is StressTestResult {
+  const x = r as Partial<StressTestResult> | null;
+  return (
+    !!x &&
+    typeof x.penaltyFormula === 'string' &&
+    'exposureIndex' in x &&
+    typeof x.totalHazardsFound === 'number' &&
+    Array.isArray(x.hazards) &&
+    x.hazards.every((h) => typeof h.segmentIndex === 'number')
+  );
+}
+
+/** Uses the backend when it speaks the v0.3 contract; otherwise the identical client evaluator. */
 export async function runStressTest(
   report: TeamMapReport,
-  waypointsUv: [number, number][],
-  executePaceSec = 18
+  waypointsUv: Pt[],
+  executePaceSec = 18,
+  signal?: AbortSignal
 ): Promise<StressTestResult> {
-  if (backendMode !== 'static') {
+  if (backendMode === 'live') {
     try {
       const res = await fetch('/api/stress-test', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        signal,
         body: JSON.stringify({
           team_id: report.team.teamId,
           map: report.map.key,
@@ -296,15 +585,13 @@ export async function runStressTest(
           waypoints_uv: waypointsUv,
         }),
       });
-      if (res.ok) {
-        const ct = res.headers.get('content-type') || '';
-        if (ct.includes('application/json')) {
-          backendMode = 'live';
-          return (await res.json()) as StressTestResult;
-        }
+      const ct = res.headers.get('content-type') || '';
+      if (res.ok && ct.includes('application/json')) {
+        const data = await res.json();
+        if (isV03StressResult(data)) return data;
       }
-    } catch {
-      // fall through to identical client evaluator
+    } catch (err) {
+      if (signal?.aborted || isAbortError(err)) throw err;
     }
   }
   return evaluateExecutePlanClient(report, waypointsUv, executePaceSec);

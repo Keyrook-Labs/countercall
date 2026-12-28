@@ -8,6 +8,8 @@ import json
 import math
 import sqlite3
 from collections import Counter, defaultdict
+from datetime import UTC, datetime, timedelta
+from itertools import groupby
 from typing import Any, Optional, Sequence
 
 from engine.maps import (
@@ -24,6 +26,7 @@ from engine.stats import (
     cluster_spatial_points,
     confidence_tier,
     median,
+    newcombe_diff_interval,
     percentile,
     walk_forward_repeatability,
     wilson_interval,
@@ -32,6 +35,26 @@ from engine.stats import (
 # Featured team IDs in GRID VALORANT dataset
 CLOUD9_VCT_ID = "79"
 CLOUD9_GC_ID = "3429"
+
+
+def _team_summary(row: sqlite3.Row) -> dict:
+    return {
+        "teamId": row["team_id"],
+        "name": row["name"],
+        "circuit": row["circuit"],
+        "isCloud9": row["team_id"] in (CLOUD9_VCT_ID, CLOUD9_GC_ID),
+    }
+
+
+def _sniper_callout(row: sqlite3.Row) -> Optional[str]:
+    callout = row["first_action_callout"]
+    return callout if callout is not None else row["freeze_callout"]
+
+
+def _sniper_position(row: sqlite3.Row) -> tuple:
+    if row["first_action_x"] is not None and row["first_action_y"] is not None:
+        return row["first_action_x"], row["first_action_y"]
+    return row["freeze_x"], row["freeze_y"]
 
 
 def _connect(db_path: str) -> sqlite3.Connection:
@@ -162,7 +185,7 @@ def _build_counter_recommendations(
     total_r = op_summary["totalRounds"]
     if op_n >= 2 and op_spots:
         top_spot = op_spots[0]
-        primary_holder = op_summary["holders"][0] if op_summary["holders"] else None
+        primary_holder = next(iter(top_spot["holders"]), None)
         holder_txt = (
             f"{primary_holder['player']} ({primary_holder['agent'].title()})"
             if primary_holder
@@ -176,8 +199,8 @@ def _build_counter_recommendations(
                 f"Smoke/flash off {top_spot['callout']} before {max(2.0, top_spot['medianT'] - 3.0):.0f}s "
                 f"or default away when {team_name} avg loadout ≥ ${op_summary['medianTeamLoadoutOnOp']:.0f}."
             )
-            if paired_syncs:
-                ps = paired_syncs[0]
+            ps = next((sync for sync in paired_syncs if sync["linkedOpCallout"] == top_spot["callout"]), None)
+            if ps:
                 action += f" Watch {ps['agent'].title()} {ps['abilityLabel']} from {ps['callout']} (~{ps['medianT']:.0f}s) setting up the peek."
         else:
             action = (
@@ -190,7 +213,7 @@ def _build_counter_recommendations(
                 "priority": 1,
                 "tag": "OPERATOR COUNTER",
                 "severity": "HIGH" if op_summary["opRateCI"]["rate"] >= 0.18 or fk_rate >= 0.25 else "MEDIUM",
-                "headline": f"{holder_txt} anchors {top_spot['callout']} on {op_n}/{total_r} {side} rounds ({op_summary['opRateCI']['rate']*100:.0f}%)",
+                "headline": f"{holder_txt} shows at {top_spot['callout']}; Operator bought on {op_n}/{total_r} {side} rounds",
                 "action": action,
                 "evidence": (
                     f"n={top_spot['count']} sniper engagements across {top_spot['seriesCount']} series · "
@@ -274,18 +297,22 @@ def _build_counter_recommendations(
     placeables = [u for u in utility_spots if u["isPlaceable"]]
     if placeables:
         p0 = placeables[0]
+        win_ci = p0["roundWinCI"]
         cards.append(
             {
                 "priority": 3,
                 "tag": "CLEAR FIRST (SETUP)",
                 "severity": "MEDIUM",
-                "headline": f"Clear {p0['agent'].title()} {p0['abilityLabel']} setup at {p0['callout']} ({p0['count']} rounds)",
+                "headline": f"Clear {p0['agent'].title()} {p0['abilityLabel']} setup at {p0['callout']} ({win_ci['n']} rounds)",
                 "action": (
                     f"Send drone/dog/shock-clear through {p0['callout']} before scaling; "
                     f"caster sets up here around {p0['medianT']:.1f}s across {p0['seriesCount']} distinct series."
                 ),
-                "evidence": f"n={p0['count']} placeable casts · {p0['seriesCount']} series · Team round WR when cast: {p0['roundWinRate']*100:.0f}%",
-                "confidence": confidence_tier(p0["count"]),
+                "evidence": (
+                    f"n={win_ci['n']} rounds across {p0['seriesCount']} series · "
+                    f"Round WR {win_ci['rate']*100:.0f}% (95% CI {win_ci['low']*100:.0f}–{win_ci['high']*100:.0f}%)"
+                ),
+                "confidence": confidence_tier(win_ci["n"]),
                 "repeatability": f"Directional coherence {p0['aimCoherence']*100:.0f}%",
                 "focusCallout": p0["callout"],
                 "focusUv": [p0["u"], p0["v"]],
@@ -293,6 +320,7 @@ def _build_counter_recommendations(
         )
     elif len(utility_spots) >= 2:
         u1 = utility_spots[1]
+        win_ci = u1["roundWinCI"]
         cards.append(
             {
                 "priority": 3,
@@ -300,8 +328,11 @@ def _build_counter_recommendations(
                 "severity": "MEDIUM",
                 "headline": f"Secondary {u1['agent'].title()} {u1['abilityLabel']} setup from {u1['callout']} (~{u1['medianT']:.1f}s)",
                 "action": f"Punish predictable {u1['category']} timing at {u1['callout']} with fast mid-round counter-aggression once cooldowns expire.",
-                "evidence": f"n={u1['count']} casts across {u1['seriesCount']} series · Round WR {u1['roundWinRate']*100:.0f}%",
-                "confidence": confidence_tier(u1["count"]),
+                "evidence": (
+                    f"n={win_ci['n']} rounds across {u1['seriesCount']} series · "
+                    f"Round WR {win_ci['rate']*100:.0f}% (95% CI {win_ci['low']*100:.0f}–{win_ci['high']*100:.0f}%)"
+                ),
+                "confidence": confidence_tier(win_ci["n"]),
                 "repeatability": f"Aim coherence {u1['aimCoherence']*100:.0f}%",
                 "focusCallout": u1["callout"],
                 "focusUv": [u1["u"], u1["v"]],
@@ -318,7 +349,7 @@ def build_team_map_report(
     side: str = "defender",
     phase_max_t: float = 35.0,
 ) -> dict:
-    """Build complete tactical scouting + Operator + Utility-Sync + Validation report."""
+    """Summarize a team's sniper positions, utility casts, and round tendencies."""
     mkey = map_key.lower()
     side_l = side.lower()
     if side_l not in ("defender", "attacker", "both"):
@@ -331,22 +362,22 @@ def build_team_map_report(
         if not trow:
             raise ValueError(f"Unknown team_id: {team_id}")
 
-        round_rows = conn.execute(
-            f"""
+        all_round_rows = conn.execute(
+            """
             SELECT * FROM rounds
-            WHERE team_id = ? AND map = ? AND side IN ({placeholders})
-            ORDER BY scheduled_start ASC, series_id ASC, round_num ASC
+            WHERE team_id = ? AND map = ?
+            ORDER BY scheduled_start, series_id, game_id, round_num, id
             """,
-            (team_id, mkey, *side_filter),
+            (team_id, mkey),
         ).fetchall()
 
-        sniper_rows = conn.execute(
-            f"""
+        all_sniper_rows = conn.execute(
+            """
             SELECT * FROM sniper_rounds
-            WHERE team_id = ? AND map = ? AND side IN ({placeholders})
-            ORDER BY scheduled_start ASC, series_id ASC, round_num ASC
+            WHERE team_id = ? AND map = ?
+            ORDER BY scheduled_start, series_id, game_id, round_num, id
             """,
-            (team_id, mkey, *side_filter),
+            (team_id, mkey),
         ).fetchall()
 
         cast_rows = conn.execute(
@@ -371,6 +402,23 @@ def build_team_map_report(
 
         # Map opponent IDs to names for replay titles
         team_names = {r["team_id"]: r["name"] for r in conn.execute("SELECT team_id, name FROM teams").fetchall()}
+
+    round_by_key = {(r["game_id"], r["round_num"]): r for r in all_round_rows}
+    survived_op_rounds = {
+        (s["game_id"], s["round_num"])
+        for s in all_sniper_rows
+        if s["weapon"] == "operator" and not s["died"]
+    }
+    enriched_rounds = []
+    for r in all_round_rows:
+        prev_key = (r["game_id"], r["round_num"] - 1)
+        prev = round_by_key.get(prev_key) if r["round_num"] not in (1, 13, 25) else None
+        prev_won = prev["won"] if prev is not None else None
+        prev_op_survived = prev is not None and prev_key in survived_op_rounds
+        enriched_rounds.append((r, prev_won, prev_op_survived))
+    enriched_rounds = [entry for entry in enriched_rounds if entry[0]["side"] in side_filter]
+    round_rows = [r for r, _, _ in enriched_rounds]
+    sniper_rows = [s for s in all_sniper_rows if s["side"] in side_filter]
 
     total_rounds = len(round_rows)
     distinct_games = len({r["game_id"] for r in round_rows})
@@ -441,12 +489,15 @@ def build_team_map_report(
     sniper_points: list[SpatialPoint] = []
     sniper_series_seq: dict[str, list[str]] = defaultdict(list)
     sniper_series_order: list[str] = []
+    spot_holders: dict[str, Counter] = defaultdict(Counter)
+    for s in sniper_rows:
+        if callout := _sniper_callout(s):
+            spot_holders[callout][(s["player_name"], s["agent"])] += 1
 
     for s in sniper_rows:
         if s["weapon"] != "operator" and len(op_only_snipers) >= 3:
             continue  # Focus spatial clusters on Operator when enough Op rounds exist
-        px = s["first_action_x"] if s["first_action_x"] is not None else s["freeze_x"]
-        py = s["first_action_y"] if s["first_action_y"] is not None else s["freeze_y"]
+        px, py = _sniper_position(s)
         pt = s["first_action_t"] if s["first_action_t"] is not None else 5.0
         clbl = s["first_action_callout"] or s["freeze_callout"] or "Unknown"
         sid = s["series_id"]
@@ -482,19 +533,24 @@ def build_team_map_report(
                 "medianT": cl.median_t,
                 "p25T": cl.p25_t,
                 "p75T": cl.p75_t,
+                "holders": [
+                    {"player": player, "agent": agent, "count": count}
+                    for (player, agent), count in spot_holders[cl.callout].most_common(3)
+                ],
             }
         )
 
-    # Paired Utility-to-Op Sync detection (the signature feature combining Blueprint A & B!)
+    # Group utility paired with sniper contact by agent, ability, and cast callout.
     sync_acc: dict[tuple[str, str, str], dict] = defaultdict(
-        lambda: {"count": 0, "times": [], "xs": [], "ys": [], "vxs": [], "vys": [], "category": "other"}
+        lambda: {"count": 0, "times": [], "xs": [], "ys": [], "vxs": [], "vys": [],
+                 "category": "other", "op_callouts": Counter(), "op_positions": {}}
     )
     for s in sniper_rows:
         if s["weapon"] != "operator" and len(op_only_snipers) >= 3:
             continue
         try:
             paired = json.loads(s["paired_utils_json"] or "[]")
-        except Exception:
+        except json.JSONDecodeError:
             paired = []
         seen_in_round: set[tuple[str, str, str]] = set()
         for p in paired:
@@ -510,9 +566,17 @@ def build_team_map_report(
             acc["vxs"].append(float(p["vx"]))
             acc["vys"].append(float(p["vy"]))
             acc["category"] = p.get("category") or ability_category(p["ability"])
+            if callout := _sniper_callout(s):
+                acc["op_callouts"][callout] += 1
+                px, py = _sniper_position(s)
+                if px is not None and py is not None:
+                    acc["op_positions"].setdefault(callout, (px, py))
 
     denom_op = max(1, len(op_only_snipers) if len(op_only_snipers) >= 3 else len(sniper_rows))
     paired_syncs = []
+    op_uv_by_callout = {}
+    for spot in op_spots:
+        op_uv_by_callout.setdefault(spot["callout"], [spot["u"], spot["v"]])
     for (agent, ab, callout_lbl), acc in sorted(sync_acc.items(), key=lambda kv: -kv[1]["count"])[:6]:
         if acc["count"] < 2 and denom_op >= 4:
             continue
@@ -522,6 +586,11 @@ def build_team_map_report(
         mvy = sum(acc["vys"]) / len(acc["vys"])
         u, v = world_to_uv(mkey, mx, my)
         du, dv = view_to_uv_delta(mkey, mvx, mvy, length_cm=1500.0)
+        top_callouts = acc["op_callouts"].most_common(1)
+        linked_callout = top_callouts[0][0] if top_callouts else None
+        linked_uv = op_uv_by_callout.get(linked_callout)
+        if linked_uv is None and linked_callout in acc["op_positions"]:
+            linked_uv = list(world_to_uv(mkey, *acc["op_positions"][linked_callout]))
         paired_syncs.append(
             {
                 "agent": agent,
@@ -536,10 +605,12 @@ def build_team_map_report(
                 "v": v,
                 "du": du,
                 "dv": dv,
+                "linkedOpCallout": linked_callout,
+                "linkedOpUv": linked_uv,
             }
         )
 
-    # Utility Placement & Opening Ability Clusters (Blueprint A — strictly Cast Origin + Aim Ray)
+    # Cluster utility cast origins and aim rays.
     casts_by_ab: dict[tuple[str, str], list[sqlite3.Row]] = defaultdict(list)
     util_series_seq: dict[str, list[str]] = defaultdict(list)
     util_series_order: list[str] = []
@@ -580,11 +651,13 @@ def build_team_map_report(
         for cl in clusters:
             u, v = world_to_uv(mkey, cl.x, cl.y)
             du, dv = view_to_uv_delta(mkey, cl.aim_vx, cl.aim_vy, length_cm=1500.0)
-            # Compute round win rate for rounds matching this cluster's callout
-            matching_rows = [r for r in rows if r["callout"] == cl.callout]
-            wr_k = sum(r["round_won"] for r in matching_rows)
-            wr_n = max(1, len(matching_rows))
-            op_pair_cnt = sum(r["team_has_op"] for r in matching_rows)
+            cluster_rounds = {
+                (r["game_id"], r["round_num"]): r
+                for r in (rows[i] for i in cl.member_indices)
+            }
+            wr_k = sum(r["round_won"] for r in cluster_rounds.values())
+            wr_n = len(cluster_rounds)
+            op_pair_cnt = sum(r["team_has_op"] for r in cluster_rounds.values())
             utility_spots.append(
                 {
                     "agent": agent,
@@ -607,6 +680,7 @@ def build_team_map_report(
                     "p25T": cl.p25_t,
                     "p75T": cl.p75_t,
                     "roundWinRate": round(wr_k / wr_n, 3),
+                    "roundWinCI": wilson_interval(wr_k, wr_n).to_dict(),
                     "opPairedCount": op_pair_cnt,
                 }
             )
@@ -657,16 +731,6 @@ def build_team_map_report(
     plant_counts = Counter(r["plant_site"] for r in round_rows if r["plant_site"])
     plant_times = [float(r["plant_time"]) for r in round_rows if r["plant_time"] is not None]
 
-    # Situational Tactical Timeout Buckets (precomputed by economy & momentum for instant 15s timeout calls)
-    # Track previous round outcome within each game to classify post_win vs post_loss cleanly
-    prev_won_by_game: dict[str, Optional[int]] = {}
-    enriched_rounds: list[tuple[sqlite3.Row, Optional[int]]] = []
-    for r in round_rows:
-        gid = r["game_id"]
-        prev_w = prev_won_by_game.get(gid)
-        enriched_rounds.append((r, prev_w))
-        prev_won_by_game[gid] = int(r["won"])
-
     sniper_by_round_key: dict[tuple[str, int], list[sqlite3.Row]] = defaultdict(list)
     for s in sniper_rows:
         sniper_by_round_key[(s["game_id"], int(s["round_num"]))].append(s)
@@ -715,16 +779,17 @@ def build_team_map_report(
         }
 
     timeout_buckets = {
-        "all": _summarize_bucket("all", [r for r, _ in enriched_rounds]),
-        "full_buy": _summarize_bucket("full_buy", [r for r, _ in enriched_rounds if r["econ_tier"] == "full_buy"]),
-        "half_force": _summarize_bucket("half_force", [r for r, _ in enriched_rounds if r["econ_tier"] == "half_force"]),
-        "eco": _summarize_bucket("eco", [r for r, _ in enriched_rounds if r["econ_tier"] == "eco"]),
-        "pistol": _summarize_bucket("pistol", [r for r, _ in enriched_rounds if r["econ_tier"] == "pistol"]),
-        "post_loss": _summarize_bucket("post_loss", [r for r, pw in enriched_rounds if pw == 0]),
-        "post_win": _summarize_bucket("post_win", [r for r, pw in enriched_rounds if pw == 1]),
+        "all": _summarize_bucket("all", round_rows),
+        **{
+            tier: _summarize_bucket(tier, [r for r in round_rows if r["econ_tier"] == tier])
+            for tier in ("full_buy", "half_force", "eco", "pistol")
+        },
+        "post_loss": _summarize_bucket("post_loss", [r for r, pw, _ in enriched_rounds if pw == 0]),
+        "post_win": _summarize_bucket("post_win", [r for r, pw, _ in enriched_rounds if pw == 1]),
+        "op_saved_prev": _summarize_bucket("op_saved_prev", [r for r, _, saved in enriched_rounds if saved]),
         "late_clutch": _summarize_bucket(
             "late_clutch",
-            [r for r, _ in enriched_rounds if (9 <= int(r["round_num"]) <= 12) or int(r["round_num"]) >= 20],
+            [r for r in round_rows if 9 <= r["round_num"] <= 12 or r["round_num"] >= 20],
         ),
     }
 
@@ -762,12 +827,7 @@ def build_team_map_report(
     map_meta = load_maps().get(mkey, {"name": mkey.title(), "key": mkey, "callouts": []})
 
     return {
-        "team": {
-            "teamId": trow["team_id"],
-            "name": trow["name"],
-            "circuit": trow["circuit"],
-            "isCloud9": trow["team_id"] in (CLOUD9_VCT_ID, CLOUD9_GC_ID),
-        },
+        "team": _team_summary(trow),
         "map": {
             "key": mkey,
             "name": map_meta.get("name", mkey.title()),
@@ -854,11 +914,184 @@ def compare_matchup(
     }
 
 
-def compute_league_benchmark(db_path: str) -> dict:
-    """Compute corpus-wide walk-forward validation across all teams with >=4 series on a map.
+def _parse_timestamp(value: Optional[str]) -> Optional[datetime]:
+    if not value:
+        return None
+    try:
+        stamp = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    return stamp.replace(tzinfo=UTC) if stamp.tzinfo is None else stamp.astimezone(UTC)
 
-    This produces real, reproducible out-of-sample accuracy metrics (never hand-estimated).
-    """
+
+def build_map_pool(db_path: str, team_id: str, vs_team_id: Optional[str] = None) -> dict:
+    """Compare teams' map results and side tendencies across their played schedules."""
+    team_ids = (team_id,) if vs_team_id is None else (team_id, vs_team_id)
+    placeholders = ",".join("?" for _ in team_ids)
+    with _connect(db_path) as conn:
+        teams = {
+            row["team_id"]: _team_summary(row)
+            for row in conn.execute(
+                f"SELECT team_id, name, circuit FROM teams WHERE team_id IN ({placeholders})", team_ids
+            )
+        }
+        for tid in team_ids:
+            if tid not in teams:
+                raise ValueError(f"Unknown team_id: {tid}")
+
+        first, last, series = conn.execute(
+            """
+            SELECT MIN(scheduled_start), MAX(scheduled_start), COUNT(*)
+            FROM series_index WHERE team1_id = ? OR team2_id = ?
+            """,
+            (team_id, team_id),
+        ).fetchone()
+        games = conn.execute(
+            """
+            SELECT g.map, COUNT(*) AS games, COUNT(DISTINCT g.series_id) AS series,
+                   MAX(COALESCE(NULLIF(g.started_at, ''), s.scheduled_start)) AS last_played,
+                   GROUP_CONCAT(DISTINCT NULLIF(g.patch, '')) AS patches,
+                   COUNT(NULLIF(g.winner_team_id, '')) AS decided_games,
+                   SUM(CASE WHEN g.winner_team_id = ? THEN 1 ELSE 0 END) AS wins
+            FROM games g LEFT JOIN series_index s ON s.series_id = g.series_id
+            WHERE g.team1_id = ? OR g.team2_id = ?
+            GROUP BY g.map ORDER BY games DESC, g.map
+            """,
+            (team_id, team_id, team_id),
+        ).fetchall()
+        sides = {
+            (r["team_id"], r["map"], r["side"]): r
+            for r in conn.execute(
+                f"""
+                SELECT team_id, map, side, COUNT(*) AS rounds, SUM(won) AS wins,
+                       SUM(has_operator) AS op_rounds,
+                       SUM(econ_tier = 'full_buy') AS full_buys,
+                       SUM(CASE WHEN econ_tier = 'full_buy' THEN has_operator ELSE 0 END) AS op_full_buys
+                FROM rounds WHERE team_id IN ({placeholders})
+                GROUP BY team_id, map, side
+                """,
+                team_ids,
+            )
+        }
+        opponent_games = (
+            dict(conn.execute(
+                """
+                SELECT map, COUNT(*) FROM games WHERE team1_id = ? OR team2_id = ? GROUP BY map
+                """,
+                (vs_team_id, vs_team_id),
+            ))
+            if vs_team_id is not None else {}
+        )
+        holders = {}
+        for r in conn.execute(
+            """
+            SELECT map, side, player_name, agent, COUNT(*) AS rounds FROM sniper_rounds
+            WHERE team_id = ? AND weapon = 'operator'
+            GROUP BY map, side, player_name, agent
+            ORDER BY rounds DESC, player_name, agent
+            """,
+            (team_id,),
+        ):
+            holders.setdefault((r["map"], r["side"]), {
+                "player": r["player_name"], "agent": r["agent"], "rounds": r["rounds"],
+            })
+
+        callout_rows = conn.execute(
+            """
+            SELECT map, side, series_id, scheduled_start,
+                   COALESCE(first_action_callout, freeze_callout) AS callout, COUNT(*) AS count
+            FROM sniper_rounds
+            WHERE team_id = ? AND weapon = 'operator' AND NULLIF(callout, '') IS NOT NULL
+            GROUP BY map, side, scheduled_start, series_id, callout
+            ORDER BY scheduled_start, series_id, callout
+            """,
+            (team_id,),
+        ).fetchall()
+
+    side_labels = defaultdict(lambda: defaultdict(list))
+    callout_series = defaultdict(lambda: defaultdict(set))
+    for r in callout_rows:
+        key = (r["map"], r["side"])
+        side_labels[key][r["series_id"]].extend([r["callout"]] * r["count"])
+        callout_series[key][r["callout"]].add(r["series_id"])
+
+    def summarize_side(map_key: str, side: str) -> dict:
+        key = (map_key, side)
+        row = sides.get((team_id, map_key, side))
+        n = row["rounds"] if row else 0
+        counts = Counter(label for labels in side_labels[key].values() for label in labels)
+        top_callout = None
+        walk_forward = None
+        if counts:
+            label = min(counts, key=lambda label: (-counts[label], label))
+            top_callout = {"callout": label, "count": counts[label], "seriesCount": len(callout_series[key][label])}
+            wf = walk_forward_repeatability(list(side_labels[key].items()))
+            walk_forward = {k: wf[k] for k in ("top2Hits", "evaluatedSeries", "top2Rate")}
+        return {
+            "rounds": n,
+            "roundWinCI": wilson_interval(row["wins"] if row else 0, n).to_dict(),
+            "opRateCI": wilson_interval(row["op_rounds"] if row else 0, n).to_dict(),
+            "opOnFullBuyRate": round(row["op_full_buys"] / row["full_buys"], 4) if row and row["full_buys"] else 0.0,
+            "topHolder": holders.get(key),
+            "topOpCallout": top_callout,
+            "opWalkForward": walk_forward,
+            "confidence": confidence_tier(n),
+        }
+
+    side_names = ("defender", "attacker")
+
+    def map_round_totals(tid: str, map_key: str) -> tuple[int, int]:
+        rows = [sides[(tid, map_key, side)] for side in side_names if (tid, map_key, side) in sides]
+        return sum(r["wins"] for r in rows), sum(r["rounds"] for r in rows)
+
+    latest = _parse_timestamp(last)
+    maps = []
+    for g in games:
+        map_key = g["map"]
+        played = _parse_timestamp(g["last_played"])
+        comparison = None
+        if vs_team_id is not None:
+            wins, rounds = map_round_totals(team_id, map_key)
+            vs_wins, vs_rounds = map_round_totals(vs_team_id, map_key)
+            diff = newcombe_diff_interval(wins, rounds, vs_wins, vs_rounds)
+            if min(g["games"], opponent_games.get(map_key, 0)) < 3:
+                signal = "THIN_SAMPLE"
+            elif diff["low"] > 0:
+                signal = "FAVOURED"
+            elif diff["high"] < 0:
+                signal = "UNFAVOURED"
+            else:
+                signal = "NO_SIGNAL"
+            comparison = {
+                "ourGames": g["games"],
+                "ourRoundWinCI": wilson_interval(wins, rounds).to_dict(),
+                "vsGames": opponent_games.get(map_key, 0),
+                "vsRoundWinCI": wilson_interval(vs_wins, vs_rounds).to_dict(),
+                "roundWinDiffCI": diff,
+                "signal": signal,
+            }
+        maps.append({
+            "map": map_key,
+            "games": g["games"],
+            "series": g["series"],
+            "lastPlayed": g["last_played"],
+            "patches": sorted(g["patches"].split(",")) if g["patches"] else [],
+            "mapWinCI": wilson_interval(g["wins"], g["decided_games"]).to_dict(),
+            "sides": {side: summarize_side(map_key, side) for side in side_names},
+            "vs": comparison,
+            "stale": bool(latest and played and latest - played > timedelta(days=120)),
+        })
+    return {
+        "team": teams[team_id],
+        "vsTeam": teams.get(vs_team_id),
+        "seriesWindow": {"first": first, "last": last, "series": series},
+        "maps": maps,
+        "honesty": "Maps played, not veto picks. GRID draft actions are not ingested.",
+    }
+
+
+def compute_league_benchmark(db_path: str) -> dict:
+    """Evaluate next-series predictions and map-meta baselines across team cohorts."""
     with _connect(db_path) as conn:
         op_rows = conn.execute(
             """
@@ -881,22 +1114,24 @@ def compute_league_benchmark(db_path: str) -> dict:
         ).fetchall()
 
     def _agg_wf(rows, col_key: str) -> dict:
-        grouped: dict[tuple[str, str, str], list[tuple[str, list[str]]]] = {}
-        tmp: dict[tuple[str, str, str], dict[str, list[str]]] = defaultdict(lambda: defaultdict(list))
-        order: dict[tuple[str, str, str], list[str]] = defaultdict(list)
+        grouped = defaultdict(lambda: defaultdict(list))
+        timestamp_by_series = {}
         for r in rows:
             gkey = (r["team_id"], r["map"], r["side"])
             sid = r["series_id"]
-            if sid not in tmp[gkey]:
-                order[gkey].append(sid)
-            tmp[gkey][sid].append(r[col_key])
-        for gkey, sids in order.items():
-            grouped[gkey] = [(sid, tmp[gkey][sid]) for sid in sids]
+            grouped[gkey][sid].append(r[col_key])
+            if sid not in timestamp_by_series:
+                timestamp_by_series[sid] = _parse_timestamp(r["scheduled_start"])
 
         tot_eval = tot_top1 = tot_top2 = 0
         baselines = []
         cohorts = 0
-        for gkey, seq in grouped.items():
+        map_series = defaultdict(list)
+        for (_, map_key, side), series in grouped.items():
+            ordered = sorted(series, key=lambda sid: (
+                timestamp_by_series[sid] or datetime.max.replace(tzinfo=UTC), sid
+            ))
+            seq = [(sid, series[sid]) for sid in ordered]
             wf = walk_forward_repeatability(seq, min_prior_series=2)
             if wf["evaluatedSeries"] > 0:
                 cohorts += 1
@@ -904,10 +1139,28 @@ def compute_league_benchmark(db_path: str) -> dict:
                 tot_top1 += wf["top1Hits"]
                 tot_top2 += wf["top2Hits"]
                 baselines.append(wf["randomTop2Baseline"])
+            for i, (sid, labels) in enumerate(seq):
+                stamp = timestamp_by_series[sid]
+                if stamp is not None:
+                    map_series[(map_key, side)].append((stamp, labels, i >= 2))
+
+        meta_hits = 0
+        for series in map_series.values():
+            prior_counts = Counter()
+            series.sort(key=lambda entry: entry[0])
+            for _, entries in groupby(series, key=lambda entry: entry[0]):
+                batch = list(entries)
+                top2 = set(sorted(prior_counts, key=lambda label: (-prior_counts[label], label))[:2])
+                for _, labels, evaluated in batch:
+                    if evaluated and top2.intersection(labels):
+                        meta_hits += 1
+                for _, labels, _ in batch:
+                    prior_counts.update(labels)
 
         w1 = wilson_interval(tot_top1, tot_eval)
         w2 = wilson_interval(tot_top2, tot_eval)
         avg_base = sum(baselines) / len(baselines) if baselines else 0.0
+        meta_base = meta_hits / tot_eval if tot_eval else 0.0
         return {
             "teamMapCohorts": cohorts,
             "evaluatedNextSeries": tot_eval,
@@ -915,6 +1168,8 @@ def compute_league_benchmark(db_path: str) -> dict:
             "top2Wilson": w2.to_dict(),
             "avgRandomTop2Baseline": round(avg_base, 4),
             "liftVsRandom": round(w2.rate - avg_base, 4) if tot_eval else 0.0,
+            "mapMetaTop2Baseline": round(meta_base, 4),
+            "liftVsMapMeta": round(w2.rate - meta_base, 4) if tot_eval else 0.0,
         }
 
     return {
@@ -932,12 +1187,12 @@ def _point_to_segment_dist(px: float, py: float, ax: float, ay: float, bx: float
     return math.hypot(px - (ax + t * dx), py - (ay + t * dy))
 
 
-def _point_to_polyline_dist(px: float, py: float, poly: Sequence[tuple[float, float]]) -> float:
-    if len(poly) == 1:
-        return math.hypot(px - poly[0][0], py - poly[0][1])
+def _closest_route_segment(
+    px: float, py: float, poly: Sequence[tuple[float, float]]
+) -> tuple[float, int]:
     return min(
-        _point_to_segment_dist(px, py, poly[i][0], poly[i][1], poly[i + 1][0], poly[i + 1][1])
-        for i in range(len(poly) - 1)
+        (_point_to_segment_dist(px, py, *a, *b), i)
+        for i, (a, b) in enumerate(zip(poly, poly[1:]))
     )
 
 
@@ -955,7 +1210,7 @@ def _ray_hits_polyline(
     for step in (0.25, 0.5, 0.75, 1.0, 1.25):
         rx = ox + du * step
         ry = oy + dv * step
-        if _point_to_polyline_dist(rx, ry, poly) <= hit_tol_uv:
+        if _closest_route_segment(rx, ry, poly)[0] <= hit_tol_uv:
             return True
     return False
 
@@ -974,17 +1229,32 @@ def evaluate_execute_plan(
     if len(pts) < 2:
         raise ValueError("Provide at least 2 waypoints (u, v) to evaluate an execute route.")
 
+    if report.get("sample", {}).get("roundsCount", 0) < 3:
+        return {
+            "safetyScore": None,
+            "exposureIndex": None,
+            "verdict": "INSUFFICIENT_DATA",
+            "verdictLabel": "Insufficient data for route scoring",
+            "executePaceSec": execute_pace_sec,
+            "waypointsCount": len(pts),
+            "hazardsCount": 0,
+            "totalHazardsFound": 0,
+            "hazards": [],
+            "preClearChecklist": [],
+            "penaltyFormula": "Insufficient sample (n < 3)",
+            "honestyNote": "Route exposure scoring requires at least three historical rounds.",
+        }
+
     hazards: list[dict] = []
-    penalty = 0.0
 
     # 1. Operator engagement zones crossing or flanking the planned route
     for idx, op in enumerate(report.get("operatorSpots", []), 1):
-        dist = _point_to_polyline_dist(op["u"], op["v"], pts)
+        dist, segment_index = _closest_route_segment(op["u"], op["v"], pts)
         if dist <= 0.145:
             time_overlap = abs(op["medianT"] - execute_pace_sec) <= 18.0 or execute_pace_sec <= op["p75T"] + 5.0
             sev = "CRITICAL" if (dist <= 0.095 and op["count"] >= 3) else "HIGH"
-            pen = (24.0 if sev == "CRITICAL" else 15.0) * (1.0 if time_overlap else 0.7)
-            penalty += pen
+            base = 24 if sev == "CRITICAL" else 15
+            pen = base if time_overlap else (base * 7) // 10
             hazards.append(
                 {
                     "kind": "OPERATOR_ZONE",
@@ -999,17 +1269,17 @@ def evaluate_execute_plan(
                     "u": op["u"],
                     "v": op["v"],
                     "distanceUv": round(dist, 4),
-                    "penalty": round(pen, 1),
+                    "segmentIndex": segment_index,
+                    "penalty": pen,
                 }
             )
 
     # 2. Op-Synced Teammate Utility tells aiming into or originating on the corridor
     for ps in report.get("pairedUtilitySyncs", []):
-        origin_dist = _point_to_polyline_dist(ps["u"], ps["v"], pts)
+        origin_dist, segment_index = _closest_route_segment(ps["u"], ps["v"], pts)
         ray_hit = _ray_hits_polyline(ps["u"], ps["v"], ps["du"], ps["dv"], pts, hit_tol_uv=0.085)
         if origin_dist <= 0.11 or ray_hit:
-            pen = 11.0 if ps["count"] >= 3 else 7.0
-            penalty += pen
+            pen = 11 if ps["count"] >= 3 else 7
             hazards.append(
                 {
                     "kind": "OP_SYNC_UTILITY",
@@ -1024,7 +1294,8 @@ def evaluate_execute_plan(
                     "u": ps["u"],
                     "v": ps["v"],
                     "distanceUv": round(origin_dist, 4),
-                    "penalty": round(pen, 1),
+                    "segmentIndex": segment_index,
+                    "penalty": pen,
                 }
             )
 
@@ -1034,12 +1305,11 @@ def evaluate_execute_plan(
         ukey = (u["ability"], u["callout"])
         if ukey in seen_util_keys:
             continue
-        origin_dist = _point_to_polyline_dist(u["u"], u["v"], pts)
+        origin_dist, segment_index = _closest_route_segment(u["u"], u["v"], pts)
         ray_hit = _ray_hits_polyline(u["u"], u["v"], u["du"], u["dv"], pts, hit_tol_uv=0.075)
         if u["isPlaceable"] and origin_dist <= 0.125:
             seen_util_keys.add(ukey)
-            pen = 12.0 if u["count"] >= 5 else 8.0
-            penalty += pen
+            pen = 12 if u["count"] >= 5 else 8
             hazards.append(
                 {
                     "kind": "PLACEABLE_SETUP",
@@ -1051,13 +1321,13 @@ def evaluate_execute_plan(
                     "u": u["u"],
                     "v": u["v"],
                     "distanceUv": round(origin_dist, 4),
-                    "penalty": round(pen, 1),
+                    "segmentIndex": segment_index,
+                    "penalty": pen,
                 }
             )
         elif (not u["isPlaceable"]) and ray_hit and u["count"] >= 4 and abs(u["medianT"] - execute_pace_sec) <= 15.0:
             seen_util_keys.add(ukey)
-            pen = 6.5
-            penalty += pen
+            pen = 6
             hazards.append(
                 {
                     "kind": "UTILITY_RAY",
@@ -1069,31 +1339,38 @@ def evaluate_execute_plan(
                     "u": u["u"],
                     "v": u["v"],
                     "distanceUv": round(origin_dist, 4),
-                    "penalty": round(pen, 1),
+                    "segmentIndex": segment_index,
+                    "penalty": pen,
                 }
             )
 
-    hazards.sort(key=lambda h: (-h["penalty"], h["distanceUv"]))
+    hazards.sort(key=lambda h: (-h["penalty"], h["distanceUv"], h["callout"], h["title"]))
+    total_hazards = len(hazards)
     hazards = hazards[:8]
 
-    safety_score = int(round(max(5.0, min(100.0, 100.0 - penalty))))
+    total_penalty = sum(h["penalty"] for h in hazards)
+    safety_score = max(5, min(100, 100 - total_penalty))
+    penalty_terms = " − ".join(str(h["penalty"]) for h in hazards) or "0"
     if safety_score >= 75:
         verdict = "GREEN_LOW_EXPOSURE"
-        verdict_label = "LOW EXPOSURE — CLEAN LANE"
+        verdict_label = "Low historical exposure"
     elif safety_score >= 45:
         verdict = "AMBER_CONTESTED"
-        verdict_label = "CONTESTED — BRING COUNTER-UTILITY"
+        verdict_label = "Contested lane — bring counter-utility"
     else:
         verdict = "RED_HIGH_EXPOSURE"
-        verdict_label = "HIGH OP & SETUP EXPOSURE — RE-ROUTE OR DOUBLE-UTILITY"
+        verdict_label = "High historical Op & setup exposure"
 
     return {
         "safetyScore": safety_score,
+        "exposureIndex": 100 - safety_score,
         "verdict": verdict,
         "verdictLabel": verdict_label,
         "executePaceSec": execute_pace_sec,
         "waypointsCount": len(pts),
         "hazardsCount": len(hazards),
+        "totalHazardsFound": total_hazards,
+        "penaltyFormula": f"100 − {penalty_terms} = {safety_score}",
         "hazards": hazards,
         "preClearChecklist": [h["counterAction"] for h in hazards[:4]],
         "honestyNote": "Evaluates route exposure against historical Operator contact zones, placeable setups, and utility cast origins/aim rays — does not predict guaranteed round outcomes.",

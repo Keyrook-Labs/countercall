@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import json
 import pathlib
+import sqlite3
 
 import pytest
 from fastapi.testclient import TestClient
 
 from engine.analytics import (
+    build_map_pool,
     build_team_map_report,
     compare_matchup,
     compute_league_benchmark,
@@ -18,13 +20,14 @@ from engine.analytics import (
     list_teams,
 )
 from engine.export_demo import export_static_demo_bundle
-from engine.ingest import classify_circuit, classify_econ
+from engine.ingest import SCHEMA_SQL, classify_circuit, classify_econ
 from engine.maps import ability_category, ability_label, load_maps, nearest_callout, view_to_uv_delta, world_to_uv
 from engine.stats import (
     SpatialPoint,
     cluster_spatial_points,
     confidence_tier,
     median,
+    newcombe_diff_interval,
     percentile,
     walk_forward_repeatability,
     wilson_interval,
@@ -173,6 +176,15 @@ class TestAnalyticsAndAPI:
         data = json.loads(out.read_text(encoding="utf-8"))
         assert data["isSyntheticDemo"] is True
         assert len(data["teams"]) == 5
+        assert data["notice"] == "Zero-login synthetic league preview. Zero GRID match data is bundled."
+        assert set(data["mapPools"]) == {team["teamId"] for team in data["teams"]} | {
+            "SYN-VPR|SYN-C9", "SYN-KRN|SYN-C9", "SYN-AUR|SYN-GC",
+            "SYN-C9|SYN-VPR", "SYN-C9|SYN-KRN", "SYN-GC|SYN-AUR",
+        }
+        for key, pool in data["mapPools"].items():
+            team, _, opponent = key.partition("|")
+            assert pool["team"]["teamId"] == team
+            assert (pool["vsTeam"]["teamId"] if pool["vsTeam"] else "") == opponent
 
     def test_timeout_buckets_and_execute_stress_test(self, syn_db):
         maps = list_team_maps(str(syn_db), "SYN-C9")
@@ -180,7 +192,7 @@ class TestAnalyticsAndAPI:
         rep = build_team_map_report(str(syn_db), "SYN-C9", mkey, side="defender")
 
         buckets = rep["timeoutBuckets"]
-        expected_keys = {"all", "full_buy", "half_force", "eco", "pistol", "post_loss", "post_win", "late_clutch"}
+        expected_keys = {"all", "full_buy", "half_force", "eco", "pistol", "post_loss", "post_win", "late_clutch", "op_saved_prev"}
         assert expected_keys.issubset(buckets.keys())
         assert buckets["all"]["rounds"] == rep["sample"]["roundsCount"]
         econ_sum = sum(buckets[k]["rounds"] for k in ("full_buy", "half_force", "eco", "pistol"))
@@ -261,3 +273,329 @@ class TestAnalyticsAndAPI:
             "/api/stress-test",
             json={"team_id": "NOPE", "map": mkey, "waypoints_uv": [[0.2, 0.2], [0.8, 0.8]]},
         ).status_code == 404
+
+
+def test_newcombe_difference():
+    assert newcombe_diff_interval(80, 100, 60, 100) == {"diff": 0.2, "low": 0.0731, "high": 0.3185}
+    assert newcombe_diff_interval(60, 100, 80, 100) == {"diff": -0.2, "low": -0.3185, "high": -0.0731}
+    assert newcombe_diff_interval(0, 100, 100, 100)["low"] == -1.0
+    assert newcombe_diff_interval(100, 100, 0, 100)["high"] == 1.0
+    assert newcombe_diff_interval(5, 10, 5, 10)["low"] < 0 < newcombe_diff_interval(5, 10, 5, 10)["high"]
+    for samples in ((0, 0, 5, 10), (5, 10, 0, 0), (0, 0, 0, 0)):
+        assert newcombe_diff_interval(*samples) == {"diff": 0.0, "low": -1.0, "high": 1.0}
+
+
+def test_walk_forward_uses_distinct_actual_labels_and_only_prior_universe():
+    series = [("S1", ["A", "B", "C", "D"]), ("S2", ["A", "A", "C", "E"]), ("S3", ["Future"])]
+    partial = walk_forward_repeatability(series[:2], min_prior_series=1)
+    assert partial["randomTop2Baseline"] == 0.8333  # 1 - C(2, 2) / C(4, 2)
+    full = walk_forward_repeatability(series, min_prior_series=1)
+    assert full["top2Rate"] == 0.5
+    assert full["randomTop2Baseline"] == 0.4167  # Second fold has no seen labels.
+    assert full["liftVsRandom"] == 0.0833
+    single = walk_forward_repeatability([("S1", ["Z"]), ("S2", ["Z"])], min_prior_series=1)
+    assert single["randomTop2Baseline"] == 1.0
+
+
+@pytest.fixture
+def small_db(tmp_path):
+    path = str(tmp_path / "tactics.sqlite")
+    with sqlite3.connect(path) as conn:
+        conn.executescript(SCHEMA_SQL)
+        conn.executemany(
+            "INSERT INTO teams (team_id, name, series_count, circuit) VALUES (?, ?, 0, 'Test')",
+            [("A", "Team A"), ("B", "Team B")],
+        )
+    return path
+
+
+def insert_sniper(conn, series, game, stamp, rnd, callout, *, team="A", side="defender",
+                  xy=(3100.0, -4684.0), player="Rook", weapon="operator", died=0, paired=None):
+    conn.execute(
+        """
+        INSERT INTO sniper_rounds (
+            series_id, game_id, map, scheduled_start, round_num, team_id, opponent_id, side,
+            player_id, player_name, agent, weapon, loadout_value, money_left, team_avg_loadout,
+            freeze_x, freeze_y, freeze_callout, sniper_kills, first_kill_by_sniper,
+            first_death_by_sniper, died, round_won, paired_utils_json
+        ) VALUES (?, ?, 'haven', ?, ?, ?, 'OPP', ?, ?, ?, 'jett', ?, 5000, 0, 4000,
+                  ?, ?, ?, 0, 0, 0, ?, 0, ?)
+        """,
+        (series, game, stamp, rnd, team, side, player, player, weapon, *xy, callout, died,
+         json.dumps(paired or [])),
+    )
+
+
+def insert_cast(conn, series, game, stamp, rnd, callout, *, team="A", side="defender",
+                map_key="haven", xy=(3100.0, -4684.0), won=0, has_op=0):
+    conn.execute(
+        """
+        INSERT INTO ability_casts (
+            series_id, game_id, map, scheduled_start, round_num, team_id, side, player_id,
+            player_name, agent, ability, category, t_round, x, y, z, vx, vy, vz, callout,
+            super_region, team_has_op, round_won
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, 'p', 'P', 'sova', 'recon-bolt', 'recon',
+                  6, ?, ?, 0, 1, 0, 0, ?, 'A', ?, ?)
+        """,
+        (series, game, map_key, stamp, rnd, team, side, *xy, callout, has_op, won),
+    )
+
+
+def insert_round(conn, game, rnd, side, won, *, series="S", stamp="2026-01-01T00:00:00Z",
+                 team="A", map_key="haven", has_op=0):
+    conn.execute(
+        """
+        INSERT INTO rounds (
+            series_id, game_id, map, scheduled_start, round_num, team_id, opponent_id, side,
+            won, avg_loadout, team_money, econ_tier, has_operator, has_outlaw, has_marshal
+        ) VALUES (?, ?, ?, ?, ?, ?, 'OPP', ?, ?, 4000, 0, 'full_buy', ?, 0, 0)
+        """,
+        (series, game, map_key, stamp, rnd, team, side, won, has_op),
+    )
+
+
+def test_map_meta_uses_only_prior_timestamps_on_same_map_and_side(small_db):
+    with sqlite3.connect(small_db) as conn:
+        for series, stamp, callout, team, side, count in (
+            ("A1", "2026-01-01T00:00:00Z", "Own", "A", "defender", 1),
+            ("A2", "2026-01-02T00:00:00Z", "Own", "A", "defender", 1),
+            ("B1", "2026-01-02T00:00:00Z", "Meta1", "B", "defender", 4),
+            ("B1", "2026-01-02T00:00:00Z", "Meta2", "B", "defender", 4),
+            ("A3", "2026-01-03T00:00:00Z", "Own", "A", "defender", 1),
+            ("B2", "2026-01-03T01:00:00+01:00", "Own", "B", "defender", 15),
+            ("B3", "2026-01-02T00:00:00Z", "Own", "B", "attacker", 15),
+        ):
+            for rnd in range(count):
+                insert_sniper(conn, series, series, stamp, rnd, callout, team=team, side=side)
+                insert_cast(conn, series, series, stamp, rnd, callout, team=team, side=side)
+        for rnd in range(15):
+            insert_cast(conn, "OtherMap", "OtherMap", "2026-01-02T00:00:00Z", rnd, "Own", map_key="split")
+    benchmark = compute_league_benchmark(small_db)
+    for cohort in benchmark.values():
+        assert cohort["evaluatedNextSeries"] == 1
+        assert cohort["top2Wilson"]["rate"] == 1.0
+        assert cohort["mapMetaTop2Baseline"] == 0.0
+        assert cohort["liftVsMapMeta"] == 1.0
+
+    with sqlite3.connect(small_db) as conn:
+        for table in ("sniper_rounds", "ability_casts"):
+            conn.execute(f"UPDATE {table} SET scheduled_start = '2026-01-02T20:00:00Z' WHERE series_id = 'B2'")
+    for cohort in compute_league_benchmark(small_db).values():
+        assert cohort["mapMetaTop2Baseline"] == 1.0
+        assert cohort["liftVsMapMeta"] == 0.0
+
+
+def test_timeout_momentum_comes_from_adjacent_rounds_before_side_filter(small_db):
+    stamp = "2026-01-01T00:00:00Z"
+    with sqlite3.connect(small_db) as conn:
+        for rnd, side, won in [
+            (10, "defender", 1), (11, "attacker", 0), (12, "defender", 0),
+            (13, "attacker", 1), (15, "attacker", 1), (24, "attacker", 0),
+            (25, "attacker", 1), (26, "attacker", 1),
+        ]:
+            insert_round(conn, "G", rnd, side, won)
+        insert_round(conn, "G2", 2, "attacker", 0)
+        for rnd in (10, 12, 24, 25):
+            insert_sniper(conn, "S", "G", stamp, rnd, "A", side="defender" if rnd <= 12 else "attacker", died=rnd == 25)
+        insert_sniper(conn, "S", "G", stamp, 25, "A", side="attacker", weapon="outlaw")
+    buckets = build_team_map_report(small_db, "A", "haven", "attacker")["timeoutBuckets"]
+    assert buckets["post_loss"]["rounds"] == 0
+    assert buckets["post_win"]["rounds"] == 2
+    assert buckets["post_win"]["winCI"]["k"] == 1
+    assert buckets["op_saved_prev"]["rounds"] == 1
+    assert buckets["op_saved_prev"]["winCI"]["k"] == 0
+    both = build_team_map_report(small_db, "A", "haven", "both")["timeoutBuckets"]
+    assert both["post_loss"]["rounds"] == 1
+    assert both["op_saved_prev"]["rounds"] == 1
+
+
+def test_spot_holders_sync_links_and_utility_cluster_rounds(small_db):
+    stamp = "2026-01-01T00:00:00Z"
+    primary = (3100.0, -4684.0)
+    secondary = (-1500.0, 2000.0)
+    first_callout = nearest_callout("haven", *primary)[0]
+    second_callout = nearest_callout("haven", *secondary)[0]
+    assert first_callout != second_callout
+    sync = {"agent": "sova", "ability": "recon-bolt", "callout": "Sync", "t": 6, "x": 0, "y": 0, "vx": 1, "vy": 0}
+    with sqlite3.connect(small_db) as conn:
+        for rnd, player in enumerate(("One", "One", "One", "Two", "Two", "Three", "Four"), 1):
+            insert_sniper(conn, "S", "G", stamp, rnd, first_callout, xy=primary, player=player)
+        for rnd in (8, 9):
+            insert_sniper(conn, "S", "G", stamp, rnd, second_callout, xy=secondary, paired=[sync])
+        for rnd in (10, 11):
+            insert_sniper(conn, "S", "G", stamp, rnd, "Recorded fallback", xy=secondary,
+                          paired=[{**sync, "callout": "Fallback"}])
+        # Both clusters carry the same source callout. Round 1 is shared by two different games.
+        for game, rnd, xy, won, op in [
+            ("G", 1, primary, 1, 1), ("G", 1, primary, 1, 1), ("G2", 1, primary, 0, 0),
+            ("G", 2, secondary, 0, 0), ("G", 3, secondary, 0, 0),
+        ]:
+            insert_cast(conn, "S", game, stamp, rnd, first_callout, xy=xy, won=won, has_op=op)
+    result = build_team_map_report(small_db, "A", "haven")
+    first, second = result["operatorSpots"]
+    assert first["holders"] == [
+        {"player": "One", "agent": "jett", "count": 3},
+        {"player": "Two", "agent": "jett", "count": 2},
+        {"player": "Three", "agent": "jett", "count": 1},
+    ]
+    linked, fallback = result["pairedUtilitySyncs"]
+    assert linked["linkedOpCallout"] == second_callout
+    assert linked["linkedOpUv"] == [second["u"], second["v"]]
+    assert fallback["linkedOpCallout"] == "Recorded fallback"
+    assert fallback["linkedOpUv"] == list(world_to_uv("haven", *secondary))
+    first_util, second_util = result["utilitySpots"]
+    assert (first_util["count"], first_util["roundWinRate"], first_util["opPairedCount"]) == (3, 0.5, 1)
+    assert first_util["roundWinCI"]["n"] == 2
+    assert (second_util["roundWinRate"], second_util["opPairedCount"]) == (0.0, 0)
+
+
+def test_golden_stress_test():
+    fixture = json.loads(pathlib.Path(__file__).with_name("golden_stress_test.json").read_text())
+    result = evaluate_execute_plan(fixture["report"], fixture["waypointsUv"], fixture["executePaceSec"])
+    expected = fixture["expected"]
+    for key in ("safetyScore", "verdict", "penaltyFormula"):
+        assert result[key] == expected[key]
+    assert result["exposureIndex"] == 100 - expected["safetyScore"]
+    assert [h["segmentIndex"] for h in result["hazards"]] == expected["segmentIndices"]
+    assert all(type(h["penalty"]) is int for h in result["hazards"])
+
+
+def test_stress_test_counts_only_top_eight_and_handles_insufficient_sample():
+    setup = {
+        "u": 0.5, "v": 0.5, "du": 0, "dv": 0, "count": 2, "seriesCount": 1,
+        "agent": "cypher", "ability": "trapwire", "abilityLabel": "Trapwire",
+        "medianT": 6, "isPlaceable": True,
+    }
+    report = {
+        "sample": {"roundsCount": 3},
+        "utilitySpots": [{**setup, "callout": name} for name in reversed("ABCDEFGHIJ")],
+    }
+    route = [(0.0, 0.5), (1.0, 0.5)]
+    result = evaluate_execute_plan(report, route)
+    assert result["totalHazardsFound"] == 10 and result["hazardsCount"] == 8
+    assert [h["callout"] for h in result["hazards"]] == list("ABCDEFGH")
+    assert result["safetyScore"] == 36 and result["exposureIndex"] == 64
+    assert result["penaltyFormula"] == "100 − 8 − 8 − 8 − 8 − 8 − 8 − 8 − 8 = 36"
+    assert result["verdictLabel"] == "High historical Op & setup exposure"
+    clean = evaluate_execute_plan({"sample": {"roundsCount": 3}}, route)
+    assert clean["penaltyFormula"] == "100 − 0 = 100"
+    assert clean["verdictLabel"] == "Low historical exposure"
+    for sample in ({}, {"roundsCount": 2}):
+        thin = evaluate_execute_plan({**report, "sample": sample}, route)
+        assert thin["verdict"] == "INSUFFICIENT_DATA"
+        assert thin["safetyScore"] is thin["exposureIndex"] is None
+        assert thin["hazards"] == thin["preClearChecklist"] == []
+        assert thin["hazardsCount"] == thin["totalHazardsFound"] == 0
+        assert thin["penaltyFormula"] == "Insufficient sample (n < 3)"
+
+
+def test_build_map_pool_grouped_summaries_and_signals(small_db, monkeypatch):
+    def forbid_clustering(*args, **kwargs):
+        pytest.fail("Map pool must use grouped data instead of spatial clustering")
+
+    monkeypatch.setattr("engine.analytics.cluster_spatial_points", forbid_clustering)
+    with sqlite3.connect(small_db) as conn:
+        for map_key, games_a, games_b, wins_a, wins_b, month in (
+            ("haven", 3, 3, 10, 0, "01"),
+            ("ascent", 3, 3, 0, 10, "02"),
+            ("pearl", 3, 3, 5, 5, "06"),
+            ("split", 3, 2, 10, 0, "06"),
+        ):
+            for team, games, wins in (("A", games_a, wins_a), ("B", games_b, wins_b)):
+                for index in range(games):
+                    gid = f"{map_key}-{team}-{index}"
+                    stamp = f"2026-{month}-0{index + 1}T00:00:00Z"
+                    conn.execute(
+                        "INSERT INTO series_index VALUES (?, 'Test', NULL, ?, ?, ?, 'OPP', 'Opp', 1, 0)",
+                        (gid, stamp, team, team),
+                    )
+                    conn.execute(
+                        "INSERT INTO games VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, 'OPP', 'Opp', ?)",
+                        (gid, gid, map_key, f"patch-{index % 2}", team if wins >= 5 else "OPP",
+                         team, team, wins, 10 - wins),
+                    )
+                    for rnd in range(1, 11):
+                        insert_round(conn, gid, rnd, "defender" if rnd <= 5 else "attacker", rnd <= wins,
+                                     series=gid, stamp=stamp, team=team, map_key=map_key,
+                                     has_op=int(map_key == "haven" and rnd == 2))
+                    if team == "A" and map_key == "haven":
+                        insert_sniper(conn, gid, gid, stamp, 2, "A Long")
+
+    pool = build_map_pool(small_db, "A", "B")
+    assert pool["team"]["teamId"] == "A" and pool["vsTeam"]["teamId"] == "B"
+    assert pool["seriesWindow"] == {"first": "2026-01-01T00:00:00Z", "last": "2026-06-03T00:00:00Z", "series": 12}
+    assert pool["honesty"] == "Maps played, not veto picks. GRID draft actions are not ingested."
+    maps = {m["map"]: m for m in pool["maps"]}
+    assert {key: row["vs"]["signal"] for key, row in maps.items()} == {
+        "haven": "FAVOURED", "ascent": "UNFAVOURED", "pearl": "NO_SIGNAL", "split": "THIN_SAMPLE",
+    }
+    haven = maps["haven"]
+    assert haven["games"] == haven["series"] == 3
+    assert haven["patches"] == ["patch-0", "patch-1"]
+    assert haven["lastPlayed"] == "2026-01-03T00:00:00Z"
+    assert haven["mapWinCI"] == wilson_interval(3, 3).to_dict()
+    assert haven["stale"] and not maps["pearl"]["stale"]
+    assert haven["vs"]["ourGames"] == 3
+    assert haven["vs"]["roundWinDiffCI"] == newcombe_diff_interval(30, 30, 0, 30)
+    assert haven["vs"]["ourRoundWinCI"] == wilson_interval(30, 30).to_dict()
+    assert haven["sides"]["defender"] == {
+        "rounds": 15, "roundWinCI": wilson_interval(15, 15).to_dict(),
+        "opRateCI": wilson_interval(3, 15).to_dict(), "opOnFullBuyRate": 0.2,
+        "topHolder": {"player": "Rook", "agent": "jett", "rounds": 3},
+        "topOpCallout": {"callout": "A Long", "count": 3, "seriesCount": 3},
+        "opWalkForward": {"top2Hits": 1, "evaluatedSeries": 1, "top2Rate": 1.0},
+        "confidence": "HIGH",
+    }
+    assert haven["sides"]["attacker"]["topHolder"] is None
+    assert haven["sides"]["attacker"]["opWalkForward"] is None
+    standalone = build_map_pool(small_db, "A")
+    assert standalone["vsTeam"] is None and all(m["vs"] is None for m in standalone["maps"])
+
+
+def test_map_pool_api_no_store_and_loopback_cors(syn_db, monkeypatch):
+    import engine.api as api
+
+    monkeypatch.setattr(api, "resolve_db_path", lambda: str(syn_db))
+    client = TestClient(api.app)
+    params = {"team_id": "SYN-C9", "vs_team_id": "SYN-VPR"}
+    for origin in ("http://127.0.0.1:8090", "http://localhost:8090", "http://127.0.0.1:5173", "http://localhost:5173"):
+        response = client.get("/api/map-pool", params=params, headers={"Origin": origin})
+        assert response.status_code == 200
+        assert response.headers["access-control-allow-origin"] == origin
+        assert response.headers["cache-control"] == "no-store"
+        assert response.json() == build_map_pool(str(syn_db), "SYN-C9", "SYN-VPR")
+    blocked = client.options("/api/map-pool", headers={
+        "Origin": "https://untrusted.example", "Access-Control-Request-Method": "GET",
+    })
+    assert blocked.status_code == 400
+    assert "access-control-allow-origin" not in blocked.headers
+    assert blocked.headers["cache-control"] == "no-store"
+    for bad_params in ({"team_id": "UNKNOWN"}, {**params, "vs_team_id": "UNKNOWN"}):
+        response = client.get("/api/map-pool", params=bad_params)
+        assert response.status_code == 404
+        assert response.headers["cache-control"] == "no-store"
+    assert client.get("/openapi.json").json()["info"]["version"] == "0.3.0"
+
+
+@pytest.mark.parametrize("coordinate", ["NaN", "Infinity", "-Infinity", -0.01, 1.01])
+def test_stress_api_validates_waypoints_before_loading_report(monkeypatch, coordinate):
+    import engine.api as api
+
+    def forbid_report(*args, **kwargs):
+        pytest.fail("Invalid coordinates must be rejected before loading any report")
+
+    monkeypatch.setattr(api, "build_team_map_report", forbid_report)
+    response = TestClient(api.app).post(
+        "/api/stress-test",
+        json={"team_id": "UNKNOWN", "map": "haven", "waypoints_uv": [[coordinate, 0], [1, 1]]},
+    )
+    assert response.status_code == 400
+    assert response.headers["cache-control"] == "no-store"
+
+
+def test_export_guard_rejects_real_team_id(tmp_path, monkeypatch):
+    monkeypatch.setattr("engine.export_demo.get_overview", lambda _: {"teamId": "79"})
+    path = tmp_path / "rejected.json"
+    with pytest.raises(RuntimeError, match="forbidden real token"):
+        export_static_demo_bundle(path)
+    assert not path.exists()

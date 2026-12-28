@@ -2,16 +2,18 @@
 
 from __future__ import annotations
 
+import math
 import os
 import pathlib
 from typing import Optional
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from engine.analytics import (
+    build_map_pool,
     build_team_map_report,
     compare_matchup,
     compute_league_benchmark,
@@ -26,15 +28,28 @@ from engine.synthetic import build_synthetic_db
 app = FastAPI(
     title="CounterCall API",
     description="VALORANT Operator Profiler, Utility-to-Op Sync, Tactical Timeout Mode & Execute Stress-Test Engine for Cloud9 Coaches",
-    version="0.2.0",
+    version="0.3.0",
 )
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=[
+        "http://127.0.0.1:8090",
+        "http://localhost:8090",
+        "http://127.0.0.1:5173",
+        "http://localhost:5173",
+    ],
     allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def disable_api_caching(request: Request, call_next):
+    response = await call_next(request)
+    if request.url.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 def resolve_db_path() -> str:
@@ -79,6 +94,14 @@ def api_report(
 ):
     try:
         return build_team_map_report(resolve_db_path(), team_id=team_id, map_key=map, side=side, phase_max_t=phase_max_t)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+@app.get("/api/map-pool")
+def api_map_pool(team_id: str = Query(...), vs_team_id: Optional[str] = Query(default=None)):
+    try:
+        return build_map_pool(resolve_db_path(), team_id, vs_team_id)
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
 
@@ -141,17 +164,15 @@ def api_timeout(
 
 @app.post("/api/stress-test")
 def api_stress_test(req: StressTestRequest):
+    if any(not math.isfinite(value) or not 0.0 <= value <= 1.0
+           for point in req.waypoints_uv for value in point):
+        raise HTTPException(status_code=400, detail="Waypoints must be finite UV coordinates within [0, 1].")
     try:
         rep = build_team_map_report(resolve_db_path(), team_id=req.team_id, map_key=req.map, side=req.side)
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
-    pts: list[tuple[float, float]] = []
-    for u, v in req.waypoints_uv:
-        if not (0.0 <= u <= 1.0 and 0.0 <= v <= 1.0):
-            raise HTTPException(status_code=400, detail="Waypoints must be normalized UV coordinates within [0, 1].")
-        pts.append((float(u), float(v)))
     try:
-        return evaluate_execute_plan(rep, pts, execute_pace_sec=req.execute_pace_sec)
+        return evaluate_execute_plan(rep, req.waypoints_uv, execute_pace_sec=req.execute_pace_sec)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 

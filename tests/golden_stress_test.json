@@ -1,0 +1,24 @@
+{
+  "report": {
+    "sample": {"roundsCount": 12},
+    "operatorSpots": [
+      {"callout": "B Lane", "u": 0.625, "v": 0.5, "count": 4, "seriesCount": 2, "medianT": 7, "p25T": 5, "p75T": 9},
+      {"callout": "A Lane", "u": 0.375, "v": 0.25, "count": 2, "seriesCount": 1, "medianT": 7, "p25T": 5, "p75T": 9}
+    ],
+    "pairedUtilitySyncs": [
+      {"callout": "Link", "u": 0.375, "v": 0.25, "du": 0, "dv": 0, "count": 4, "agent": "omen", "abilityLabel": "Paranoia", "medianT": 28, "shareOfOpRounds": 0.5, "category": "flash"}
+    ],
+    "utilitySpots": [
+      {"callout": "B Lane", "u": 0.625, "v": 0.5, "du": 0, "dv": 0, "count": 5, "seriesCount": 2, "agent": "cypher", "ability": "trapwire", "abilityLabel": "Trapwire", "medianT": 8, "isPlaceable": true},
+      {"callout": "A Main", "u": 0.375, "v": 0.125, "du": 0, "dv": 0.125, "count": 4, "seriesCount": 2, "agent": "sova", "ability": "recon-bolt", "abilityLabel": "Recon Bolt", "medianT": 25, "aimCoherence": 0.9, "isPlaceable": false}
+    ]
+  },
+  "waypointsUv": [[0.125, 0.25], [0.625, 0.25], [0.625, 0.75]],
+  "executePaceSec": 30,
+  "expected": {
+    "safetyScore": 45,
+    "verdict": "AMBER_CONTESTED",
+    "penaltyFormula": "100 − 16 − 12 − 11 − 10 − 6 = 45",
+    "segmentIndices": [1, 1, 0, 0, 0]
+  }
+}
