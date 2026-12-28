@@ -1,0 +1,94 @@
+# Devpost submission (paste-ready)
+
+**Category:** 1, VALORANT tactical scouting (VALORANT / Game Changers)
+**Bonus:** Best AI-Powered Workflow Story
+**Demo:** https://bazzil29.github.io/countercall/ (no login, synthetic data)
+**Repository:** https://github.com/bazzil29/countercall (MIT)
+**Tagline:** Operator tendencies, utility tells and timeout calls for Cloud9 coaches, with the evidence attached.
+
+---
+
+## Inspiration
+
+A tactical timeout lasts 60 seconds. A coach needs to know where the Operator is likely to be, what utility tends to come with it, and whether that read is strong enough to act on. Spreadsheets answer the first two slowly and usually skip the third.
+
+## What it does
+
+- **Operator profiler.** Who holds it, at what team loadout, where it makes contact, on which maps.
+- **Op + utility sync.** Teammate casts that recur around the sniper's first contact, as live tells.
+- **Timeout mode.** Nine round states (buy tier, momentum, clutch, saved Operator). A High Op alert fires only when the whole 95% interval clears the map-side baseline.
+- **Execute stress-test.** Draw a route and pace. See each historical hazard and the integer penalty it costs.
+- **Map Pool Op-Threat Board.** Op rate by map and side, with Newcombe 95% intervals for head-to-head differences.
+- **2D round replay, printable A4 dossier and a copyable brief.**
+
+It combines the two suggested Category 1 blueprints: utility placement and Operator profiling.
+
+Example from the local corpus: on Haven defense, Cloud9 fields an Operator in 30 of 81 rounds (37%, 95% CI 27–48%) and in 62% of full buys, at a median team loadout of $4,680. OXY is the main holder. An Omen Dark Cover cast from C Site pairs with 7 of those 30 rounds.
+
+## How we built it
+
+Python streams the official GRID feeds and `val-ability-supplements` into a local SQLite cache. FastAPI serves reports to a React and TypeScript console. The public preview is built from an invented league run through the same analytics, so no GRID data is redistributed.
+
+![Architecture](https://raw.githubusercontent.com/bazzil29/countercall/main/docs_dev/architecture.svg)
+
+## JetBrains tools
+
+- A JetBrains project with run configurations for the API, the web app and the test suite.
+- JetBrains Air alongside CLI coding agents, with separate streams for ingest, statistics and UI.
+
+The full story, including six bugs our checks caught, is in [JETBRAINS_AI_WORKFLOW.md](https://github.com/bazzil29/countercall/blob/main/docs_dev/JETBRAINS_AI_WORKFLOW.md).
+
+## Measured results
+
+817 valid series, 160 teams, 81,270 team-rounds, 1,012,110 ability casts, 19,352 sniper rounds.
+
+Walk-forward means each series is predicted only from earlier ones.
+
+| Top-2 next-series hit | Result (95% CI) | Chance baseline | League map meta |
+|---|---|---|---|
+| Operator spot | 52.8%, 666/1,262 (50.0–55.5%) | 39.2% | 59.9% |
+| Opening utility | 87.5%, 3,645/4,165 (86.5–88.5%) | 43.5% | 86.7% |
+
+Team history beats chance on Operator spots but does worse than league map meta. Opening utility is only 0.8 points above map meta. We show this in the app, because a coach should know when a team-specific read is thin.
+
+## Challenges
+
+- GRID records the caster's position and view at cast time, not where utility lands. We draw origin and aim ray only.
+- Feeds contain multiple sessions and rolled-back maps.
+- Small samples look convincing. Every insight shows `n` and a Wilson interval.
+- The license forbids redistributing data, and judges still need a demo they can open. Hence two modes.
+
+## Accomplishments
+
+- One workflow from corpus to timeout call, covering VCT and Game Changers.
+- A route score a coach can check by hand, identical in Python and TypeScript on a shared fixture.
+- A published negative result against the map-meta baseline.
+
+## What we learned
+
+A baseline changes what a number means. 52.8% looks good against chance and poor against map meta.
+
+## What's next
+
+- Test whether blending map meta with team history beats either alone.
+- Put the tool in front of coaches and measure which views they use during prep.
+
+## Built with
+
+Python, FastAPI, SQLite, React, TypeScript, Vite, pytest, Vitest, JetBrains IDE tooling, JetBrains Air, GRID esports data.
+
+---
+
+## How it maps to what judges consider
+
+The [JetBrains announcement](https://blog.jetbrains.com/blog/2026/11/17/sky-s-the-limit-the-cloud9-jetbrains-global-hackathon-is-back/) lists these. Check the Devpost rules tab for weights before submitting.
+
+| Consideration | Where to look |
+|---|---|
+| Use of JetBrains tools | `.idea/`, the workflow story |
+| Design | Tactical map, round clock, A4 dossier |
+| Problem solved | Timeout mode, execute stress-test, pre-match dossier |
+| Originality | Op + utility sync, CI-gated alerts, walk-forward against map meta |
+| Clear demonstration | Zero-login preview, video of 3:00 or less following `DEMO_SCRIPT.md` |
+
+*Not affiliated with or endorsed by Cloud9, JetBrains, GRID or Riot Games.*

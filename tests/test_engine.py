@@ -169,6 +169,15 @@ class TestAnalyticsAndAPI:
         assert "operatorSpotRepeatability" in bench
         assert "openingUtilityRepeatability" in bench
 
+        meta = bench["mapMeta"]
+        assert meta
+        assert meta == sorted(meta, key=lambda r: (-r["rounds"], r["map"]))
+        assert sum(r["rounds"] for r in meta) == get_overview(str(syn_db))["teamRounds"]
+        for row in meta:
+            ci = row["opRateCI"]
+            assert ci == wilson_interval(row["opRounds"], row["rounds"]).to_dict()
+            assert 0.0 <= ci["low"] <= ci["rate"] <= ci["high"] <= 1.0
+
     def test_export_demo_bundle_clean(self, tmp_path):
         out = tmp_path / "bundle.json"
         info = export_static_demo_bundle(out)
@@ -370,8 +379,9 @@ def test_map_meta_uses_only_prior_timestamps_on_same_map_and_side(small_db):
                 insert_cast(conn, series, series, stamp, rnd, callout, team=team, side=side)
         for rnd in range(15):
             insert_cast(conn, "OtherMap", "OtherMap", "2026-01-02T00:00:00Z", rnd, "Own", map_key="split")
+    keys = ("operatorSpotRepeatability", "openingUtilityRepeatability")
     benchmark = compute_league_benchmark(small_db)
-    for cohort in benchmark.values():
+    for cohort in (benchmark[k] for k in keys):
         assert cohort["evaluatedNextSeries"] == 1
         assert cohort["top2Wilson"]["rate"] == 1.0
         assert cohort["mapMetaTop2Baseline"] == 0.0
@@ -380,7 +390,8 @@ def test_map_meta_uses_only_prior_timestamps_on_same_map_and_side(small_db):
     with sqlite3.connect(small_db) as conn:
         for table in ("sniper_rounds", "ability_casts"):
             conn.execute(f"UPDATE {table} SET scheduled_start = '2026-01-02T20:00:00Z' WHERE series_id = 'B2'")
-    for cohort in compute_league_benchmark(small_db).values():
+    benchmark = compute_league_benchmark(small_db)
+    for cohort in (benchmark[k] for k in keys):
         assert cohort["mapMetaTop2Baseline"] == 1.0
         assert cohort["liftVsMapMeta"] == 0.0
 

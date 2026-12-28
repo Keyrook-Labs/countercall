@@ -24,6 +24,8 @@ function tagTone(tag: string): string {
 
 export const ScoutPanel: React.FC<Props> = ({ report, matchup, matchupStatus, squadName, focusCallout, onFocus }) => {
   const holders = report.operatorProfile.holders;
+  // No squad, vs toggled off, or a self-matchup: there is nothing to compare, so the section is omitted.
+  const showMatchup = matchupStatus === 'loading' || matchupStatus === 'ready' || matchupStatus === 'unavailable';
   return (
     <div className="pane-body">
       <ol className="brief">
@@ -138,51 +140,50 @@ export const ScoutPanel: React.FC<Props> = ({ report, matchup, matchupStatus, sq
         </table>
       </details>
 
-      <details className="fold" open={matchupStatus === 'ready' && (matchup?.calloutCollisions.length ?? 0) > 0}>
-        <summary>
-          Matchup collisions{squadName ? ` vs ${squadName}` : ''}{' '}
-          {matchupStatus === 'ready' && <span className="num muted">{matchup?.calloutCollisions.length ?? 0}</span>}
-        </summary>
-        {matchupStatus === 'off' && <p className="empty">Turn on the vs toggle in the top bar to compare against your squad.</p>}
-        {matchupStatus === 'no-squad' && <p className="empty">Pick your squad from the vs toggle first.</p>}
-        {matchupStatus === 'same-team' && <p className="empty">Scouted team and squad are the same team.</p>}
-        {matchupStatus === 'loading' && <p className="empty">Loading matchup…</p>}
-        {matchupStatus === 'unavailable' && <p className="empty">No matchup data for both teams on this map and side.</p>}
-        {matchupStatus === 'ready' && matchup && (
-          <>
-            <p className="note">
-              {squadName} <span className="num">n={matchup.ours.sample.roundsCount}</span> {matchup.ourSide} rounds ·{' '}
-              opponent <span className="num">n={matchup.opponent.sample.roundsCount}</span> {matchup.opponentSide} rounds
-            </p>
-            {matchup.calloutCollisions.length === 0 ? (
-              <p className="empty">None of your opening utility lands on their top Operator anchors' callouts.</p>
-            ) : (
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th>Callout</th>
-                    <th>Their threat</th>
-                    <th>Your tool</th>
-                    <th>Δ timing</th>
-                    <th>Verdict</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {matchup.calloutCollisions.map((c, i) => (
-                    <tr key={`${c.callout}-${i}`} className="is-clickable" onClick={() => onFocus(c.callout)}>
-                      <td>{c.callout}</td>
-                      <td className="muted">{c.opponentThreat}</td>
-                      <td>{c.ourExistingTool}</td>
-                      <td className="num">{c.timingDeltaSec >= 0 ? `+${c.timingDeltaSec}` : c.timingDeltaSec}s</td>
-                      <td>{c.verdict.replace(/_/g, ' ').toLowerCase()}</td>
+      {showMatchup && (
+        <details className="fold" open={matchupStatus === 'ready' && (matchup?.calloutCollisions.length ?? 0) > 0}>
+          <summary>
+            Matchup collisions{squadName ? ` vs ${squadName}` : ''}{' '}
+            {matchupStatus === 'ready' && <span className="num muted">{matchup?.calloutCollisions.length ?? 0}</span>}
+          </summary>
+          {matchupStatus === 'loading' && <p className="empty">Loading matchup…</p>}
+          {matchupStatus === 'unavailable' && <p className="empty">No matchup data for both teams on this map and side.</p>}
+          {matchupStatus === 'ready' && matchup && (
+            <>
+              <p className="note">
+                {squadName} <span className="num">n={matchup.ours.sample.roundsCount}</span> {matchup.ourSide} rounds ·{' '}
+                opponent <span className="num">n={matchup.opponent.sample.roundsCount}</span> {matchup.opponentSide} rounds
+              </p>
+              {matchup.calloutCollisions.length === 0 ? (
+                <p className="empty">None of your opening utility lands on their top Operator anchors' callouts.</p>
+              ) : (
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th>Callout</th>
+                      <th>Their threat</th>
+                      <th>Your tool</th>
+                      <th>Δ timing</th>
+                      <th>Verdict</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </>
-        )}
-      </details>
+                  </thead>
+                  <tbody>
+                    {matchup.calloutCollisions.map((c, i) => (
+                      <tr key={`${c.callout}-${i}`} className="is-clickable" onClick={() => onFocus(c.callout)}>
+                        <td>{c.callout}</td>
+                        <td className="muted">{c.opponentThreat}</td>
+                        <td>{c.ourExistingTool}</td>
+                        <td className="num">{c.timingDeltaSec >= 0 ? `+${c.timingDeltaSec}` : c.timingDeltaSec}s</td>
+                        <td>{c.verdict.replace(/_/g, ' ').toLowerCase()}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </>
+          )}
+        </details>
+      )}
     </div>
   );
 };

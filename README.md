@@ -34,6 +34,12 @@ During a 60-second tactical timeout or pre-match prep, coaches cannot read 40 di
 
 ---
 
+## Architecture
+
+![CounterCall Architecture](docs_dev/architecture.svg)
+
+---
+
 ## Measured Corpus Benchmark (All 817 Valid GRID VALORANT Series)
 
 Reproducible on your local clone of `cloud9esports/stl-hackathon-2026-grid-starter` with `python -m engine.ingest && python -m engine.benchmark`:
@@ -111,6 +117,8 @@ cd web && npm run typecheck && npm test
 
 - **[`docs_dev/METHODOLOGY.md`](docs_dev/METHODOLOGY.md)** — Statistical formulas, GRID caveat handling, Op+Utility sync algorithm, and walk-forward validation design.
 - **[`docs_dev/JETBRAINS_AI_WORKFLOW.md`](docs_dev/JETBRAINS_AI_WORKFLOW.md)** — **Bonus Prize (*Best AI-Powered Workflow Story*)**: how JetBrains Air, `.idea/` run configurations, and agentic verification loops built CounterCall and caught real production bugs.
+- **[`docs_dev/DEMO_SCRIPT.md`](docs_dev/DEMO_SCRIPT.md)** — 2m45s recording script.
+- **[`docs_dev/DEVPOST_SUBMISSION.md`](docs_dev/DEVPOST_SUBMISSION.md)** — Devpost write-up.
 
 ---
 

@@ -1113,6 +1113,15 @@ def compute_league_benchmark(db_path: str) -> dict:
             """
         ).fetchall()
 
+        map_rows = conn.execute(
+            """
+            SELECT map, COUNT(*) AS rounds, SUM(has_operator) AS op_rounds
+            FROM rounds
+            GROUP BY map
+            ORDER BY rounds DESC, map ASC
+            """
+        ).fetchall()
+
     def _agg_wf(rows, col_key: str) -> dict:
         grouped = defaultdict(lambda: defaultdict(list))
         timestamp_by_series = {}
@@ -1175,6 +1184,15 @@ def compute_league_benchmark(db_path: str) -> dict:
     return {
         "operatorSpotRepeatability": _agg_wf(op_rows, "callout"),
         "openingUtilityRepeatability": _agg_wf(util_rows, "token"),
+        "mapMeta": [
+            {
+                "map": r["map"],
+                "rounds": r["rounds"],
+                "opRounds": r["op_rounds"],
+                "opRateCI": wilson_interval(r["op_rounds"], r["rounds"]).to_dict(),
+            }
+            for r in map_rows
+        ],
     }
 
 

@@ -1,28 +1,61 @@
-# AI-Powered Workflow Story — Building CounterCall with JetBrains Air & IDE Tooling
+# Building CounterCall with JetBrains Air and IDE tooling
 
-*Companion case study for the **Cloud9 × JetBrains: Sky's The Limit 2026** Bonus Prize (**Best AI-Powered Workflow Story**).*
+*Entry for the **Best AI-Powered Workflow Story** bonus prize, Cloud9 × JetBrains: Sky's The Limit 2026.*
 
-## Overview
+CounterCall is a VALORANT and Game Changers scouting workbench for Cloud9 coaches. A solo builder used coding agents to write it. What made that workable was giving every agent change something that could fail: a test, an integrity check, a shared fixture or a real browser session. This page records the decisions and the bugs those checks found.
 
-**CounterCall** is a full-stack VALORANT & Game Changers tactical scouting workbench built from scratch for Cloud9 coaches. It ingests 817 real GRID VALORANT series (~1.01M spatial ability casts and 19,352 sniper rounds) into an interactive local FastAPI + React/TypeScript workbench, plus a 0-login synthetic demo on GitHub Pages.
+![CounterCall Architecture](architecture.svg)
 
-## How JetBrains Tools & Agentic Workflows Accelerated the Build
+## Project setup
 
-1. **JetBrains Project Structure & Run Configurations (`.idea/`):**
-   - Configured multi-runtime JetBrains run configurations (`.idea/runConfigurations/CounterCall_API.xml`, `CounterCall_Web.xml`, `Pytest_Suite.xml`) so Python 3.15 FastAPI ingestion/analytics and React + TypeScript Vite development run side-by-side in one project workspace.
-   - Marked `.venv/`, `.cache/`, and `web/node_modules/` as excluded roots in `.idea/countercall.iml` to keep indexing fast and prevent raw GRID data caches from ever leaking into git indexing.
-2. **JetBrains Air Agentic Environment (`/Applications/Air.app`):**
-   - Used JetBrains Air alongside CLI coding agents to separate parallel workstreams cleanly:
-     - **Stream A (Data Contract & Ingestion):** Streaming `zstd` GRID parser handling `series-!started-game` rollbacks, multi-session feeds, and millisecond joins to `val-ability-supplements`.
-     - **Stream B (Statistical Validation):** Exact Wilson 95% intervals, deterministic density-seeded spatial clustering, circular aim-vector coherence, and strict chronological walk-forward validation.
-     - **Stream C (Coach UI & Dual-Mode Data Boundary):** Interactive SVG minimap with official Riot UV transforms, 2D round replay scrubber, and a strictly isolated synthetic league bundle for the public GitHub Pages preview.
-3. **Real Bugs Caught & Fixed by Agentic Verification Loops:**
-   - **Floating-point Wilson upper bound (`0.9999999999999999` vs `1.0`):** Caught immediately by our automated `pytest` edge-case suite (`k == n`) and fixed with exact boundary clamping in `engine/stats.py`.
-   - **SQLite corruption on ExFAT external USB drives:** Initial 817-series ingest wrote 432 MB SQLite directly onto an unjournaled ExFAT volume (`PRAGMA journal_mode=OFF`), which passed ingest but failed mid-query with `database disk image is malformed`. Moving the gitignored cache to local APFS with `WAL` journaling and adding an explicit `PRAGMA quick_check` gate at the end of `build_cache()` eliminated silent cache corruption permanently.
-   - **6× Ingestion Speedup:** Profiling the first 100 series showed JSON parsing of non-tactical envelopes dominated runtime (`121s / 100 series`). Adding a fast string pre-filter before `json.loads()` plus `ProcessPoolExecutor` across CPU cores cut full 817-series ingestion from ~16 minutes down to ~3.5 minutes.
-   - **GRID License Boundary Guardrail:** Both Python (`engine/export_demo.py`) and Vitest (`web/src/api.test.ts`) enforce automated forbidden-token assertions ensuring zero GRID team names, player IDs, or raw match stats can ever enter the public GitHub Pages bundle.
-   - **Live Browser QA State-Loop & Visual Density Catch:** Automated browser verification of v0.2 caught an infinite re-seed bug where clicking `Clear` in Interactive Execute Stress-Test triggered a React `useEffect` watching `waypoints.length === 0` and immediately snapped back to the default preset (and blocked replay selection from the Stress-Test tab). Replacing the effect with a per-team/map ref guard fixed both cleanly, while visual inspection led us to strip away generic dark-blue dashboard styling in favor of an uncluttered VCT broadcast carbon palette (`OP` + `SYNC` default layers, `UTILS` toggleable on demand, zero colliding anchor tags).
+The repository holds two runtimes, Python (FastAPI and ingest) and TypeScript (React and Vite), in one JetBrains project.
 
-## Takeaways
+| File | What it does |
+|---|---|
+| `.idea/runConfigurations/CounterCall_API.xml` | Runs `uvicorn engine.api:app` on `127.0.0.1:8090` with `--reload` and `STL_DATA_DIR` pointing outside the repo |
+| `.idea/runConfigurations/CounterCall_Web.xml` | Runs the Vite dev server, which proxies `/api` to port 8090 |
+| `.idea/runConfigurations/Pytest_Suite.xml` | Runs the backend suite from the project root |
+| `.idea/countercall.iml` | Marks `engine/` and `web/src/` as sources and `tests/` as tests; excludes `.venv/`, `.cache/`, `web/node_modules/` and `web/dist/` |
 
-Combining JetBrains workspace structure + JetBrains Air agent workflows with hard automated guardrails (unit tests, SQLite integrity checks, coordinate alignment checks, and license boundary tests) let a solo builder ship a verified, corpus-wide pro scouting platform in days instead of weeks — without sacrificing statistical honesty.
+Excluding `.cache/` keeps the IDE from indexing a SQLite file of about 450 MB. `.gitignore` is what keeps GRID data out of git.
+
+`AGENTS.md` at the repository root gives every agent the same hard rules: no GRID data in git, cast origins and aim rays only, sample size and Wilson interval on every insight, a synthetic-only public build.
+
+## JetBrains Air workflow
+
+We used JetBrains Air alongside CLI coding agents and split the work into three streams with narrow contracts between them:
+
+1. **Data contract and ingest.** Streaming `.zst` parser, session resets, rolled-back maps, and the event-ID join to `val-ability-supplements`. Output: a SQLite schema.
+2. **Statistics.** Wilson and Newcombe intervals, deterministic spatial clustering, aim coherence and chronological walk-forward. Input: the schema. Output: a JSON report.
+3. **Coach UI and license boundary.** Tactical map, round replay, timeout and execute tools, and a synthetic bundle for the public preview. Input: the JSON report, typed in `web/src/types.ts`.
+
+## Architecture decisions
+
+| Decision | Alternative | Why |
+|---|---|---|
+| Build a local SQLite cache once | Parse feeds per request | A Cloud9 Haven report takes about 14 ms from the cache; a full ingest takes minutes |
+| One report builder for real and synthetic data | Hand-written demo JSON | The public preview runs the same Python analytics as coach mode, on an invented league |
+| Heuristic exposure score with visible arithmetic | A learned win-probability model | A coach can check `100 − 24 − 15 − …`; we have no basis to claim calibrated probabilities |
+| Stress-test in both Python and TypeScript | Require a server | The static preview must score routes in the browser; a shared golden fixture pins parity |
+| Draw cast origin and aim ray | Estimate landing spots | GRID does not record landing coordinates |
+
+## Six engineering bugs the verification loops caught
+
+**1. SQLite corruption on an ExFAT USB drive.** The first full ingest wrote the cache to an unjournaled ExFAT volume with `PRAGMA journal_mode=OFF`. Ingest reported success and a later query failed with `database disk image is malformed`. The cache moved to local APFS with WAL during the build. `build_cache()` now writes a temporary file, runs `PRAGMA quick_check` and replaces the old cache only if the result is `ok`.
+
+**2. Wilson upper bound of `0.9999999999999999`.** A `pytest` edge case for `k == n` failed on floating-point error. `engine/stats.py` now returns exactly `1.0` at `k == n` and `0.0` at `k == 0`.
+
+**3. Slow ingest.** Profiling showed 121 s per 100 series, mostly `json.loads()` on events the analytics never read. A substring pre-filter before parsing plus `ProcessPoolExecutor` brought the full 817-series build to 262.6 s (recorded in the cache's `metadata` table). At the old rate the build would have taken about 16.5 minutes, so the gain is about 3.8×.
+
+**4. Python and TypeScript rounding drift.** An out-of-window Operator hazard is worth 70% of its base penalty. For a base of 15 that is 10.5: Python's `round()` gives 10 and JavaScript's `Math.round()` gives 11. Both engines now use integer floor (`(base * 7) // 10` and `Math.floor((base * 7) / 10)`), and `tests/golden_stress_test.json` is asserted by both `pytest` and `vitest`.
+
+**5. The Clear button that re-seeded forever.** Browser QA found that pressing `Clear` in the execute tool emptied the waypoints, which triggered a `useEffect` watching `waypoints.length === 0`, which restored the default preset. The same loop blocked replay selection from that tab. A ref now records which team, map and side has already been seeded.
+
+**6. Real tokens in the public bundle.** The GitHub Pages build must not contain GRID data. `engine/export_demo.py` refuses to write a bundle containing a forbidden real token, and `pytest` and `vitest` check the bundle and frontend sources again. The guard is a short list of known tokens, so it backs up the main control: the exporter only reads `engine/synthetic.py`.
+
+## What we learned
+
+- Write the rule an agent must not break into `AGENTS.md`, then write a check for it.
+- Give parallel streams a typed contract (schema, JSON report) so their changes can be reviewed separately.
+- Unit tests did not find the re-seed loop. Driving the real UI did.
+- Keep measured numbers next to the command that reproduces them: `python -m engine.benchmark`.

@@ -49,7 +49,7 @@ SYNTHETIC_TEAMS = [
         "name": "Apex Meridian (Demo)",
         "circuit": "VCT",
         "roster": [
-            ("SYN-M1", "Kestrel", "jett", True),
+            ("SYN-M1", "Quillfen", "jett", True),
             ("SYN-M2", "Dune", "omen", False),
             ("SYN-M3", "Flint", "sova", False),
             ("SYN-M4", "Warden", "cypher", False),
@@ -62,7 +62,7 @@ SYNTHETIC_TEAMS = [
         "circuit": "VCT",
         "roster": [
             ("SYN-H1", "Zeph", "yoru", True),
-            ("SYN-H2", "Ash", "viper", False),
+            ("SYN-H2", "Brambleix", "viper", False),
             ("SYN-H3", "Lark", "skye", False),
             ("SYN-H4", "Rook", "killjoy", False),
             ("SYN-H5", "Drift", "tejo", False),

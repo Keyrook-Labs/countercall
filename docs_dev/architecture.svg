@@ -1,0 +1,112 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="580" viewBox="0 0 1120 580" role="img" aria-labelledby="t d">
+<title id="t">CounterCall architecture</title>
+<desc id="d">Local GRID data is ingested into a gitignored SQLite cache. One analytics engine serves a local FastAPI coach mode and a synthetic-only web preview, both rendered by the coaching console.</desc>
+<defs><marker id="m" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#8b9099"/></marker><marker id="c" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#00aeef"/></marker><marker id="g" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#2dd4a8"/></marker></defs>
+<rect width="1120" height="580" fill="#0a0b0e"/>
+<path d="M24 24v-8h8M44 16h8v8M52 36v8h-8M32 44h-8v-8" fill="none" stroke="#ece8e1" stroke-width="1.8"/><rect x="33" y="25" width="10" height="10" fill="none" stroke="#ff4655" stroke-width="1.8"/>
+<text x="64" y="36" font-family="Inter,'Helvetica Neue',Arial,sans-serif" font-size="18" font-weight="800" fill="#ece8e1" text-anchor="start" letter-spacing="2.4">COUNTERCALL</text>
+<text x="252" y="36" font-family="Inter,'Helvetica Neue',Arial,sans-serif" font-size="12" font-weight="400" fill="#8b9099" text-anchor="start" letter-spacing="0">Data flow and license boundary</text>
+<rect x="704" y="28" width="8" height="8" fill="#ff4655"/>
+<text x="718" y="36" font-family="Inter,'Helvetica Neue',Arial,sans-serif" font-size="10.5" font-weight="400" fill="#8b9099" text-anchor="start" letter-spacing="0">Operator threat</text>
+<rect x="822" y="28" width="8" height="8" fill="#00aeef"/>
+<text x="836" y="36" font-family="Inter,'Helvetica Neue',Arial,sans-serif" font-size="10.5" font-weight="400" fill="#8b9099" text-anchor="start" letter-spacing="0">Cloud9 focus</text>
+<rect x="928" y="28" width="8" height="8" fill="#e5a93c"/>
+<text x="942" y="36" font-family="Inter,'Helvetica Neue',Arial,sans-serif" font-size="10.5" font-weight="400" fill="#8b9099" text-anchor="start" letter-spacing="0">Op-sync</text>
+<rect x="1006" y="28" width="8" height="8" fill="#2dd4a8"/>
+<text x="1020" y="36" font-family="Inter,'Helvetica Neue',Arial,sans-serif" font-size="10.5" font-weight="400" fill="#8b9099" text-anchor="start" letter-spacing="0">Validated</text>
+<text x="24" y="68" font-family="Inter,'Helvetica Neue',Arial,sans-serif" font-size="9.5" font-weight="700" fill="#00aeef" text-anchor="start" letter-spacing="1.6">LOCAL ONLY · LICENSED GRID DATA NEVER ENTERS GIT</text>
+<path d="M24 76H332L342 86V160H24Z" fill="#111318" stroke="#262a33"/>
+<rect x="24" y="76" width="3" height="84" fill="#00aeef"/>
+<text x="40" y="98" font-family="Inter,'Helvetica Neue',Arial,sans-serif" font-size="12.5" font-weight="700" fill="#ece8e1" text-anchor="start" letter-spacing="0">Official GRID corpus  (STL_DATA_DIR)</text>
+<text x="40" y="118" font-family="ui-monospace,'JetBrains Mono',SFMono-Regular,Menlo,monospace" font-size="11.5" font-weight="600" fill="#00aeef" text-anchor="start" letter-spacing="0">817 valid series · 1.01M ability casts</text>
+<text x="40" y="136" font-family="ui-monospace,'JetBrains Mono',SFMono-Regular,Menlo,monospace" font-size="10.5" font-weight="400" fill="#8b9099" text-anchor="start" letter-spacing="0">series feeds (.jsonl.zst) + meta/</text>
+<text x="40" y="150" font-family="ui-monospace,'JetBrains Mono',SFMono-Regular,Menlo,monospace" font-size="10.5" font-weight="400" fill="#8b9099" text-anchor="start" letter-spacing="0">val-ability-supplements: cast origin + aim</text>
+<path d="M342 118H388" fill="none" stroke="#8b9099" stroke-width="1.5" marker-end="url(#m)"/>
+<path d="M394 76H716L726 86V160H394Z" fill="#111318" stroke="#262a33"/>
+<text x="410" y="98" font-family="Inter,'Helvetica Neue',Arial,sans-serif" font-size="12.5" font-weight="700" fill="#ece8e1" text-anchor="start" letter-spacing="0">Multi-core streaming Zstd ingest</text>
+<text x="410" y="117" font-family="ui-monospace,'JetBrains Mono',SFMono-Regular,Menlo,monospace" font-size="10.5" font-weight="400" fill="#8b9099" text-anchor="start" letter-spacing="0">engine/ingest.py · ProcessPoolExecutor</text>
+<text x="410" y="134" font-family="Inter,'Helvetica Neue',Arial,sans-serif" font-size="10.5" font-weight="400" fill="#ece8e1" text-anchor="start" letter-spacing="0">Session reset + rolled-back map handling</text>
+<text x="410" y="150" font-family="Inter,'Helvetica Neue',Arial,sans-serif" font-size="10.5" font-weight="400" fill="#2dd4a8" text-anchor="start" letter-spacing="0">Atomic swap after PRAGMA quick_check</text>
+<path d="M726 118H772" fill="none" stroke="#8b9099" stroke-width="1.5" marker-end="url(#m)"/>
+<path d="M778 76H1086L1096 86V160H778Z" fill="#111318" stroke="#262a33"/>
+<text x="794" y="98" font-family="Inter,'Helvetica Neue',Arial,sans-serif" font-size="12.5" font-weight="700" fill="#ece8e1" text-anchor="start" letter-spacing="0">Local SQLite cache on APFS</text>
+<text x="794" y="117" font-family="ui-monospace,'JetBrains Mono',SFMono-Regular,Menlo,monospace" font-size="10.5" font-weight="400" fill="#8b9099" text-anchor="start" letter-spacing="0">.cache/countercall_grid.sqlite</text>
+<text x="794" y="134" font-family="Inter,'Helvetica Neue',Arial,sans-serif" font-size="10.5" font-weight="400" fill="#ece8e1" text-anchor="start" letter-spacing="0">WAL during build · gitignored</text>
+<text x="794" y="150" font-family="ui-monospace,'JetBrains Mono',SFMono-Regular,Menlo,monospace" font-size="10.5" font-weight="400" fill="#8b9099" text-anchor="start" letter-spacing="0">81,270 team-rounds · 19,352 sniper rounds</text>
+<path d="M778 176H1086L1096 186V210H778Z" fill="#111318" stroke="#262a33" stroke-dasharray="4 3"/>
+<text x="794" y="197" font-family="ui-monospace,'JetBrains Mono',SFMono-Regular,Menlo,monospace" font-size="11" font-weight="600" fill="#ece8e1" text-anchor="start" letter-spacing="0">engine/synthetic.py</text>
+<text x="940" y="197" font-family="Inter,'Helvetica Neue',Arial,sans-serif" font-size="10.5" font-weight="400" fill="#8b9099" text-anchor="start" letter-spacing="0">invented league only</text>
+<path d="M937 160V166H760V240" fill="none" stroke="#00aeef" stroke-width="1.5" marker-end="url(#c)"/>
+<path d="M937 210V240" fill="none" stroke="#8b9099" stroke-width="1.5" marker-end="url(#m)" stroke-dasharray="4 3"/>
+<text x="748" y="200" font-family="Inter,'Helvetica Neue',Arial,sans-serif" font-size="9.5" font-weight="600" fill="#00aeef" text-anchor="end" letter-spacing="0">real cache</text>
+<text x="949" y="230" font-family="Inter,'Helvetica Neue',Arial,sans-serif" font-size="9.5" font-weight="600" fill="#8b9099" text-anchor="start" letter-spacing="0">or synthetic DB</text>
+<text x="24" y="235" font-family="Inter,'Helvetica Neue',Arial,sans-serif" font-size="9.5" font-weight="700" fill="#8b9099" text-anchor="start" letter-spacing="1.6">ONE ANALYTICS ENGINE · engine/analytics.py + engine/stats.py</text>
+<path d="M24 246H1086L1096 256V388H24Z" fill="#0d0f13" stroke="#262a33"/>
+<path d="M36 260H194L204 270V374H36Z" fill="#111318" stroke="#262a33"/>
+<rect x="36" y="260" width="158" height="3" fill="#ff4655"/>
+<text x="48" y="286" font-family="Inter,'Helvetica Neue',Arial,sans-serif" font-size="12" font-weight="700" fill="#ece8e1" text-anchor="start" letter-spacing="0">Operator profiler</text>
+<text x="48" y="310" font-family="Inter,'Helvetica Neue',Arial,sans-serif" font-size="10.5" font-weight="400" fill="#8b9099" text-anchor="start" letter-spacing="0">Holders, economy trigger</text>
+<text x="48" y="328" font-family="Inter,'Helvetica Neue',Arial,sans-serif" font-size="10.5" font-weight="400" fill="#8b9099" text-anchor="start" letter-spacing="0">Contact callouts</text>
+<text x="48" y="346" font-family="Inter,'Helvetica Neue',Arial,sans-serif" font-size="10.5" font-weight="400" fill="#8b9099" text-anchor="start" letter-spacing="0">Wilson 95% CI + n</text>
+<path d="M212 260H370L380 270V374H212Z" fill="#111318" stroke="#262a33"/>
+<rect x="212" y="260" width="158" height="3" fill="#e5a93c"/>
+<text x="224" y="286" font-family="Inter,'Helvetica Neue',Arial,sans-serif" font-size="12" font-weight="700" fill="#ece8e1" text-anchor="start" letter-spacing="0">Op + utility sync</text>
+<text x="224" y="310" font-family="Inter,'Helvetica Neue',Arial,sans-serif" font-size="10.5" font-weight="400" fill="#8b9099" text-anchor="start" letter-spacing="0">Casts ±6.5s of first</text>
+<text x="224" y="328" font-family="Inter,'Helvetica Neue',Arial,sans-serif" font-size="10.5" font-weight="400" fill="#8b9099" text-anchor="start" letter-spacing="0">sniper contact, or ≤15s</text>
+<text x="224" y="346" font-family="Inter,'Helvetica Neue',Arial,sans-serif" font-size="10.5" font-weight="400" fill="#8b9099" text-anchor="start" letter-spacing="0">opening on early contact</text>
+<path d="M388 260H546L556 270V374H388Z" fill="#111318" stroke="#262a33"/>
+<rect x="388" y="260" width="158" height="3" fill="#00aeef"/>
+<text x="400" y="286" font-family="Inter,'Helvetica Neue',Arial,sans-serif" font-size="12" font-weight="700" fill="#ece8e1" text-anchor="start" letter-spacing="0">9-state timeout</text>
+<text x="400" y="310" font-family="Inter,'Helvetica Neue',Arial,sans-serif" font-size="10.5" font-weight="400" fill="#8b9099" text-anchor="start" letter-spacing="0">Buy, momentum and</text>
+<text x="400" y="328" font-family="Inter,'Helvetica Neue',Arial,sans-serif" font-size="10.5" font-weight="400" fill="#8b9099" text-anchor="start" letter-spacing="0">clutch buckets</text>
+<text x="400" y="346" font-family="Inter,'Helvetica Neue',Arial,sans-serif" font-size="10.5" font-weight="400" fill="#8b9099" text-anchor="start" letter-spacing="0">Alert needs CI lift</text>
+<path d="M564 260H722L732 270V374H564Z" fill="#111318" stroke="#262a33"/>
+<rect x="564" y="260" width="158" height="3" fill="#00aeef"/>
+<text x="576" y="286" font-family="Inter,'Helvetica Neue',Arial,sans-serif" font-size="12" font-weight="700" fill="#ece8e1" text-anchor="start" letter-spacing="0">Map Pool Board</text>
+<text x="576" y="310" font-family="Inter,'Helvetica Neue',Arial,sans-serif" font-size="10.5" font-weight="400" fill="#8b9099" text-anchor="start" letter-spacing="0">Op rate by map and side</text>
+<text x="576" y="328" font-family="Inter,'Helvetica Neue',Arial,sans-serif" font-size="10.5" font-weight="400" fill="#8b9099" text-anchor="start" letter-spacing="0">Newcombe 95% diff CI</text>
+<text x="576" y="346" font-family="Inter,'Helvetica Neue',Arial,sans-serif" font-size="10.5" font-weight="400" fill="#8b9099" text-anchor="start" letter-spacing="0">League map-meta rates</text>
+<path d="M740 260H898L908 270V374H740Z" fill="#111318" stroke="#262a33"/>
+<rect x="740" y="260" width="158" height="3" fill="#ff4655"/>
+<text x="752" y="286" font-family="Inter,'Helvetica Neue',Arial,sans-serif" font-size="12" font-weight="700" fill="#ece8e1" text-anchor="start" letter-spacing="0">Execute stress-test</text>
+<text x="752" y="310" font-family="Inter,'Helvetica Neue',Arial,sans-serif" font-size="10.5" font-weight="400" fill="#8b9099" text-anchor="start" letter-spacing="0">Integer penalties</text>
+<text x="752" y="328" font-family="Inter,'Helvetica Neue',Arial,sans-serif" font-size="10.5" font-weight="400" fill="#8b9099" text-anchor="start" letter-spacing="0">Python / TypeScript</text>
+<text x="752" y="346" font-family="Inter,'Helvetica Neue',Arial,sans-serif" font-size="10.5" font-weight="400" fill="#8b9099" text-anchor="start" letter-spacing="0">golden fixture parity</text>
+<path d="M916 260H1074L1084 270V374H916Z" fill="#111318" stroke="#262a33"/>
+<rect x="916" y="260" width="158" height="3" fill="#2dd4a8"/>
+<text x="928" y="286" font-family="Inter,'Helvetica Neue',Arial,sans-serif" font-size="12" font-weight="700" fill="#ece8e1" text-anchor="start" letter-spacing="0">Walk-forward</text>
+<text x="928" y="310" font-family="Inter,'Helvetica Neue',Arial,sans-serif" font-size="10.5" font-weight="400" fill="#8b9099" text-anchor="start" letter-spacing="0">Earlier series predict</text>
+<text x="928" y="328" font-family="Inter,'Helvetica Neue',Arial,sans-serif" font-size="10.5" font-weight="400" fill="#8b9099" text-anchor="start" letter-spacing="0">the next one, against</text>
+<text x="928" y="346" font-family="Inter,'Helvetica Neue',Arial,sans-serif" font-size="10.5" font-weight="400" fill="#8b9099" text-anchor="start" letter-spacing="0">hypergeometric + map meta</text>
+<text x="24" y="413" font-family="Inter,'Helvetica Neue',Arial,sans-serif" font-size="9.5" font-weight="700" fill="#8b9099" text-anchor="start" letter-spacing="1.6">DUAL-MODE LICENSE BOUNDARY</text>
+<path d="M286 388V420" fill="none" stroke="#00aeef" stroke-width="1.5" marker-end="url(#c)"/>
+<path d="M834 388V420" fill="none" stroke="#8b9099" stroke-width="1.5" marker-end="url(#m)" stroke-dasharray="4 3"/>
+<path d="M24 424H538L548 434V486H24Z" fill="#111318" stroke="#262a33"/>
+<rect x="24" y="424" width="3" height="62" fill="#00aeef"/>
+<text x="40" y="447" font-family="Inter,'Helvetica Neue',Arial,sans-serif" font-size="12.5" font-weight="700" fill="#ece8e1" text-anchor="start" letter-spacing="0">Local coach mode · FastAPI</text>
+<text x="532" y="447" font-family="ui-monospace,'JetBrains Mono',SFMono-Regular,Menlo,monospace" font-size="10" font-weight="400" fill="#8b9099" text-anchor="end" letter-spacing="0">engine/api.py</text>
+<text x="40" y="470" font-family="Inter,'Helvetica Neue',Arial,sans-serif" font-size="10.5" font-weight="400" fill="#8b9099" text-anchor="start" letter-spacing="0">Real GRID cache · loopback-only CORS · Cache-Control: no-store</text>
+<path d="M572 424H1086L1096 434V486H572Z" fill="#111318" stroke="#262a33" stroke-dasharray="4 3"/>
+<text x="588" y="447" font-family="Inter,'Helvetica Neue',Arial,sans-serif" font-size="12.5" font-weight="700" fill="#ece8e1" text-anchor="start" letter-spacing="0">Zero-login web preview · GitHub Pages</text>
+<text x="1080" y="447" font-family="ui-monospace,'JetBrains Mono',SFMono-Regular,Menlo,monospace" font-size="10" font-weight="400" fill="#8b9099" text-anchor="end" letter-spacing="0">docs/</text>
+<text x="588" y="470" font-family="Inter,'Helvetica Neue',Arial,sans-serif" font-size="10.5" font-weight="400" fill="#2dd4a8" text-anchor="start" letter-spacing="0">100% synthetic bundle · forbidden-token guard in pytest and vitest</text>
+<path d="M560 420V490" stroke="#ff4655" stroke-width="2" stroke-dasharray="2 4"/>
+<path d="M286 486V508" fill="none" stroke="#00aeef" stroke-width="1.5" marker-end="url(#c)"/>
+<path d="M834 486V508" fill="none" stroke="#8b9099" stroke-width="1.5" marker-end="url(#m)" stroke-dasharray="4 3"/>
+<path d="M24 512H1086L1096 522V566H24Z" fill="#14171d" stroke="#3a404c"/>
+<rect x="24" y="512" width="3" height="54" fill="#ff4655"/>
+<text x="40" y="535" font-family="Inter,'Helvetica Neue',Arial,sans-serif" font-size="13" font-weight="800" fill="#ece8e1" text-anchor="start" letter-spacing="0">Pro VCT coaching console</text>
+<text x="40" y="553" font-family="Inter,'Helvetica Neue',Arial,sans-serif" font-size="10.5" font-weight="400" fill="#8b9099" text-anchor="start" letter-spacing="0">React + TypeScript</text>
+<path d="M228 522V556" stroke="#262a33"/>
+<text x="244" y="535" font-family="Inter,'Helvetica Neue',Arial,sans-serif" font-size="11.5" font-weight="700" fill="#ece8e1" text-anchor="start" letter-spacing="0">Tactical map</text>
+<text x="244" y="553" font-family="Inter,'Helvetica Neue',Arial,sans-serif" font-size="10.5" font-weight="400" fill="#8b9099" text-anchor="start" letter-spacing="0">Floating HUD + fading aim rays</text>
+<path d="M452 522V556" stroke="#262a33"/>
+<text x="468" y="535" font-family="Inter,'Helvetica Neue',Arial,sans-serif" font-size="11.5" font-weight="700" fill="#ece8e1" text-anchor="start" letter-spacing="0">Round Clock</text>
+<text x="468" y="553" font-family="Inter,'Helvetica Neue',Arial,sans-serif" font-size="10.5" font-weight="400" fill="#8b9099" text-anchor="start" letter-spacing="0">Unified 0–100s timeline</text>
+<path d="M652 522V556" stroke="#262a33"/>
+<text x="668" y="535" font-family="Inter,'Helvetica Neue',Arial,sans-serif" font-size="11.5" font-weight="700" fill="#ece8e1" text-anchor="start" letter-spacing="0">Map Pool Matrix</text>
+<text x="668" y="553" font-family="Inter,'Helvetica Neue',Arial,sans-serif" font-size="10.5" font-weight="400" fill="#8b9099" text-anchor="start" letter-spacing="0">Shift+P</text>
+<path d="M834 522V556" stroke="#262a33"/>
+<text x="850" y="535" font-family="Inter,'Helvetica Neue',Arial,sans-serif" font-size="11.5" font-weight="700" fill="#ece8e1" text-anchor="start" letter-spacing="0">Printable A4 Coach Dossier</text>
+<text x="850" y="553" font-family="Inter,'Helvetica Neue',Arial,sans-serif" font-size="10.5" font-weight="400" fill="#8b9099" text-anchor="start" letter-spacing="0">#/dossier</text>
+</svg>
