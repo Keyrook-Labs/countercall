@@ -6,8 +6,8 @@ function round4(x: number): number {
   return Math.round(x * 10000) / 10000;
 }
 
-/** Wilson score interval, same formula and rounding as engine/stats.py:wilson_interval. */
-export function wilson(k: number, n: number, z = Z95): WilsonCI {
+/** Unrounded Wilson score interval. */
+function wilsonExact(k: number, n: number, z: number): WilsonCI {
   if (n <= 0) return { k: 0, n: 0, rate: 0, low: 0, high: 0 };
   const kc = Math.max(0, Math.min(k, n));
   const p = kc / n;
@@ -17,7 +17,26 @@ export function wilson(k: number, n: number, z = Z95): WilsonCI {
   const half = (z * Math.sqrt((p * (1 - p) + z2 / (4 * n)) / n)) / denom;
   const low = kc > 0 ? Math.max(0, center - half) : 0;
   const high = kc < n ? Math.min(1, center + half) : 1;
-  return { k: kc, n, rate: round4(p), low: round4(low), high: round4(high) };
+  return { k: kc, n, rate: p, low, high };
+}
+
+/** Wilson score interval, same formula and rounding as engine/stats.py:wilson_interval. */
+export function wilson(k: number, n: number, z = Z95): WilsonCI {
+  const w = wilsonExact(k, n, z);
+  return { ...w, rate: round4(w.rate), low: round4(w.low), high: round4(w.high) };
+}
+
+/** Newcombe 95% interval for k1/n1 − k2/n2, same method as engine/stats.py:newcombe_diff_interval. */
+export function newcombeDiff(k1: number, n1: number, k2: number, n2: number): { diff: number; low: number; high: number } {
+  if (n1 <= 0 || n2 <= 0) return { diff: 0, low: -1, high: 1 };
+  const a = wilsonExact(k1, n1, Z95);
+  const b = wilsonExact(k2, n2, Z95);
+  const diff = a.rate - b.rate;
+  return {
+    diff: round4(diff),
+    low: round4(Math.max(-1, diff - Math.hypot(a.rate - a.low, b.high - b.rate))),
+    high: round4(Math.min(1, diff + Math.hypot(a.high - a.rate, b.rate - b.low))),
+  };
 }
 
 export function pct(v: number | null | undefined): string {

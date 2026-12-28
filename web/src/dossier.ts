@@ -1,6 +1,7 @@
 import { fetchReport, fetchTeamMaps } from './api';
 import { TIMEOUT_SITUATIONS, timeoutCall, wfChip, type TimeoutCall } from './brief';
 import { ciRange, ciText, liftsAbove, pct, plural, shortTeam, sideShort, titleCase, wilson } from './format';
+import { adaptation, type Adaptation } from './lib/adaptation';
 import { leagueRows, notScoredReason, teamRows, type WfRow } from './lib/calibration';
 import { buildViewSearch } from './lib/urlState';
 import type { LeagueBenchmark, SniperHolder, TeamItem, TeamMapReport, WilsonCI } from './types';
@@ -90,6 +91,8 @@ export interface DossierSide {
   walkForward: WfRow[];
   /** Why there is no walk-forward row, when there is none. */
   walkForwardNote: string | null;
+  /** Early vs recent series; null without a report. */
+  adaptation: Adaptation | null;
 }
 
 export interface DossierTimeoutCell {
@@ -176,6 +179,7 @@ function composeSide(side: 'defender' | 'attacker', report: TeamMapReport | null
       setups: [],
       walkForward: [],
       walkForwardNote: null,
+      adaptation: null,
     };
   }
   const s = report.sample;
@@ -206,6 +210,7 @@ function composeSide(side: 'defender' | 'attacker', report: TeamMapReport | null
     })),
     walkForward,
     walkForwardNote: walkForward.length ? null : `Not scored: ${notScoredReason(report)}`,
+    adaptation: adaptation(report.seriesTimeline, report.operatorSpots.map((o) => o.callout)),
   };
 }
 

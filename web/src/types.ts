@@ -192,6 +192,19 @@ export interface RoundReplay {
   events: ReplayEvent[];
 }
 
+/** One series of a map-side (engine/analytics.py:_series_timeline). */
+export interface SeriesSample {
+  seriesId: string;
+  /** Scheduled date, YYYY-MM-DD. */
+  date: string;
+  rounds: number;
+  opRounds: number;
+  /** Rounds the perch counts are drawn from: Operator only once the map-side has 3+ Op rounds. */
+  sniperRounds: number;
+  /** Sniper rounds at each clustered perch, in `operatorSpots` order; zero counts are omitted. */
+  perches: { callout: string; count: number }[];
+}
+
 export interface MapCallout {
   region: string;
   superRegion: string;
@@ -291,6 +304,8 @@ export interface TeamMapReport {
     holders: SniperHolder[];
   };
   operatorSpots: OperatorSpot[];
+  /** Oldest first. */
+  seriesTimeline: SeriesSample[];
   pairedUtilitySyncs: PairedUtilitySync[];
   utilitySpots: UtilitySpot[];
   utilityCategoryMix: Record<string, number>;

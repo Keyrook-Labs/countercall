@@ -338,6 +338,7 @@ class TestAnalyticsAndAPI:
         rep_json = r.json()
         assert "counterCards" in rep_json
         assert "timeoutBuckets" in rep_json
+        assert sum(s["rounds"] for s in rep_json["seriesTimeline"]) == rep_json["sample"]["roundsCount"]
         assert client.get("/api/report?team_id=NOPE&map=haven").status_code == 404
         assert client.get("/api/benchmark").status_code == 200
 
@@ -876,3 +877,85 @@ def test_flagship_scripting_leaves_other_squads_untouched(demo_db, tmp_path, mon
     unscripted_db = tmp_path / "unscripted.sqlite"
     build_synthetic_db(unscripted_db)
     assert other_rows(unscripted_db) == scripted
+
+
+# ---------------- v1.0: series timeline behind the replay tags and the early-vs-recent read ----------------
+
+BUNDLE_PATH = pathlib.Path(__file__).resolve().parent.parent / "web" / "src" / "data" / "synthetic-bundle.json"
+
+
+def demo_map_sides(db):
+    for team in list_teams(db):
+        for row in list_team_maps(db, team["teamId"]):
+            for side in ("defender", "attacker"):
+                yield team["teamId"], row["map"], side
+
+
+def test_series_timeline_is_chronological_and_adds_up_on_every_demo_map_side(demo_db):
+    splittable = 0
+    with sqlite3.connect(demo_db) as conn:
+        for team, map_key, side in demo_map_sides(demo_db):
+            report = build_team_map_report(demo_db, team, map_key, side)
+            timeline = report["seriesTimeline"]
+            recorded = conn.execute(
+                "SELECT series_id, substr(MIN(scheduled_start), 1, 10), COUNT(*), SUM(has_operator) FROM rounds"
+                " WHERE team_id = ? AND map = ? AND side = ?"
+                " GROUP BY series_id ORDER BY MIN(scheduled_start), series_id",
+                (team, map_key, side),
+            ).fetchall()
+            assert [(s["seriesId"], s["date"], s["rounds"], s["opRounds"]) for s in timeline] == recorded
+            assert len(timeline) == report["sample"]["seriesCount"]
+            perches, spots = Counter(), Counter()
+            for series in timeline:
+                for perch in series["perches"]:
+                    perches[perch["callout"]] += perch["count"]
+                assert sum(p["count"] for p in series["perches"]) <= series["sniperRounds"]
+            for spot in report["operatorSpots"]:
+                spots[spot["callout"]] += spot["count"]
+            assert perches == spots, (team, map_key, side)
+            splittable += len(timeline) >= 4
+    assert splittable == 18
+
+
+def test_series_timeline_orders_by_date_and_follows_the_clustering_pool(small_db):
+    perch = nearest_callout("haven", 3100.0, -4684.0)[0]
+    # The later series sorts first by id, so only the date can order them.
+    weeks = (("Z", "2026-01-01T00:00:00Z"), ("M", "2026-01-08T00:00:00Z"))
+    with sqlite3.connect(small_db) as conn:
+        for series, stamp in weeks:
+            weapons = ("operator", "outlaw", "outlaw") if series == "Z" else ("operator",)
+            for rnd, weapon in enumerate(weapons, 1):
+                insert_round(conn, series, rnd, "defender", 1, series=series, stamp=stamp,
+                             has_op=int(weapon == "operator"))
+                insert_sniper(conn, series, series, stamp, rnd, perch, weapon=weapon)
+    timeline = build_team_map_report(small_db, "A", "haven")["seriesTimeline"]
+    # Two Operator rounds: the perches pool every sniper buy.
+    assert timeline == [
+        {"seriesId": "Z", "date": "2026-01-01", "rounds": 3, "opRounds": 1, "sniperRounds": 3,
+         "perches": [{"callout": perch, "count": 3}]},
+        {"seriesId": "M", "date": "2026-01-08", "rounds": 1, "opRounds": 1, "sniperRounds": 1,
+         "perches": [{"callout": perch, "count": 1}]},
+    ]
+    with sqlite3.connect(small_db) as conn:
+        insert_round(conn, "M", 2, "defender", 1, series="M", stamp=weeks[1][1], has_op=1)
+        insert_sniper(conn, "M", "M", weeks[1][1], 2, perch)
+    timeline = build_team_map_report(small_db, "A", "haven")["seriesTimeline"]
+    # A third Operator round: Outlaw buys leave the pool.
+    assert [(s["sniperRounds"], s["perches"][0]["count"]) for s in timeline] == [(1, 1), (2, 2)]
+
+
+def test_replay_labels_are_unique_on_every_demo_team_map_and_side(demo_db):
+    """A label is series tag + round + opponent (web/src/lib/seriesTags.ts), so (tag, round) must not repeat."""
+    bundle = json.loads(BUNDLE_PATH.read_text(encoding="utf-8"))["reports"]
+    built = {f"{t}|{m}|{s}": build_team_map_report(demo_db, t, m, s) for t, m, s in demo_map_sides(demo_db)}
+    assert set(built) == set(bundle) and len(bundle) == 54
+    collisions = 0
+    # `built` holds every stored replay (the live API); the bundle holds the public demo's trimmed list.
+    for key, report in (*built.items(), *bundle.items()):
+        tags = {s["seriesId"]: f"S{i}" for i, s in enumerate(report["seriesTimeline"], 1)}
+        tagged = [(tags[r["seriesId"]], r["roundNum"]) for r in report["replays"]]
+        assert len(set(tagged)) == len(tagged), key
+        untagged = {(r["roundNum"], r["opponent"], r["hasOperator"]) for r in report["replays"]}
+        collisions += len(untagged) < len(report["replays"])
+    assert collisions > 0
+    assert all(bundle[key]["seriesTimeline"] == report["seriesTimeline"] for key, report in built.items())

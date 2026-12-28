@@ -22,6 +22,7 @@ from engine.maps import (
     world_to_uv,
 )
 from engine.stats import (
+    SpatialCluster,
     SpatialPoint,
     cluster_spatial_points,
     confidence_tier,
@@ -159,6 +160,38 @@ def _perch_sightlines(
             line["du"], line["dv"] = view_to_uv_delta(map_key, math.cos(heading), math.sin(heading), length_cm=1500.0)
         out.append(line)
     return out
+
+
+def _series_timeline(
+    round_rows: Sequence[sqlite3.Row],
+    sniper_series_seq: dict[str, list[str]],
+    sniper_points: Sequence[SpatialPoint],
+    clusters: Sequence[SpatialCluster],
+) -> list[dict]:
+    """Per-series totals for one map-side, oldest first (`round_rows` arrive in scheduled order).
+
+    Sniper rounds and perch counts follow the clustering pool: Operator only when the map-side has
+    three or more Operator rounds, otherwise every sniper buy. Clusters sharing a callout are one perch.
+    """
+    rounds_by_series: dict[str, list[sqlite3.Row]] = {}
+    for r in round_rows:
+        rounds_by_series.setdefault(r["series_id"], []).append(r)
+    perches: dict[str, Counter] = defaultdict(Counter)
+    for cluster in clusters:
+        for i in cluster.member_indices:
+            perches[sniper_points[i].series_id][cluster.callout] += 1
+    perch_order = list(dict.fromkeys(cluster.callout for cluster in clusters))
+    return [
+        {
+            "seriesId": sid,
+            "date": (rows[0]["scheduled_start"] or "")[:10],
+            "rounds": len(rows),
+            "opRounds": sum(r["has_operator"] for r in rows),
+            "sniperRounds": len(sniper_series_seq.get(sid, [])),
+            "perches": [{"callout": c, "count": perches[sid][c]} for c in perch_order if perches[sid][c]],
+        }
+        for sid, rows in rounds_by_series.items()
+    ]
 
 
 def _connect(db_path: str) -> sqlite3.Connection:
@@ -659,6 +692,8 @@ def build_team_map_report(
     for spot, sightline in zip(op_spots, sightlines):
         spot["sightline"] = sightline
 
+    series_timeline = _series_timeline(round_rows, sniper_series_seq, sniper_points, raw_op_clusters)
+
     # Group utility paired with sniper contact by agent, ability, and cast callout.
     sync_acc: dict[tuple[str, str, str], dict] = defaultdict(
         lambda: {"count": 0, "times": [], "xs": [], "ys": [], "vxs": [], "vys": [],
@@ -966,6 +1001,7 @@ def build_team_map_report(
         "counterCards": counter_cards,
         "operatorProfile": op_summary,
         "operatorSpots": op_spots,
+        "seriesTimeline": series_timeline,
         "pairedUtilitySyncs": paired_syncs,
         "utilitySpots": utility_spots,
         "utilityCategoryMix": dict(category_counts),

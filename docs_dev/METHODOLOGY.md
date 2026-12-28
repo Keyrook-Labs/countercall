@@ -59,7 +59,18 @@ On Haven defense, Cloud9's observed round win rate was **47% with an Operator** 
 
 ---
 
-## 7. Two-Tier Licensing Architecture
+## 7. Adaptation Delta: Early vs Recent Series
+
+`web/src/lib/adaptation.ts` answers "have they changed?" by counting recorded rounds. It uses no model and predicts nothing; walk-forward (§6) remains the repeatability test.
+
+- **Order and split.** The series of one map-side are ordered by scheduled date (`S1` is the oldest; the replay list uses the same tags). With four or more, the early half is the first `⌊n/2⌋` series and the recent half is the rest, so an odd middle series counts as recent. Below four the view says `needs 4+ series`.
+- **Op buy rate.** Op rounds over all rounds in each half, with a Wilson 95% CI. The change is in percentage points, and 5 points or less reads as `steady`. A Newcombe 95% interval for the difference decides between "within" and "beyond sampling noise".
+- **#1 sniper perch.** Perches are the clusters drawn on the map, built from the whole map-side sample. In each half the #1 is the perch with the most sniper rounds; it needs at least 2 rounds, and at most two perches may tie. A perch that tops both halves is `held`, otherwise it is `shifted`, or `unclear` when a half has no #1. When the new perch was seen in only one series of the recent half, the view says so.
+- **Pooling.** As on the map, perches include Outlaw and Marshal buys when a map-side has fewer than 3 Operator rounds. The Op buy rate always counts Operator rounds only.
+
+---
+
+## 8. Two-Tier Licensing Architecture
 
 To comply 100% with GRID's non-redistribution license while still giving judges a frictionless 10-second test experience:
 

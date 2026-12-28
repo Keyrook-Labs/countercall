@@ -4,6 +4,8 @@ import type { LeagueBenchmark, MatchupReport, TeamMapReport } from '../types';
 import { wfChip, wfForTag } from '../brief';
 import { ciRange, pct } from '../format';
 import { calibration } from '../lib/calibration';
+import { adaptation } from '../lib/adaptation';
+import { AdaptationStrip } from './AdaptationStrip';
 import { CiWhisker } from './CiWhisker';
 
 export type MatchupStatus = 'off' | 'no-squad' | 'same-team' | 'loading' | 'ready' | 'unavailable';
@@ -73,6 +75,8 @@ export const ScoutPanel: React.FC<Props> = ({
           </span>
         ))}
       </button>
+
+      <AdaptationStrip read={adaptation(report.seriesTimeline, report.operatorSpots.map((s) => s.callout))} onFocus={onFocus} />
 
       <ol className="brief">
         {report.counterCards.map((c, i) => {

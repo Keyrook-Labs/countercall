@@ -1,7 +1,8 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { Pause, Play, X } from 'lucide-react';
-import type { OperatorSpot, PairedUtilitySync, RoundReplay } from '../types';
+import type { OperatorSpot, PairedUtilitySync, RoundReplay, SeriesSample } from '../types';
 import { activeCallouts, type ReplayCallout } from '../lib/replayEvents';
+import { replayLabels } from '../lib/seriesTags';
 import { ReplayMarkers } from './ReplayStrip';
 
 export type ReplaySpeed = 1 | 2 | 4;
@@ -14,6 +15,8 @@ interface RoundClockProps {
   executePace: number;
   onChangePace?: (t: number) => void;
   replays: RoundReplay[];
+  /** Series of this map-side, oldest first; tags each replay label. */
+  seriesTimeline: SeriesSample[];
   selectedReplayId: number | null;
   onSelectReplay: (id: number | null) => void;
   replayTime: number | null;
@@ -53,6 +56,7 @@ export const RoundClock: React.FC<RoundClockProps> = ({
   executePace,
   onChangePace,
   replays,
+  seriesTimeline,
   selectedReplayId,
   onSelectReplay,
   replayTime,
@@ -74,6 +78,7 @@ export const RoundClock: React.FC<RoundClockProps> = ({
   timeRef.current = replayTime ?? 0;
 
   const activeReplay = replays.find((r) => r.id === selectedReplayId) ?? null;
+  const labels = useMemo(() => replayLabels(replays, seriesTimeline), [replays, seriesTimeline]);
   // A replay is scaled to its own round so events a second apart stay separately clickable.
   const domain = activeReplay ? replayMaxT : 100;
   const pos = (t: number) => `${(Math.max(0, Math.min(domain, t)) / domain) * 100}%`;
@@ -151,8 +156,7 @@ export const RoundClock: React.FC<RoundClockProps> = ({
           <option value="">{replays.length ? `Replay a round (${replays.length})` : 'No replays for this side'}</option>
           {replays.map((r) => (
             <option key={r.id} value={r.id}>
-              R{r.roundNum} vs {r.opponent.replace(/\s*\(Demo\)$/, '')}
-              {r.hasOperator ? ' · Op' : ''}
+              {labels.get(r.id)}
             </option>
           ))}
         </select>

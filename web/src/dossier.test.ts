@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fetchMapPool, reportKey, type SyntheticBundle } from './api';
 import syntheticBundle from './data/synthetic-bundle.json';
+import { adaptation } from './lib/adaptation';
 import {
   DOSSIER_SETUPS,
   SYNTHETIC_WATERMARK,
@@ -94,6 +95,27 @@ describe('dossier binder page', () => {
         }
       }
     }
+  });
+
+  it('carries the early-vs-recent read on each side, or says it needs 4+ series', () => {
+    const statuses = new Set<string>();
+    for (const p of PAGES) {
+      for (const s of [p.defense, p.attack]) {
+        const count = s.report!.sample.seriesCount;
+        expect(s.adaptation).toEqual(
+          adaptation(s.report!.seriesTimeline, s.report!.operatorSpots.map((o) => o.callout))
+        );
+        expect(s.adaptation!.status).toBe(count < 4 ? 'needs_series' : 'ready');
+        statuses.add(s.adaptation!.status);
+      }
+    }
+    expect(statuses).toEqual(new Set(['ready', 'needs_series']));
+    const [page] = composeDossier({
+      team: BUNDLE.teams[0],
+      isSynthetic: true,
+      maps: [{ mapKey: 'lotus', defense: null, attack: null }],
+    }).pages;
+    expect([page.defense.adaptation, page.attack.adaptation]).toEqual([null, null]);
   });
 
   it('keeps the Discord brief inside one 2,000-character message', () => {

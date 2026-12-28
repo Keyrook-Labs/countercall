@@ -13,7 +13,15 @@ import {
   type DossierSide,
   type DossierTimeoutCell,
 } from '../dossier';
-import { ciRange, pct, plural, sideShort } from '../format';
+import { ciRange, pct, plural, sideShort, wilson } from '../format';
+import {
+  NEEDS_SERIES,
+  adaptationSummary,
+  oneSeriesNote,
+  trendLabel,
+  type HalfRead,
+  type PerchCall,
+} from '../lib/adaptation';
 import { rowDetail, type WfRow } from '../lib/calibration';
 import { TacticalMap } from './TacticalMap';
 
@@ -55,6 +63,78 @@ function useCopyState(): [CopyState, (text: string) => void] {
   useEffect(() => () => feedback.current?.dispose(), []);
   return [state, (text) => void feedback.current?.copy(text, writeClipboard)];
 }
+
+const OpHalf: React.FC<{ h: HalfRead }> = ({ h }) => (
+  <td className="num">
+    {pct(h.opRateCI.rate)} <small>{ciRange(h.opRateCI)} n={h.rounds}</small>
+  </td>
+);
+
+const PerchHalf: React.FC<{ call: PerchCall | null; h: HalfRead }> = ({ call, h }) => (
+  <td>
+    {call ? (
+      <>
+        {call.callout}{' '}
+        <span className="num">
+          {call.count}/{h.sniperRounds} <small>{ciRange(wilson(call.count, h.sniperRounds))}</small>
+        </span>
+      </>
+    ) : (
+      <span className="muted num">no #1 · {plural(h.sniperRounds, 'rd')}</span>
+    )}
+  </td>
+);
+
+/** Early vs recent series for one side, pinned to the foot of its column. */
+const Adapt: React.FC<{ s: DossierSide }> = ({ s }) => {
+  const a = s.adaptation;
+  if (!a) return null;
+  if (a.status === 'needs_series') {
+    return (
+      <p className="dz-adapt dz-none">
+        Early vs recent: {NEEDS_SERIES}, this side has {a.seriesCount}.
+      </p>
+    );
+  }
+  const note = oneSeriesNote(a);
+  return (
+    <table className="dz-table dz-adapt" title={adaptationSummary(a)}>
+      <thead>
+        <tr>
+          <th>Early vs recent</th>
+          <th>{a.early.tags}</th>
+          <th>{a.recent.tags}</th>
+          <th>Shift</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Op buy</td>
+          <OpHalf h={a.early} />
+          <OpHalf h={a.recent} />
+          <td>
+            <b>{trendLabel(a)}</b>
+          </td>
+        </tr>
+        <tr>
+          <td>#1 perch</td>
+          <PerchHalf call={a.perch.early} h={a.early} />
+          <PerchHalf call={a.perch.recent} h={a.recent} />
+          <td>
+            <b>{a.perch.status}</b>
+          </td>
+        </tr>
+      </tbody>
+      <tfoot>
+        <tr>
+          <td colSpan={4}>
+            Op change {a.separated ? 'beyond' : 'within'} sampling noise.{note && ` ${note}.`}
+          </td>
+        </tr>
+      </tfoot>
+    </table>
+  );
+};
 
 const SideColumn: React.FC<{ s: DossierSide }> = ({ s }) => {
   const r = s.report;
@@ -132,6 +212,7 @@ const SideColumn: React.FC<{ s: DossierSide }> = ({ s }) => {
               ))}
             </ol>
           )}
+          <Adapt s={s} />
         </>
       ) : (
         <div className="dz-missing">

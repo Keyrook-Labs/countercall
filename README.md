@@ -5,7 +5,7 @@
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-Zero--Login%20Preview-00AEEF?style=flat-square)](https://keyrook-labs.github.io/countercall/)
 [![Category 1](https://img.shields.io/badge/Cloud9%20x%20JetBrains-Category%201%20VAL%2FGC-FF4655?style=flat-square)](https://cloud9.devpost.com/)
 [![JetBrains Tools](https://img.shields.io/badge/Built%20with-JetBrains%20Air%20%26%20IDE-6B57FF?style=flat-square)](docs_dev/JETBRAINS_AI_WORKFLOW.md)
-[![Tests](https://img.shields.io/badge/Tests-145%20Passing-2DD4A8?style=flat-square)](#run-tests)
+[![Tests](https://img.shields.io/badge/Tests-168%20Passing-2DD4A8?style=flat-square)](#run-tests)
 [![Spatial Honesty](https://img.shields.io/badge/Spatial-Cast%20Origin%20%2B%20Aim%20Ray-E5A93C?style=flat-square)](docs_dev/METHODOLOGY.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](LICENSE)
 
@@ -13,17 +13,23 @@
 >
 > **Built for Cloud9 × JetBrains: Sky's The Limit 2026 (Category 1: VALORANT / Game Changers)** — unifying both featured blueprints (*Utility Placement & Ability Analysis Engine* + *Operator Tendency & Sniper Profiler*) with **Tactical Timeout Mode**, **Interactive Execute Stress-Testing**, **2D Round Replay**, and strict **out-of-sample walk-forward validation**.
 
-![CounterCall Scout workbench on the synthetic demo, Aurora Red GC on Lotus defense: walk-forward scores with Wilson intervals, a replay paused on an Operator first contact, and stacked event markers on the round clock](docs_dev/screenshot-scout.png)
+![CounterCall Scout workbench on the synthetic demo, Aurora Red GC on Lotus defense: walk-forward scores with Wilson intervals, the early-versus-recent adaptation strip (Op rate steady at 35% to 30%, #1 perch shifted from A Door to A Stairs), and replay S2 · R16 paused on an Operator first contact](docs_dev/screenshot-scout.png)
 
 ![CounterCall 60s Tactical Timeout Clock in the final 10s: OP ALERT, UTILITY COUNTER and EXECUTE CALL cadence strip with sample sizes and Wilson CIs](docs_dev/screenshot-timeout.png)
 
 ![Execute Lab playback on synthetic Haven defense: the squad marker crosses a recorded Operator sightline wedge at C Garage while its −15 term lights up in 100 − 15 − 12 − 6 − 6 = 61](docs_dev/screenshot-execute.png)
 
-![A4 landscape Coach Binder page for synthetic Aurora Red GC on Lotus: defense and attack minimaps with Operator aim wedges and lettered paired setups, three voice callouts with sample sizes and Wilson CIs, timeout Op probabilities, walk-forward scores for both sides and Op holders](docs_dev/screenshot-dossier.png)
+![A4 landscape Coach Binder page for synthetic Aurora Red GC on Lotus: defense and attack minimaps with Operator aim wedges and lettered paired setups, three voice callouts with sample sizes and Wilson CIs, timeout Op probabilities, walk-forward scores for both sides, Op holders, and an early S1–S2 versus recent S3–S4 table under each side](docs_dev/screenshot-dossier.png)
 
 **Shareable coach view:** every view syncs to the URL (`?team=SYN-AUR&map=split&side=defender&bucket=eco`), and **Copy view link** next to **Copy brief** puts that permalink on the clipboard for Discord. Unknown teams, maps, sides or buckets fall back to the defaults, and the `#/dossier` hash route is left untouched.
 
 ---
+
+## New in v1.0
+
+- **Unique replay labels.** Each replay carries its series tag (`S1` is the oldest series on that map and side), so two R16s against the same opponent read `S1 · R16 vs Stratos Nova GC · Op` and `S2 · R16 vs Stratos Nova GC · Op`. In v0.9, 27 of the demo's 54 map-sides listed identical labels.
+- **Adaptation delta (early vs recent).** With four or more series, the Scout panel and the dossier split them by date and compare the two halves: Op buy rate in percentage points (5 or less reads as *steady*), whether the #1 sniper perch *held* or *shifted*, `n` and a Wilson 95% CI for each half, and whether the Op change clears sampling noise. A new perch seen in only one recent series is flagged. It is plain counting, with no model. The default view reads Op rate **steady** (35% → 30%, 20 rounds each) and #1 perch **shifted** (A Door 3/7 → A Stairs 3/6, from S3 alone).
+- **Dossier fit.** v0.9 ran two dossier pages 5px past the footer line and two tables 1px past their column. All 27 demo dossier pages now fit.
 
 ## New in v0.9
 
@@ -58,6 +64,8 @@ During a 60-second tactical timeout or pre-match prep, coaches cannot read 40 di
    Includes the **Map Pool Op-Threat Board** (`GET /api/map-pool`, `⇧P` sortable matrix with Newcombe 95% difference CIs and explicit *"Maps played, not veto picks"* honesty) plus the **Printable A4 Landscape Coach Binder (`#/dossier`)** with dual-side minimaps, timeout CI tables, Discord brief and view-link copy, and an automatic synthetic-demo watermark in 0-login mode.
 6. **Will that habit actually repeat in the next series?**
    Every team-map view and corpus-wide benchmark runs **chronological walk-forward validation**: predicting the next unseen series strictly from prior series against both prior-only hypergeometric chance and league map-meta baselines.
+7. **Have they changed lately?**
+   With four or more series on a map-side, the **Adaptation delta** compares early and recent series: Op buy rate and #1 sniper perch, with sample sizes and intervals for both halves ([method](docs_dev/METHODOLOGY.md#7-adaptation-delta-early-vs-recent-series)).
 
 ---
 
@@ -132,10 +140,10 @@ cd web && npm install && npm run build && cd ..
 ## Run Tests
 
 ```bash
-# Backend ingest, statistics, map-pool, API, timeout, stress-test, sightline, synthetic walk-forward & license tests (44 tests)
+# Backend ingest, statistics, map-pool, API, timeout, stress-test, sightline, series timeline, synthetic walk-forward & license tests (47 tests)
 .venv/bin/pytest -v
 
-# Frontend typecheck, golden parity, execute playback, replay event seek and marker lanes, walk-forward, dossier, map-pool, timeout clock, permalink & license boundary tests (101 tests)
+# Frontend typecheck, golden parity, execute playback, replay labels, event seek and marker lanes, walk-forward, adaptation delta, dossier, map-pool, timeout clock, permalink & license boundary tests (121 tests)
 cd web && npm run typecheck && npm test
 ```
 

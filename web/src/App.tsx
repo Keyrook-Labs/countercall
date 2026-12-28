@@ -798,6 +798,7 @@ export function App() {
         executePace={pace}
         onChangePace={setPace}
         replays={report?.replays ?? []}
+        seriesTimeline={report?.seriesTimeline ?? []}
         selectedReplayId={activeReplay ? selectedReplayId : null}
         onSelectReplay={selectReplay}
         replayTime={replayTime}
