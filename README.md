@@ -5,13 +5,15 @@
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-Zero--Login%20Preview-00AEEF?style=flat-square)](https://keyrook-labs.github.io/countercall/)
 [![Category 1](https://img.shields.io/badge/Cloud9%20x%20JetBrains-Category%201%20VAL%2FGC-FF4655?style=flat-square)](https://cloud9.devpost.com/)
 [![JetBrains Tools](https://img.shields.io/badge/Built%20with-JetBrains%20Air%20%26%20IDE-6B57FF?style=flat-square)](docs_dev/JETBRAINS_AI_WORKFLOW.md)
-[![Tests](https://img.shields.io/badge/Tests-55%20Passing-2DD4A8?style=flat-square)](#run-tests)
+[![Tests](https://img.shields.io/badge/Tests-63%20Passing-2DD4A8?style=flat-square)](#run-tests)
 [![Spatial Honesty](https://img.shields.io/badge/Spatial-Cast%20Origin%20%2B%20Aim%20Ray-E5A93C?style=flat-square)](docs_dev/METHODOLOGY.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](LICENSE)
 
 > **Try immediately (0 login, 100% synthetic demo):** **[https://keyrook-labs.github.io/countercall/](https://keyrook-labs.github.io/countercall/)**
 >
 > **Built for Cloud9 × JetBrains: Sky's The Limit 2026 (Category 1: VALORANT / Game Changers)** — unifying both featured blueprints (*Utility Placement & Ability Analysis Engine* + *Operator Tendency & Sniper Profiler*) with **Tactical Timeout Mode**, **Interactive Execute Stress-Testing**, **2D Round Replay**, and strict **out-of-sample walk-forward validation**.
+
+![CounterCall VCT Masters Scout Workbench with Operator Tendency Map, Utility-to-Op Sync, Tactical Timeout Mode & Execute Stress-Test](docs_dev/screenshot-scout.png)
 
 ---
 
@@ -108,7 +110,7 @@ cd web && npm install && npm run build && cd ..
 # Backend ingest, statistical, map-pool, API, timeout, stress-test & license tests (34 tests)
 .venv/bin/pytest -v
 
-# Frontend typecheck, golden parity, dossier, map-pool & license boundary tests (21 tests)
+# Frontend typecheck, golden parity, dossier, map-pool & license boundary tests (29 tests)
 cd web && npm run typecheck && npm test
 ```
 
