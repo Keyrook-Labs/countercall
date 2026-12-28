@@ -21,6 +21,18 @@ interface RoundClockProps {
   onPlayingChange: (p: boolean) => void;
   speed: ReplaySpeed;
   onSpeed: (s: ReplaySpeed) => void;
+  /** Execute playback time, or null when no playback is loaded. */
+  simT?: number | null;
+  /** When the squad meets each scored hazard; `n` is the penalty-row number. */
+  markers?: ClockMarker[];
+}
+
+export interface ClockMarker {
+  t: number;
+  n: number;
+  tone: 'threat' | 'tell' | 'ink';
+  met: boolean;
+  live: boolean;
 }
 
 const PACE_MIN = 3;
@@ -43,6 +55,8 @@ export const RoundClock: React.FC<RoundClockProps> = ({
   onPlayingChange,
   speed,
   onSpeed,
+  simT = null,
+  markers = [],
 }) => {
   const trackRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<'pace' | 'replay' | null>(null);
@@ -112,6 +126,7 @@ export const RoundClock: React.FC<RoundClockProps> = ({
   for (let t = 0; t <= domain; t += 10) ticks.push(t);
   const ops = operatorSpots.slice(0, 4);
   const events = activeReplay?.events.filter((e) => e.kind === 'kill' || e.kind === 'plant') ?? [];
+  const liveMarkers = markers.filter((m) => m.live).sort((a, b) => a.n - b.n);
 
   return (
     <div className="clock">
@@ -157,8 +172,8 @@ export const RoundClock: React.FC<RoundClockProps> = ({
           </div>
         ) : executeMode ? (
           <div className="clock-play">
-            <span className="clock-hint">Hit pace</span>
-            <span className="num clock-time">T+{executePace}s</span>
+            <span className="clock-hint">{simT === null ? 'Hit pace' : 'Execute playback'}</span>
+            <span className="num clock-time">{simT === null ? `T+${executePace}s` : `T+${simT.toFixed(1)} / ${executePace}s`}</span>
           </div>
         ) : (
           <div className="clock-play">
@@ -175,6 +190,8 @@ export const RoundClock: React.FC<RoundClockProps> = ({
         onPointerUp={() => (dragRef.current = null)}
         onPointerCancel={() => (dragRef.current = null)}
       >
+        {executeMode && !activeReplay && simT !== null && <div className="clock-run" style={{ width: pos(simT) }} />}
+
         {ticks.map((t) => (
           <span key={t} className="clock-tick" style={{ left: pos(t) }}>
             <span className="num">{t}</span>
@@ -229,6 +246,23 @@ export const RoundClock: React.FC<RoundClockProps> = ({
           </div>
         )}
 
+        {executeMode &&
+          !activeReplay &&
+          markers.map((m) => (
+            <span
+              key={m.n}
+              className={`clock-hz clock-hz-${m.tone} ${m.met ? 'is-met' : ''}`}
+              style={{ left: pos(m.t) }}
+              title={`Hazard ${m.n} at T+${m.t.toFixed(1)}s`}
+            />
+          ))}
+        {executeMode && !activeReplay && liveMarkers.length > 0 && (
+          <span className="clock-hz-live num" style={{ left: pos(liveMarkers[0].t) }}>
+            {liveMarkers.map((m) => m.n).join(' ')}
+          </span>
+        )}
+
+        {executeMode && !activeReplay && simT !== null && <div className="clock-head" style={{ left: pos(simT) }} />}
         {activeReplay && replayTime !== null && <div className="clock-head" style={{ left: pos(replayTime) }} />}
       </div>
     </div>

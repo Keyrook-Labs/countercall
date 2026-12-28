@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import pathlib
 import sqlite3
 
@@ -14,6 +15,7 @@ from engine.analytics import (
     build_team_map_report,
     compare_matchup,
     compute_league_benchmark,
+    dominant_sightline,
     evaluate_execute_plan,
     get_overview,
     list_team_maps,
@@ -423,17 +425,17 @@ def insert_sniper(conn, series, game, stamp, rnd, callout, *, team="A", side="de
 
 
 def insert_cast(conn, series, game, stamp, rnd, callout, *, team="A", side="defender",
-                map_key="haven", xy=(3100.0, -4684.0), won=0, has_op=0):
+                map_key="haven", xy=(3100.0, -4684.0), won=0, has_op=0, player="p", view=(1.0, 0.0)):
     conn.execute(
         """
         INSERT INTO ability_casts (
             series_id, game_id, map, scheduled_start, round_num, team_id, side, player_id,
             player_name, agent, ability, category, t_round, x, y, z, vx, vy, vz, callout,
             super_region, team_has_op, round_won
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, 'p', 'P', 'sova', 'recon-bolt', 'recon',
-                  6, ?, ?, 0, 1, 0, 0, ?, 'A', ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'P', 'sova', 'recon-bolt', 'recon',
+                  6, ?, ?, 0, ?, ?, 0, ?, 'A', ?, ?)
         """,
-        (series, game, map_key, stamp, rnd, team, side, *xy, callout, has_op, won),
+        (series, game, map_key, stamp, rnd, team, side, player, *xy, *view, callout, has_op, won),
     )
 
 
@@ -545,6 +547,57 @@ def test_spot_holders_sync_links_and_utility_cluster_rounds(small_db):
     assert (first_util["count"], first_util["roundWinRate"], first_util["opPairedCount"]) == (3, 0.5, 1)
     assert first_util["roundWinCI"]["n"] == 2
     assert (second_util["roundWinRate"], second_util["opPairedCount"]) == (0.0, 0)
+
+
+def test_dominant_sightline_groups_recorded_directions_only():
+    def aim(deg, source="cast", series="S1"):
+        return {"dx": math.cos(math.radians(deg)), "dy": math.sin(math.radians(deg)), "source": source, "seriesId": series}
+
+    assert dominant_sightline([]) is None
+    assert dominant_sightline([aim(10)]) is None
+    assert dominant_sightline([aim(0), aim(90), aim(180)]) is None
+
+    line = dominant_sightline([aim(0), aim(12, "kill", "S2"), aim(24), aim(150)])
+    assert (line["n"], line["total"], line["kills"], line["casts"], line["seriesCount"]) == (3, 4, 1, 2, 2)
+    assert math.degrees(line["heading"]) == pytest.approx(12.0)
+    assert line["halfAngleDeg"] == 12.0
+
+    wrapped = dominant_sightline([aim(176), aim(-176)])
+    assert wrapped["n"] == 2 and wrapped["halfAngleDeg"] == 5.0
+    assert abs(math.degrees(wrapped["heading"])) % 360 == pytest.approx(180.0)
+
+
+def test_perch_sightline_uses_only_holder_casts_and_own_operator_kills(small_db):
+    stamp = "2026-01-01T00:00:00Z"
+    x, y = 3100.0, -4684.0
+
+    def kill(dx, dy, *, t=9.0, weapon="operator", team="A"):
+        return {"t": t, "kind": "kill", "teamId": team, "weapon": weapon, "kx": x, "ky": y, "vx": x + dx, "vy": y + dy}
+
+    with sqlite3.connect(small_db) as conn:
+        for rnd in (1, 2, 3):
+            insert_sniper(conn, "S", "G", stamp, rnd, "Perch", xy=(x, y))
+        for rnd, player, deg in ((1, "Rook", 0), (2, "Rook", 10), (3, "Teammate", 90)):
+            insert_cast(conn, "S", "G", stamp, rnd, "Perch", xy=(x, y), player=player,
+                        view=(math.cos(math.radians(deg)), math.sin(math.radians(deg))))
+        events = [
+            kill(1000, 100),
+            kill(0, 1000, t=80.0),
+            kill(0, 1000, weapon="vandal"),
+            kill(0, 1000, team="B"),
+        ]
+        conn.execute(
+            "INSERT INTO round_replays (series_id, game_id, map, round_num, team_id, opponent_id, side,"
+            " has_operator, summary, events_json) VALUES ('S','G','haven',3,'A','B','defender',1,'R3',?)",
+            (json.dumps(events),),
+        )
+
+    (spot,) = build_team_map_report(small_db, "A", "haven")["operatorSpots"]
+    line = spot["sightline"]
+    assert (line["n"], line["total"], line["kills"], line["casts"], line["seriesCount"]) == (3, 3, 1, 2, 1)
+    assert line["halfAngleDeg"] == 5.0
+    expected = view_to_uv_delta("haven", math.cos(math.radians(5)), math.sin(math.radians(5)), length_cm=1500.0)
+    assert (line["du"], line["dv"]) == pytest.approx(expected, abs=1e-4)
 
 
 def test_golden_stress_test():

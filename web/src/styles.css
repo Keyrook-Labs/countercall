@@ -40,15 +40,21 @@
 
   /* Depth: surfaces step up in lightness as they come toward the viewer. */
   --stage-floor: #0b0d12;
-  --stage-spot: #151923;
+  --stage-spot: #1b2232;
   --rail: #101319;
   --plate: #141821;
   --plate-hover: #171c26;
-  --tele: #151922;
   --edge-top: inset 0 1px 0 rgba(255, 255, 255, 0.06);
   --edge-top-hi: inset 0 1px 0 rgba(255, 255, 255, 0.07);
   --lift-1: 0 2px 10px rgba(0, 0, 0, 0.28);
   --lift-2: 0 4px 16px rgba(0, 0, 0, 0.45);
+  /* Hardware bevel: a specular top rim over a shaded lower edge, and wells cut into the plate. */
+  --bevel: inset 0 1px 0 rgba(255, 255, 255, 0.06), inset 0 -1px 0 rgba(0, 0, 0, 0.45), 0 3px 10px rgba(0, 0, 0, 0.35);
+  --plate-face: linear-gradient(180deg, #1a1f29 0%, #141821 100%);
+  --well: #0b0e13;
+  --well-shade: inset 0 1px 3px rgba(0, 0, 0, 0.7), 0 1px 0 rgba(255, 255, 255, 0.05);
+  --frame: 18px;
+  --journey-h: 59px;
 }
 
 * {
@@ -303,8 +309,11 @@ kbd {
   align-items: center;
   gap: 8px;
   padding: 0 12px;
-  border-bottom: 1px solid var(--rule);
-  background: var(--g0);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.7);
+  background: linear-gradient(180deg, #151922 0%, #0c0e12 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 1px 0 rgba(255, 255, 255, 0.04), 0 4px 14px rgba(0, 0, 0, 0.4);
+  position: relative;
+  z-index: 4;
   min-width: 0;
 }
 
@@ -590,8 +599,8 @@ kbd {
   min-height: 0;
   min-width: 0;
   display: flex;
-  padding: 8px 16px 12px;
-  background: radial-gradient(ellipse at 50% 48%, var(--stage-spot) 0%, var(--stage-floor) 72%);
+  padding: 8px 12px;
+  background: radial-gradient(ellipse 64% 60% at 50% 52%, var(--stage-spot) 0%, #11151f 55%, var(--stage-floor) 100%);
 }
 
 .map-empty {
@@ -611,7 +620,25 @@ kbd {
 }
 
 .pane-head {
-  padding: 20px 20px 16px;
+  padding: 14px 20px 12px;
+}
+
+.pane-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.pane-id {
+  min-width: 0;
+}
+
+.pane-actions {
+  display: flex;
+  gap: 2px;
+  flex: none;
+  margin-right: -8px;
 }
 
 .pane-sub {
@@ -620,25 +647,26 @@ kbd {
   color: var(--ink-2);
 }
 
+/* KPI telemetry: one bevelled plate per reading, the value sunk into a well. */
 .pane-stats {
   display: grid;
-  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.8fr) minmax(0, 1.3fr) minmax(0, 0.85fr);
-  margin: 16px 0 0;
-  background: var(--tele);
-  border-radius: 6px;
-  box-shadow: var(--edge-top), 0 1px 0 rgba(0, 0, 0, 0.5), var(--lift-1);
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.84fr) minmax(0, 1.26fr) minmax(0, 0.9fr);
+  gap: 6px;
+  margin: 12px 0 0;
 }
 
 .tele {
   min-width: 0;
-  padding: 10px 10px 11px 12px;
-}
-
-.tele + .tele {
-  box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.05);
+  display: flex;
+  flex-direction: column;
+  padding: 6px 5px 5px;
+  border-radius: 7px;
+  background: var(--plate-face);
+  box-shadow: var(--bevel);
 }
 
 .pane-stats dt {
+  padding: 0 4px;
   font-size: var(--t11);
   color: var(--ink-3);
   white-space: nowrap;
@@ -647,10 +675,15 @@ kbd {
 }
 
 .pane-stats dd {
-  margin: 4px 0 0;
+  flex: 1 1 auto;
+  margin: 5px 0 0;
+  padding: 6px 6px 6px 7px;
   display: flex;
   flex-direction: column;
   gap: 4px;
+  border-radius: 5px;
+  background: var(--well);
+  box-shadow: var(--well-shade);
 }
 
 .tele-value {
@@ -679,33 +712,115 @@ kbd {
   white-space: nowrap;
 }
 
-.modes {
-  height: 40px;
+/* Matchday journey: 01–03 switch the workbench, 04 opens the printable dossier. */
+.journey {
   display: flex;
-  align-items: center;
-  gap: 20px;
-  padding: 0 20px;
+  align-items: stretch;
+  gap: 6px;
+  height: var(--journey-h);
+  flex: none;
+  padding: 5px 12px;
   border-top: 1px solid var(--rule);
-  border-bottom: 1px solid var(--rule);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.6);
   position: sticky;
   top: 0;
-  background: var(--rail);
-  z-index: 2;
+  z-index: 3;
+  background: linear-gradient(180deg, #161a23 0%, #101319 100%);
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.35);
+  container-type: inline-size;
 }
 
-.modes [role='tab'] {
-  height: 100%;
-  padding: 0;
-  background: none;
+.journey-tabs {
+  flex: 3.2 1 0;
+  min-width: 0;
+  display: flex;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--well);
+  box-shadow: var(--well-shade);
+}
+
+.step {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 6px;
+  background: transparent;
   border: 0;
+  border-radius: 7px;
   color: var(--ink-2);
-  font-weight: 600;
+  text-align: left;
   cursor: pointer;
 }
 
-.modes [role='tab'][aria-selected='true'] {
+.step:hover {
   color: var(--ink);
-  box-shadow: inset 0 -2px 0 var(--c9);
+}
+
+.step-num {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 4px;
+  background: #171b24;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09);
+  font-size: var(--t11);
+  font-weight: 600;
+}
+
+.step-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.step-text b {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.step-text small {
+  font-size: 10.5px;
+  color: var(--ink-3);
+}
+
+.step[aria-selected='true'] {
+  color: var(--ink);
+  background: linear-gradient(180deg, #252c3a 0%, #1a1f2a 100%);
+  box-shadow: var(--edge-top-hi), inset 0 -2px 0 var(--c9), var(--lift-2);
+}
+
+.step[aria-selected='true'] .step-num {
+  background: var(--c9);
+  box-shadow: none;
+  color: #03131c;
+}
+
+.step.is-done .step-num {
+  box-shadow: inset 0 0 0 1px rgba(0, 174, 239, 0.6);
+  color: var(--c9);
+}
+
+.step-link {
+  flex: 1 1 0;
+  background: var(--plate-face);
+  box-shadow: var(--bevel);
+}
+
+@container (max-width: 480px) {
+  .step-num {
+    display: none;
+  }
 }
 
 .pane-body {
@@ -737,9 +852,9 @@ kbd {
 .brief-item,
 .call,
 .hazards > li {
-  background: var(--plate);
+  background: var(--plate-face);
   border-radius: 8px;
-  box-shadow: var(--edge-top), var(--lift-1);
+  box-shadow: var(--bevel);
 }
 
 .block-title {
@@ -863,9 +978,9 @@ kbd {
   height: 36px;
   display: grid;
   place-items: center;
-  border-radius: 50%;
-  background: #0d1016;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08), inset 0 1px 2px rgba(0, 0, 0, 0.6);
+  border-radius: 8px;
+  background: var(--well);
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.75), inset 0 0 0 1px rgba(255, 255, 255, 0.05), 0 1px 0 rgba(255, 255, 255, 0.07);
   font-size: var(--t14);
   font-weight: 600;
   color: var(--ink);
@@ -916,10 +1031,19 @@ kbd {
   color: var(--ink-2);
 }
 
+.brief-well {
+  display: block;
+  margin-top: 10px;
+  padding: 8px 10px 9px;
+  border-radius: 6px;
+  background: var(--well);
+  box-shadow: var(--well-shade);
+}
+
 .brief-evidence {
+  display: block;
   font-size: var(--t12);
   color: var(--ink-3);
-  margin-top: 6px;
 }
 
 .brief-chips {
@@ -1371,10 +1495,181 @@ kbd {
 }
 
 /* Execute */
-.exec-tools {
-  display: flex;
-  flex-wrap: wrap;
+.pane-body.exec {
+  gap: 10px;
+  padding-top: 12px;
+  scroll-margin-top: var(--journey-h);
+}
+
+.exec-cards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: 6px;
+}
+
+.exec-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  padding: 5px 6px 5px 11px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--plate-face);
+  box-shadow: var(--bevel);
+  text-align: left;
+  cursor: pointer;
+}
+
+.exec-card:hover {
+  background: var(--plate-hover);
+}
+
+.exec-card[aria-pressed='true'] {
+  box-shadow: var(--edge-top-hi), inset 0 0 0 1px var(--c9), 0 3px 10px rgba(0, 0, 0, 0.35);
+}
+
+.exec-card-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.2;
+}
+
+.exec-card-main b {
+  font-family: var(--f-display);
+  font-weight: 700;
+  font-size: 16px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.exec-card-main small,
+.exec-card-score small {
+  color: var(--ink-3);
+}
+
+.exec-card-score {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 52px;
+  padding: 2px 4px;
+  border-radius: 5px;
+  background: var(--well);
+  box-shadow: var(--well-shade);
+  line-height: 1.15;
+}
+
+.exec-card-score b {
+  font-size: 15px;
+}
+
+.exec-card-score small {
+  font-size: 9.5px;
+}
+
+.exec-console {
+  position: sticky;
+  top: calc(var(--journey-h) + 4px);
+  z-index: 2;
+  flex: none;
+  border-radius: 9px;
+  background: linear-gradient(180deg, #1f2533 0%, #151a23 100%);
+  box-shadow: var(--edge-top-hi), inset 0 -1px 0 rgba(0, 0, 0, 0.5), 0 8px 18px rgba(0, 0, 0, 0.5);
+}
+
+.exec-transport {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px 11px 8px;
+}
+
+.exec-console .exposure {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 12px 10px;
+  background: none;
+  border-radius: 0;
+  border-top: 1px solid rgba(0, 0, 0, 0.55);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.exec-console .exposure-value {
+  font-size: 52px;
+  min-width: 46px;
+  text-align: center;
+}
+
+.btn-play {
+  height: 30px;
+  min-width: 164px;
+  justify-content: center;
+  background: var(--c9);
+  border-color: var(--c9);
+  color: #03131c;
+  font-weight: 700;
+}
+
+.btn-play:hover:not(:disabled) {
+  background: #38c0f4;
+}
+
+.btn-play.is-playing:hover:not(:disabled) {
+  background: #ffffff;
+}
+
+.btn-play.is-playing {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--g0);
+}
+
+.exec-transport .icon-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.exec-time {
+  margin-left: auto;
+  font-size: var(--t14);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.exec-time small {
+  color: var(--ink-3);
+}
+
+.exec-progress {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 4px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--well);
+  overflow: hidden;
+}
+
+.exec-progress i {
+  display: block;
+  height: 100%;
+  background: var(--c9);
+  transform-origin: left;
+}
+
+.exec-tune {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 .exec-actions {
@@ -1388,26 +1683,27 @@ kbd {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-top: 12px;
+  min-width: 0;
   font-size: var(--t12);
   color: var(--ink-2);
+  white-space: nowrap;
 }
 
 .pace input {
-  width: 56px;
+  width: 52px;
   height: 26px;
   padding: 0 6px;
-  background: var(--g2);
+  background: var(--well);
   border: 1px solid var(--g3);
   color: var(--ink);
   font-size: var(--t12);
 }
 
 .exposure {
-  padding: 14px 16px 16px;
-  background: var(--tele);
+  padding: 10px 14px 12px;
+  background: var(--plate-face);
   border-radius: 8px;
-  box-shadow: var(--edge-top), 0 1px 0 rgba(0, 0, 0, 0.5), var(--lift-1);
+  box-shadow: var(--bevel);
 }
 
 .exposure-label {
@@ -1419,12 +1715,46 @@ kbd {
   display: flex;
   align-items: baseline;
   gap: 16px;
-  margin: 4px 0 8px;
+  margin: 2px 0 6px;
 }
 
 .exposure-verdict {
   font-size: var(--t18);
   font-weight: 600;
+}
+
+.exposure-id {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.3;
+}
+
+.exposure-id .formula-row {
+  align-items: center;
+  gap: 8px;
+  margin: 5px 0 0;
+}
+
+.exposure-id .formula-row > .muted {
+  white-space: nowrap;
+}
+
+.exposure-id .formula {
+  white-space: normal;
+  font-size: 13px;
+}
+
+/* Six or more penalties: tighten so the whole sum stays on one line. */
+.exposure-id .formula.is-long {
+  padding-inline: 5px;
+  font-size: 11.5px;
+  letter-spacing: -0.02em;
+  word-spacing: -0.2em;
+}
+
+.formula.is-long .term {
+  padding: 0 1px;
 }
 
 .is-insufficient .exposure-value {
@@ -1441,11 +1771,59 @@ kbd {
 
 .formula {
   font-size: var(--t12);
-  background: #0d1015;
+  background: var(--well);
   border-radius: 4px;
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.55);
-  padding: 2px 6px;
+  box-shadow: var(--well-shade);
+  padding: 3px 7px;
   color: var(--ink);
+}
+
+/* Penalty terms light up as the squad meets each hazard; the printed sum never changes. */
+.term {
+  display: inline-block;
+  padding: 0 3px;
+  border-radius: 3px;
+}
+
+.term.is-pending {
+  opacity: 0.4;
+}
+
+.term.is-crossed {
+  background: rgba(236, 232, 225, 0.16);
+}
+
+.term.term-is-threat.is-crossed {
+  background: rgba(255, 70, 85, 0.28);
+}
+
+.term.term-is-tell.is-crossed {
+  background: rgba(229, 169, 60, 0.28);
+}
+
+.term.is-live {
+  background: var(--ink);
+  color: var(--g0);
+  font-weight: 700;
+}
+
+.term.term-is-threat.is-live {
+  background: var(--threat);
+}
+
+.term.term-is-tell.is-live {
+  background: var(--tell);
+}
+
+.tally {
+  margin-top: 4px;
+  font-size: var(--t12);
+  color: var(--ink-2);
+}
+
+.tally b {
+  color: var(--ink);
+  font-size: var(--t14);
 }
 
 .hazards {
@@ -1459,6 +1837,26 @@ kbd {
 
 .hazards > li:has(.hazard:hover) {
   background: var(--plate-hover);
+}
+
+.hazards > li.is-pending {
+  opacity: 0.45;
+}
+
+.hazards > li.is-live {
+  background: linear-gradient(180deg, #262e3d 0%, #1c222e 100%);
+  box-shadow: var(--edge-top-hi), 0 0 0 1px rgba(236, 232, 225, 0.6), var(--lift-2);
+}
+
+.hazard-timing {
+  margin-top: 4px;
+  font-size: var(--t12);
+  color: var(--ink-2);
+}
+
+.hazard-timing.is-in {
+  color: var(--ink);
+  font-weight: 600;
 }
 
 .hazards > li:has(.hazard.is-focus) {
@@ -1551,6 +1949,11 @@ kbd {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  margin-bottom: 4px;
+  padding: 0 4px 0 12px;
+  border-radius: 8px;
+  background: var(--plate-face);
+  box-shadow: var(--bevel);
 }
 
 .tmap-bar-left {
@@ -1577,19 +1980,22 @@ kbd {
 .tmap-layers {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
+  padding: 2px;
+  border-radius: 15px;
+  background: var(--well);
+  box-shadow: var(--well-shade);
 }
 
 .layer {
-  height: 26px;
+  height: 24px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   padding: 0 10px;
-  background: rgba(21, 25, 34, 0.55);
+  background: transparent;
   border: 0;
-  border-radius: 13px;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+  border-radius: 12px;
   color: var(--ink-3);
   font-size: var(--t12);
   font-weight: 500;
@@ -1603,8 +2009,8 @@ kbd {
 
 .layer[aria-pressed='true'] {
   color: var(--ink);
-  background: linear-gradient(180deg, #1b2029 0%, #161a22 100%);
-  box-shadow: var(--edge-top-hi), inset 0 0 0 1px rgba(255, 255, 255, 0.07), var(--lift-2);
+  background: linear-gradient(180deg, #252c39 0%, #1a1f29 100%);
+  box-shadow: var(--edge-top-hi), inset 0 -1px 0 rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.5);
 }
 
 .layer .num {
@@ -1651,29 +2057,139 @@ kbd {
   container-type: size;
 }
 
+/* Broadcast tactical table: a bevelled frame carrying the A–H / 1–8 rulers around a recessed well. */
 .tmap-canvas {
   position: relative;
   aspect-ratio: 1 / 1;
-  width: min(100cqw - 32px, 100cqh - 32px);
+  width: min(100cqw - 8px, 100cqh - 8px);
+  padding: var(--frame);
+  border-radius: 10px;
+  background: linear-gradient(165deg, #262d3b 0%, #191e28 34%, #11141b 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.11),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.75),
+    0 0 0 1px rgba(0, 0, 0, 0.8),
+    0 22px 48px rgba(0, 0, 0, 0.6),
+    0 6px 14px rgba(0, 0, 0, 0.45);
 }
 
-/* Blueprint ticks: 10% divisions along each edge of the map floor, longer at 0/50/100%. */
-.tmap-canvas::before {
-  --tick: rgba(236, 232, 225, 0.16);
-  --major: rgba(236, 232, 225, 0.3);
+.tframe {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  font-family: var(--f-num);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  color: rgba(236, 232, 225, 0.5);
+}
+
+.tframe > div {
+  position: absolute;
+  display: grid;
+}
+
+.tframe span {
+  display: grid;
+  place-items: center;
+  background: linear-gradient(rgba(236, 232, 225, 0.34), rgba(236, 232, 225, 0.34)) no-repeat;
+}
+
+.tframe-cols {
+  left: var(--frame);
+  right: var(--frame);
+  height: var(--frame);
+  grid-template-columns: repeat(8, 1fr);
+}
+
+.tframe-rows {
+  top: var(--frame);
+  bottom: var(--frame);
+  width: var(--frame);
+  grid-template-rows: repeat(8, 1fr);
+}
+
+.tframe-top {
+  top: 0;
+}
+
+.tframe-bottom {
+  bottom: 0;
+}
+
+.tframe-left {
+  left: 0;
+}
+
+.tframe-right {
+  right: 0;
+}
+
+/* Division ticks on the inner edge of each ruler. */
+.tframe-top span {
+  background-position: left bottom;
+  background-size: 1px 6px;
+}
+
+.tframe-bottom span {
+  background-position: left top;
+  background-size: 1px 6px;
+}
+
+.tframe-left span {
+  background-position: right top;
+  background-size: 6px 1px;
+}
+
+.tframe-right span {
+  background-position: left top;
+  background-size: 6px 1px;
+}
+
+.tframe i {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #6a7383, #161a22 68%);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.09), inset 0 0 0 1px rgba(0, 0, 0, 0.45);
+}
+
+.tframe i:nth-of-type(1) {
+  top: 6px;
+  left: 6px;
+}
+
+.tframe i:nth-of-type(2) {
+  top: 6px;
+  right: 6px;
+}
+
+.tframe i:nth-of-type(3) {
+  bottom: 6px;
+  left: 6px;
+}
+
+.tframe i:nth-of-type(4) {
+  bottom: 6px;
+  right: 6px;
+}
+
+.tmap-well {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: var(--m-bg);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.85), 0 1px 0 1px rgba(255, 255, 255, 0.08);
+}
+
+.tmap-well::after {
   content: '';
   position: absolute;
-  inset: -12px;
+  inset: 0;
+  z-index: 1;
   pointer-events: none;
-  background:
-    repeating-linear-gradient(90deg, var(--tick) 0 1px, transparent 1px 10%) 12px 4px / calc(100% - 23px) 4px no-repeat,
-    repeating-linear-gradient(90deg, var(--tick) 0 1px, transparent 1px 10%) 12px calc(100% - 4px) / calc(100% - 23px) 4px no-repeat,
-    repeating-linear-gradient(180deg, var(--tick) 0 1px, transparent 1px 10%) 4px 12px / 4px calc(100% - 23px) no-repeat,
-    repeating-linear-gradient(180deg, var(--tick) 0 1px, transparent 1px 10%) calc(100% - 4px) 12px / 4px calc(100% - 23px) no-repeat,
-    repeating-linear-gradient(90deg, var(--major) 0 1px, transparent 1px 50%) 12px 0 / calc(100% - 23px) 8px no-repeat,
-    repeating-linear-gradient(90deg, var(--major) 0 1px, transparent 1px 50%) 12px 100% / calc(100% - 23px) 8px no-repeat,
-    repeating-linear-gradient(180deg, var(--major) 0 1px, transparent 1px 50%) 0 12px / 8px calc(100% - 23px) no-repeat,
-    repeating-linear-gradient(180deg, var(--major) 0 1px, transparent 1px 50%) 100% 12px / 8px calc(100% - 23px) no-repeat;
+  box-shadow: inset 0 4px 12px rgba(0, 0, 0, 0.7), inset 0 0 0 1px rgba(0, 0, 0, 0.6);
 }
 
 .tmap-svg {
@@ -1682,8 +2198,123 @@ kbd {
   height: 100%;
   user-select: none;
   touch-action: none;
-  border-radius: 2px;
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.05), 0 18px 48px rgba(0, 0, 0, 0.5);
+}
+
+.tgrid,
+.tgrid-cross {
+  fill: none;
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+  shape-rendering: crispEdges;
+  pointer-events: none;
+}
+
+.tgrid {
+  stroke: rgba(184, 206, 240, 0.085);
+}
+
+.tgrid-cross {
+  stroke: rgba(236, 232, 225, 0.32);
+}
+
+/* Site zone washes, masked to the map floor. */
+.zone {
+  stroke-width: 46;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  opacity: 0.15;
+  pointer-events: none;
+}
+
+.zone-a {
+  fill: #ffcf9a;
+  stroke: #ffcf9a;
+}
+
+.zone-b {
+  fill: #cfc4ff;
+  stroke: #cfc4ff;
+}
+
+.zone-c {
+  fill: #8fd0e8;
+  stroke: #8fd0e8;
+}
+
+.beacon {
+  pointer-events: none;
+}
+
+.beacon-plate {
+  fill: var(--ink);
+  stroke: #050608;
+  stroke-width: 1.5;
+}
+
+.beacon-letter {
+  font-family: var(--f-display);
+  font-weight: 700;
+  font-size: 19px;
+  fill: #0a0b0e;
+}
+
+.beacon-leader {
+  stroke: var(--ink);
+  stroke-width: 1;
+  opacity: 0.65;
+}
+
+.beacon-foot {
+  fill: var(--ink);
+}
+
+.beacon.is-focus .beacon-plate {
+  fill: var(--c9);
+}
+
+/* Operator sightlines: recorded holder aim, fading because only direction is known. */
+.sight {
+  pointer-events: none;
+}
+
+.sight-edge,
+.sight-axis {
+  fill: none;
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+}
+
+.sight-axis {
+  stroke-width: 2.25;
+  stroke-linecap: round;
+}
+
+.sight-n {
+  font-size: 10px;
+  font-weight: 700;
+  fill: var(--ink);
+  paint-order: stroke;
+  stroke: var(--m-label-stroke);
+  stroke-width: 3.5px;
+  pointer-events: none;
+}
+
+.sight-n.is-dim {
+  opacity: 0.28;
+}
+
+.sight.is-hot .sight-fill,
+.sight.is-live .sight-fill {
+  filter: brightness(1.45);
+}
+
+.sight.is-hot .sight-edge,
+.sight.is-live .sight-edge {
+  stroke-width: 2.4;
+}
+
+.sight.is-dim {
+  opacity: 0.28;
 }
 
 .tmap-svg.is-plotting {
@@ -1701,8 +2332,8 @@ kbd {
 
 .tmap-img {
   pointer-events: none;
-  opacity: 0.5;
-  filter: grayscale(1) brightness(1.05);
+  opacity: 0.6;
+  filter: grayscale(1) sepia(0.3) hue-rotate(178deg) brightness(0.96) contrast(1.12) drop-shadow(0 5px 6px rgba(0, 0, 0, 0.7));
 }
 
 .tmap-site {
@@ -1726,8 +2357,11 @@ kbd {
   font-family: var(--f-ui);
   font-size: 10px;
   fill: var(--m-ink);
-  opacity: 0.38;
+  opacity: 0.5;
   pointer-events: none;
+  paint-order: stroke;
+  stroke: rgba(10, 11, 14, 0.7);
+  stroke-width: 2px;
 }
 
 .tmap-site.is-focus,
@@ -1920,6 +2554,8 @@ kbd {
 
 .hz-ink .hz-ring {
   stroke: var(--m-ink);
+  stroke-width: 1.1;
+  stroke-opacity: 0.6;
 }
 
 .hz-ink .hz-badge {
@@ -1931,6 +2567,92 @@ kbd {
   font-weight: 600;
   fill: var(--g0);
   pointer-events: none;
+}
+
+.hz.is-pending {
+  opacity: 0.4;
+}
+
+.hz.is-crossed .hz-ring {
+  stroke-dasharray: none;
+}
+
+.hz.is-live .hz-ring {
+  stroke-dasharray: none;
+  stroke-width: 3;
+}
+
+.hz-pulse {
+  fill: none;
+  stroke-width: 2.5;
+  pointer-events: none;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: hz-pulse 1.1s ease-out infinite;
+}
+
+.hz-threat .hz-pulse {
+  stroke: var(--threat);
+}
+
+.hz-tell .hz-pulse {
+  stroke: var(--tell);
+}
+
+.hz-ink .hz-pulse {
+  stroke: var(--m-ink);
+}
+
+@keyframes hz-pulse {
+  from {
+    transform: scale(1);
+    opacity: 0.95;
+  }
+  to {
+    transform: scale(2.1);
+    opacity: 0;
+  }
+}
+
+.rseg.is-ahead {
+  opacity: 0.35;
+  stroke-dasharray: 6 6;
+}
+
+.squad {
+  pointer-events: none;
+}
+
+.squad-lead {
+  fill: var(--c9);
+  stroke: #ffffff;
+  stroke-width: 1.75;
+}
+
+.squad-arrow {
+  fill: #03131c;
+}
+
+.squad-mate {
+  fill: var(--c9);
+  stroke: #03131c;
+  stroke-width: 1.25;
+}
+
+.squad-ping {
+  fill: none;
+  stroke: var(--c9);
+  stroke-width: 1.5;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: hz-pulse 1.2s ease-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hz-pulse,
+  .squad-ping {
+    animation: none;
+  }
 }
 
 .rk-line {
@@ -1966,7 +2688,9 @@ kbd {
 .map-hud {
   position: absolute;
   z-index: 5;
-  width: 248px;
+  top: 0;
+  left: 0;
+  width: 280px;
   padding: 12px 14px;
   background: rgba(24, 27, 34, 0.97);
   box-shadow: inset 0 0 0 1px var(--g3), var(--edge-top-hi), var(--lift-2);
@@ -1997,6 +2721,10 @@ kbd {
   justify-content: space-between;
   gap: 8px;
   color: var(--ink-2);
+}
+
+.hud-row > span:first-child {
+  white-space: nowrap;
 }
 
 .hud-row > span:last-child {
@@ -2040,6 +2768,7 @@ kbd {
 
 .killfeed {
   position: absolute;
+  z-index: 2;
   top: 10px;
   right: 10px;
   margin: 0;
@@ -2093,15 +2822,35 @@ kbd {
   color: var(--ink-3);
 }
 
-.tmap-readout {
+.tmap-readout,
+.tmap-legend {
   position: absolute;
-  left: 10px;
-  bottom: 8px;
-  font-size: var(--t11);
-  color: var(--ink-3);
+  z-index: 2;
+  bottom: 6px;
   display: flex;
-  gap: 8px;
+  align-items: center;
+  gap: 7px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: rgba(8, 9, 12, 0.8);
+  font-size: var(--t11);
+  color: var(--ink-2);
   pointer-events: none;
+}
+
+.tmap-readout {
+  left: 6px;
+}
+
+.tmap-legend {
+  right: 6px;
+}
+
+.sw-wedge {
+  width: 16px;
+  height: 11px;
+  background: linear-gradient(90deg, rgba(255, 70, 85, 0.95), rgba(255, 70, 85, 0.2));
+  clip-path: polygon(0 50%, 100% 0, 100% 100%);
 }
 
 .tmap-readout span {
@@ -2125,17 +2874,22 @@ kbd {
 
 .tmap--print .tmap-canvas {
   width: 100%;
+  padding: 0;
+  border-radius: 0;
   border: 1px solid #d6d3cc;
+  background: none;
+  box-shadow: none;
 }
 
-.tmap--print .tmap-canvas::before,
+.tmap--print .tmap-well {
+  background: none;
+  box-shadow: none;
+}
+
+.tmap--print .tmap-well::after,
 .tmap--print .ray-casing,
 .tmap--print .op-casing {
   display: none;
-}
-
-.tmap--print .tmap-svg {
-  box-shadow: none;
 }
 
 .tmap--print .op-badge {
@@ -2373,6 +3127,63 @@ kbd {
   width: 2px;
   background: var(--ink);
   transform: translateX(-1px);
+  pointer-events: none;
+}
+
+.clock-run {
+  position: absolute;
+  left: 0;
+  top: 12px;
+  bottom: 0;
+  background: linear-gradient(90deg, rgba(0, 174, 239, 0.08), rgba(0, 174, 239, 0.26));
+  pointer-events: none;
+}
+
+.clock-hz {
+  position: absolute;
+  z-index: 1;
+  top: 27px;
+  width: 7px;
+  height: 7px;
+  transform: translateX(-50%) rotate(45deg);
+  background: #0e1116;
+  border: 1.5px solid var(--ink-2);
+}
+
+.clock-hz-threat {
+  border-color: var(--threat);
+}
+
+.clock-hz-tell {
+  border-color: var(--tell);
+}
+
+.clock-hz.is-met {
+  background: var(--ink);
+}
+
+.clock-hz-threat.is-met {
+  background: var(--threat);
+}
+
+.clock-hz-tell.is-met {
+  background: var(--tell);
+}
+
+/* Penalty-row numbers of the hazard(s) the squad is meeting now, sitting on their marker. */
+.clock-hz-live {
+  position: absolute;
+  z-index: 2;
+  top: 23px;
+  transform: translateX(-50%);
+  padding: 0 5px;
+  border-radius: 7px;
+  background: var(--ink);
+  color: var(--g0);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 14px;
+  white-space: nowrap;
   pointer-events: none;
 }
 
@@ -2860,15 +3671,10 @@ kbd {
   .pane-stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .tele:nth-child(3) {
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
-  }
-  .tele:nth-child(4) {
-    box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.05), inset 0 1px 0 rgba(255, 255, 255, 0.05);
-  }
   .clock {
     position: sticky;
     bottom: 0;
+    z-index: 5;
     grid-template-columns: 200px minmax(0, 1fr);
   }
 }

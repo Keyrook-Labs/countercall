@@ -5,7 +5,7 @@
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-Zero--Login%20Preview-00AEEF?style=flat-square)](https://keyrook-labs.github.io/countercall/)
 [![Category 1](https://img.shields.io/badge/Cloud9%20x%20JetBrains-Category%201%20VAL%2FGC-FF4655?style=flat-square)](https://cloud9.devpost.com/)
 [![JetBrains Tools](https://img.shields.io/badge/Built%20with-JetBrains%20Air%20%26%20IDE-6B57FF?style=flat-square)](docs_dev/JETBRAINS_AI_WORKFLOW.md)
-[![Tests](https://img.shields.io/badge/Tests-84%20Passing-2DD4A8?style=flat-square)](#run-tests)
+[![Tests](https://img.shields.io/badge/Tests-104%20Passing-2DD4A8?style=flat-square)](#run-tests)
 [![Spatial Honesty](https://img.shields.io/badge/Spatial-Cast%20Origin%20%2B%20Aim%20Ray-E5A93C?style=flat-square)](docs_dev/METHODOLOGY.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](LICENSE)
 
@@ -16,6 +16,8 @@
 ![CounterCall VCT Masters Scout Workbench with Operator Tendency Map, Utility-to-Op Sync, Tactical Timeout Mode & Execute Stress-Test](docs_dev/screenshot-scout.png)
 
 ![CounterCall 60s Tactical Timeout Clock in the final 10s: OP ALERT, UTILITY COUNTER and EXECUTE CALL cadence strip with sample sizes and Wilson CIs](docs_dev/screenshot-timeout.png)
+
+![Execute Lab playback on synthetic Haven defense: the squad marker crosses a recorded Operator sightline wedge at C Garage while its −15 term lights up in 100 − 15 − 12 − 6 − 6 = 61](docs_dev/screenshot-execute.png)
 
 **Shareable coach view:** every view syncs to the URL (`?team=SYN-AUR&map=split&side=defender&bucket=eco`), and **Copy view link** next to **Copy brief** puts that permalink on the clipboard for Discord. Unknown teams, maps, sides or buckets fall back to the defaults, and the `#/dossier` hash route is left untouched.
 
@@ -34,6 +36,7 @@ During a 60-second tactical timeout or pre-match prep, coaches cannot read 40 di
    A **60s Tactical Timeout Clock** (`Start 60s Timeout` / `Pause` / `Reset`, keys `T` / `R`) paces the talk in three phases: **`00–15s · OP ALERT`** (Op read for the bucket with `n` and Wilson CI, plus the median Op-buy loadout), **`15–35s · UTILITY COUNTER`** (the most frequent paired teammate cast to bait or break, with its share of Op rounds and `n`), and **`35–55s · EXECUTE CALL`** (the lowest-exposure preset route at the current hit pace, scored by the same heuristic as the stress-test). The clock turns amber in the final 10s, and the live phase's callout is spotlighted on the map.
 4. **Will our planned site execute run straight into their sniper or sentinel traps (`Execute Stress-Test`)?**
    Click directly on the minimap (2–8 draggable waypoints) or fire a 1-click preset execute at any hit pace (`T+3s..T+90s`) on the unified **Round Clock (`0–100s`)** to compute a deterministic integer **Exposure Index (heuristic)** with exact transparent penalty arithmetic (`100 − 24 − 11 − 8 = 57`), per-segment exposure coloring, and bit-for-bit Python ↔ TypeScript parity verified by shared golden fixtures.
+   **Simulate Execute** moves a squad marker along the route in step with the Round Clock; each hazard pulses on the map and lights its penalty row as the squad meets it. **Operator sightline wedges** show where the holder actually aimed from each perch (Op kill lines and cast views, `n/total` on every wedge, direction only).
 5. **Where across their entire map pool is their Operator most dangerous — and can we print a 1-page matchday brief?**
    Includes the **Map Pool Op-Threat Board** (`GET /api/map-pool`, `⇧P` sortable matrix with Newcombe 95% difference CIs and explicit *"Maps played, not veto picks"* honesty) plus a **Printable A4 Landscape Matchday Coach Dossier (`#/dossier`)** with dual-side minimaps, timeout CI tables, Discord brief copy, and an automatic synthetic-demo watermark in 0-login mode.
 6. **Will that habit actually repeat in the next series?**
@@ -112,10 +115,10 @@ cd web && npm install && npm run build && cd ..
 ## Run Tests
 
 ```bash
-# Backend ingest, statistical, map-pool, API, timeout, stress-test & license tests (34 tests)
+# Backend ingest, statistical, map-pool, API, timeout, stress-test, sightline & license tests (36 tests)
 .venv/bin/pytest -v
 
-# Frontend typecheck, golden parity, dossier, map-pool, timeout clock, permalink & license boundary tests (50 tests)
+# Frontend typecheck, golden parity, execute playback, dossier, map-pool, timeout clock, permalink & license boundary tests (68 tests)
 cd web && npm run typecheck && npm test
 ```
 

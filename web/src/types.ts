@@ -70,6 +70,21 @@ export interface SniperHolder {
   topCallouts: { callout: string; count: number }[];
 }
 
+/**
+ * Recorded aim from an Operator perch (engine/analytics.py:dominant_sightline). `n` of `total`
+ * recorded directions agree; `du`/`dv` is the centre direction, not a range.
+ */
+export interface OpSightline {
+  du: number;
+  dv: number;
+  halfAngleDeg: number;
+  n: number;
+  total: number;
+  kills: number;
+  casts: number;
+  seriesCount: number;
+}
+
 export interface OperatorSpot {
   callout: string;
   x: number;
@@ -83,6 +98,7 @@ export interface OperatorSpot {
   medianT: number;
   p25T: number;
   p75T: number;
+  sightline?: OpSightline | null;
 }
 
 export interface PairedUtilitySync {

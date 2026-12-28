@@ -57,6 +57,110 @@ def _sniper_position(row: sqlite3.Row) -> tuple:
     return row["freeze_x"], row["freeze_y"]
 
 
+SIGHTLINE_TOL_DEG = 20.0
+SIGHTLINE_MIN_HALF_DEG = 5.0
+
+
+def dominant_sightline(observations: Sequence[dict]) -> Optional[dict]:
+    """Densest group of recorded aim directions from one Operator perch.
+
+    Each observation is a world-space direction ``{"dx", "dy", "source", "seriesId"}``, where
+    ``source`` is ``kill`` (Operator kill line, shooter to victim) or ``cast`` (the holder's view
+    when casting an ability). The group is every direction within ±20° of the best-supported
+    observed direction (inside one 2.5× Operator scope view), and the wedge spans the group's
+    observed extremes (at least ±5° so it stays visible). Returns None unless two observations agree.
+    """
+    obs = sorted(
+        (
+            (math.atan2(o["dy"], o["dx"]), o["source"], str(o.get("seriesId") or ""))
+            for o in observations
+            if math.hypot(o["dx"], o["dy"]) > 1e-6
+        ),
+    )
+
+    def offset(angle: float, origin: float) -> float:
+        return (angle - origin + math.pi) % (2 * math.pi) - math.pi
+
+    tol = math.radians(SIGHTLINE_TOL_DEG) + 1e-9
+    best: Optional[tuple] = None
+    for seed, _, _ in obs:
+        members = [(offset(a, seed), source, sid) for a, source, sid in obs if abs(offset(a, seed)) <= tol]
+        offsets = [m[0] for m in members]
+        rank = (len(members), sum(m[1] == "kill" for m in members), min(offsets) - max(offsets))
+        if best is None or rank > best[0]:
+            best = (rank, seed, members)
+    if best is None or len(best[2]) < 2:
+        return None
+
+    _, seed, members = best
+    lo = min(m[0] for m in members)
+    hi = max(m[0] for m in members)
+    kills = sum(m[1] == "kill" for m in members)
+    return {
+        "heading": seed + (lo + hi) / 2,
+        "halfAngleDeg": round(max(SIGHTLINE_MIN_HALF_DEG, math.degrees(hi - lo) / 2), 1),
+        "n": len(members),
+        "total": len(obs),
+        "kills": kills,
+        "casts": len(members) - kills,
+        "seriesCount": len({m[2] for m in members}),
+    }
+
+
+def _perch_sightlines(
+    map_key: str,
+    spots: Sequence[dict],
+    cast_rows: Sequence[sqlite3.Row],
+    op_sniper_rows: Sequence[sqlite3.Row],
+    replay_event_rows: Sequence[sqlite3.Row],
+    team_id: str,
+    phase_max_t: float,
+) -> list[Optional[dict]]:
+    """Recorded opening-phase aim per Operator perch, in the same order as ``spots``."""
+    by_spot: list[list[dict]] = [[] for _ in spots]
+
+    def assign(x: float, y: float, observation: dict) -> None:
+        near = [
+            (math.hypot(x - s["x"], y - s["y"]), i)
+            for i, s in enumerate(spots)
+            if math.hypot(x - s["x"], y - s["y"]) <= min(850.0, max(450.0, s["radiusCm"] + 150.0))
+        ]
+        if near:
+            by_spot[min(near)[1]].append(observation)
+
+    holders = {(s["game_id"], s["round_num"], s["player_id"]) for s in op_sniper_rows}
+    for c in cast_rows:
+        if (c["game_id"], c["round_num"], c["player_id"]) in holders:
+            assign(c["x"], c["y"], {"dx": c["vx"], "dy": c["vy"], "source": "cast", "seriesId": c["series_id"]})
+
+    for row in replay_event_rows:
+        try:
+            events = json.loads(row["events_json"])
+        except json.JSONDecodeError:
+            continue
+        for e in events:
+            if (
+                e.get("kind") != "kill"
+                or e.get("weapon") != "operator"
+                or e.get("teamId") != team_id
+                or e.get("t", 0.0) > phase_max_t
+                or any(k not in e for k in ("kx", "ky", "vx", "vy"))
+            ):
+                continue
+            dx, dy = e["vx"] - e["kx"], e["vy"] - e["ky"]
+            if math.hypot(dx, dy) >= 100.0:
+                assign(e["kx"], e["ky"], {"dx": dx, "dy": dy, "source": "kill", "seriesId": row["series_id"]})
+
+    out: list[Optional[dict]] = []
+    for observations in by_spot:
+        line = dominant_sightline(observations)
+        if line:
+            heading = line.pop("heading")
+            line["du"], line["dv"] = view_to_uv_delta(map_key, math.cos(heading), math.sin(heading), length_cm=1500.0)
+        out.append(line)
+    return out
+
+
 def _connect(db_path: str) -> sqlite3.Connection:
     conn = sqlite3.connect(db_path)
     conn.row_factory = sqlite3.Row
@@ -400,6 +504,15 @@ def build_team_map_report(
             (team_id, mkey, *side_filter),
         ).fetchall()
 
+        replay_event_rows = conn.execute(
+            f"""
+            SELECT series_id, events_json FROM round_replays
+            WHERE team_id = ? AND map = ? AND side IN ({placeholders})
+            ORDER BY series_id, game_id, round_num, id
+            """,
+            (team_id, mkey, *side_filter),
+        ).fetchall()
+
         # Map opponent IDs to names for replay titles
         team_names = {r["team_id"]: r["name"] for r in conn.execute("SELECT team_id, name FROM teams").fetchall()}
 
@@ -539,6 +652,12 @@ def build_team_map_report(
                 ],
             }
         )
+
+    sightlines = _perch_sightlines(
+        mkey, op_spots, cast_rows, op_only_snipers, replay_event_rows, team_id, phase_max_t
+    )
+    for spot, sightline in zip(op_spots, sightlines):
+        spot["sightline"] = sightline
 
     # Group utility paired with sniper contact by agent, ability, and cast callout.
     sync_acc: dict[tuple[str, str, str], dict] = defaultdict(

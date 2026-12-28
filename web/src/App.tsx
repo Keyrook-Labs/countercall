@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, Check, ChevronDown, Copy, FileText, LayoutGrid, Link2 } from 'lucide-react';
+import { ArrowUpRight, BookOpen, Check, ChevronDown, Copy, FileText, LayoutGrid, Link2 } from 'lucide-react';
 import {
   evaluateExecutePlanClient,
   fetchBenchmark,
@@ -24,13 +24,15 @@ import { CiWhisker, type WhiskerTone } from './components/CiWhisker';
 import { CommandPalette } from './components/CommandPalette';
 import { DossierView } from './components/DossierView';
 import { ExecutePanel } from './components/ExecutePanel';
+import { useExecutePlayback } from './components/ExecuteTransport';
 import { MapPoolMatrix, MapPoolStrip } from './components/MapPool';
 import { MethodologyDrawer } from './components/MethodologyDrawer';
 import { RoundClock, type ReplaySpeed } from './components/RoundClock';
 import { ScoutPanel, type MatchupStatus } from './components/ScoutPanel';
-import { TacticalMap, type MapLayer } from './components/TacticalMap';
+import { TacticalMap, type MapLayer, type MapSim } from './components/TacticalMap';
 import { TimeoutPanel } from './components/TimeoutPanel';
 import { useTimeoutClock } from './components/TimeoutClock';
+import { crossingState, hazardContacts, pointAt, progressAt } from './lib/executePlayback';
 import { buildCadence } from './lib/timeoutCadence';
 import { buildViewLink, buildViewPath, parseViewSearch, resolveKnown, type ViewState } from './lib/urlState';
 import type {
@@ -49,6 +51,12 @@ type Mode = 'scout' | 'timeout' | 'execute';
 type Side = 'defender' | 'attacker';
 type Waypoints = [number, number][];
 
+/** The matchday journey: pre-match read, live timeout, route prep, printed brief (step 04). */
+const JOURNEY: { id: Mode; num: string; label: string; hint: string }[] = [
+  { id: 'scout', num: '01', label: 'Scout', hint: 'Pre-match' },
+  { id: 'timeout', num: '02', label: '60s Timeout', hint: 'Live call' },
+  { id: 'execute', num: '03', label: 'Execute Lab', hint: 'Stress-test' },
+];
 const SQUAD_STORAGE_KEY = 'countercall.squad';
 const LINK_LABELS: Record<CopyState, string> = { idle: 'Copy view link', copied: 'Copied', failed: 'Copy failed' };
 
@@ -263,7 +271,7 @@ export function App() {
     if (mode !== 'execute' || !report || waypoints.length > 0 || presets.length === 0) return;
     if (seededRef.current === currentKey) return;
     seededRef.current = currentKey;
-    setWaypoints(presets[0].waypoints);
+    setWaypoints((presets.find((p) => p.tempo === 'default') ?? presets[0]).waypoints);
   }, [mode, report, presets, waypoints.length, currentKey]);
 
   const stressKey = report && waypoints.length >= 2 ? `${currentKey}|${pace}|${JSON.stringify(waypoints)}` : '';
@@ -288,6 +296,17 @@ export function App() {
     };
   }, [stressKey, mode]);
   const stressResult = liveStress?.key === stressKey ? liveStress.result : clientStress;
+  const previews = useMemo(
+    () => (report ? presets.map((p) => evaluateExecutePlanClient(report, p.waypoints, p.pace).exposureIndex) : []),
+    [report, presets]
+  );
+
+  const sim = useExecutePlayback(pace, `${currentKey}|${pace}|${JSON.stringify(waypoints)}`);
+  const contacts = useMemo(
+    () => (report && stressResult ? hazardContacts(waypoints, stressResult.hazards, report, pace) : []),
+    [report, stressResult, waypoints, pace]
+  );
+  const crossing = useMemo(() => crossingState(contacts, sim.t), [contacts, sim.t]);
 
   const ourSide: Side = side === 'defender' ? 'attacker' : 'defender';
   const matchupKey = vsId && report ? `${vsId}|${currentKey}` : '';
@@ -324,12 +343,14 @@ export function App() {
   }, [activeReplay]);
 
   const selectReplay = (id: number | null) => {
+    sim.reset();
     setSelectedReplayId(id);
     setReplayTime(id !== null ? 0 : null);
     setPlaying(false);
   };
 
   const changeMode = (m: Mode) => {
+    if (m !== 'execute') sim.reset();
     setMode(m);
     if (m === 'execute' && selectedReplayId !== null) selectReplay(null);
   };
@@ -414,12 +435,15 @@ export function App() {
     }
     if (e.key === 'd') setSide('defender');
     else if (e.key === 'a') setSide('attacker');
-    else if (e.key === ' ' && activeReplay) {
+    else if (e.key === ' ' && (activeReplay || (mode === 'execute' && waypoints.length >= 2))) {
       const t = e.target as HTMLElement | null;
-      if (t && (t.tagName === 'BUTTON' || t.getAttribute('role') === 'button')) return;
+      // Focused buttons keep their native Space. Waypoints have no Space action, so it falls through to playback.
+      if (t && !t.classList.contains('wp') && (t.tagName === 'BUTTON' || t.getAttribute('role') === 'button')) return;
       e.preventDefault();
-      if ((replayTime ?? 0) >= replayMaxT) setReplayTime(0);
-      setPlaying((p) => !p);
+      if (activeReplay) {
+        if ((replayTime ?? 0) >= replayMaxT) setReplayTime(0);
+        setPlaying((p) => !p);
+      } else sim.toggle();
     } else if ((e.key === '[' || e.key === ']') && activeReplay) {
       e.preventDefault();
       const delta = e.key === '[' ? -1 : 1;
@@ -450,6 +474,18 @@ export function App() {
   }
 
   const op = report?.operatorProfile;
+  const simActive = mode === 'execute' && sim.t !== null && waypoints.length >= 2 && !activeReplay;
+  const simProgress = progressAt(sim.t ?? 0, pace);
+  const mapSim: MapSim | null = simActive
+    ? {
+        t: sim.t ?? 0,
+        progress: simProgress,
+        point: pointAt(waypoints, simProgress),
+        crossed: crossing.crossed,
+        live: crossing.live,
+        playing: sim.playing,
+      }
+    : null;
 
   return (
     <div className="app">
@@ -545,6 +581,7 @@ export function App() {
               onAddWaypoint={(u, v) => setWaypoints((w) => (w.length >= 8 ? w : [...w, [u, v]]))}
               onMoveWaypoint={(i, u, v) => setWaypoints((w) => w.map((p, j) => (j === i ? [u, v] : p)))}
               onDeleteWaypoint={(i) => setWaypoints((w) => w.filter((_, j) => j !== i))}
+              sim={mapSim}
             />
           ) : (
             <div className="map-empty">
@@ -559,11 +596,34 @@ export function App() {
           {report && op ? (
             <>
               <header className="pane-head">
-                <div className="pane-id">
-                  <h1 className="display-32">{shortTeam(report.team.name)}</h1>
-                  <span className="pane-sub">
-                    {report.map.name} · {side === 'defender' ? 'Defense' : 'Attack'}
-                  </span>
+                <div className="pane-top">
+                  <div className="pane-id">
+                    <h1 className="display-32">{shortTeam(report.team.name)}</h1>
+                    <span className="pane-sub">
+                      {report.map.name} · {side === 'defender' ? 'Defense' : 'Attack'}
+                    </span>
+                  </div>
+                  <div className="pane-actions">
+                    <button
+                      type="button"
+                      className={`btn btn-quiet copy-btn is-${copyState}`}
+                      onClick={handleCopy}
+                      disabled={!report}
+                      title="Copy a Discord-ready coach brief (markdown)"
+                      aria-live="polite"
+                    >
+                      {copyState === 'copied' ? <Check size={14} /> : <Copy size={14} />} {COPY_LABELS[copyState]}
+                    </button>
+                    <button
+                      type="button"
+                      className={`btn btn-quiet copy-btn is-${linkState}`}
+                      onClick={handleCopyLink}
+                      title="Copy a link to this exact team, map, side and timeout bucket"
+                      aria-live="polite"
+                    >
+                      {linkState === 'copied' ? <Check size={14} /> : <Link2 size={14} />} {LINK_LABELS[linkState]}
+                    </button>
+                  </div>
                 </div>
                 <dl className="pane-stats">
                   <div className="tele">
@@ -603,37 +663,33 @@ export function App() {
                 </dl>
               </header>
 
-              <nav className="modes" role="tablist" aria-label="Mode">
-                {(
-                  [
-                    ['scout', 'Scout'],
-                    ['timeout', 'Timeout'],
-                    ['execute', 'Execute'],
-                  ] as const
-                ).map(([id, label]) => (
-                  <button key={id} type="button" role="tab" aria-selected={mode === id} onClick={() => changeMode(id)}>
-                    {label}
-                  </button>
-                ))}
-                <span className="spacer" />
-                <button
-                  type="button"
-                  className={`btn btn-quiet copy-btn is-${copyState}`}
-                  onClick={handleCopy}
-                  disabled={!report}
-                  title="Copy a Discord-ready coach brief (markdown)"
-                  aria-live="polite"
-                >
-                  {copyState === 'copied' ? <Check size={14} /> : <Copy size={14} />} {COPY_LABELS[copyState]}
-                </button>
-                <button
-                  type="button"
-                  className={`btn btn-quiet copy-btn is-${linkState}`}
-                  onClick={handleCopyLink}
-                  title="Copy a link to this exact team, map, side and timeout bucket"
-                  aria-live="polite"
-                >
-                  {linkState === 'copied' ? <Check size={14} /> : <Link2 size={14} />} {LINK_LABELS[linkState]}
+              <nav className="journey" aria-label="Matchday workflow">
+                <div className="journey-tabs" role="tablist" aria-label="Matchday workflow steps">
+                  {JOURNEY.map((step, i) => (
+                    <button
+                      key={step.id}
+                      type="button"
+                      role="tab"
+                      className={`step ${JOURNEY.findIndex((x) => x.id === mode) > i ? 'is-done' : ''}`}
+                      aria-selected={mode === step.id}
+                      onClick={() => changeMode(step.id)}
+                    >
+                      <span className="step-num num">{step.num}</span>
+                      <span className="step-text">
+                        <b>{step.label}</b>
+                        <small>{step.hint}</small>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+                <button type="button" className="step step-link" onClick={openDossier} title="Open the printable A4 dossier">
+                  <span className="step-num num">04</span>
+                  <span className="step-text">
+                    <b>
+                      Dossier <ArrowUpRight size={12} aria-hidden="true" />
+                    </b>
+                    <small>A4 print</small>
+                  </span>
                 </button>
               </nav>
 
@@ -662,13 +718,23 @@ export function App() {
               )}
               {mode === 'execute' && (
                 <ExecutePanel
+                  report={report}
                   presets={presets}
+                  previews={previews}
+                  onApplyPreset={(p) => {
+                    setWaypoints(p.waypoints);
+                    setPace(p.pace);
+                    setFocusCallout(null);
+                  }}
                   waypoints={waypoints}
                   onSetWaypoints={setWaypoints}
                   pace={pace}
                   onPace={setPace}
                   result={stressResult}
                   pending={false}
+                  sim={sim}
+                  contacts={contacts}
+                  crossing={crossing}
                   focusCallout={focusCallout}
                   onFocus={setFocusCallout}
                 />
@@ -714,6 +780,21 @@ export function App() {
         onPlayingChange={setPlaying}
         speed={speed}
         onSpeed={setSpeed}
+        simT={simActive ? sim.t : null}
+        markers={
+          mode === 'execute'
+            ? contacts.map((c) => {
+                const kind = stressResult?.hazards[c.index]?.kind;
+                return {
+                  t: c.t,
+                  n: c.index + 1,
+                  tone: kind === 'OPERATOR_ZONE' ? 'threat' : kind === 'OP_SYNC_UTILITY' ? 'tell' : 'ink',
+                  met: crossing.crossed.has(c.index),
+                  live: crossing.live.has(c.index),
+                };
+              })
+            : []
+        }
       />
 
       <CommandPalette

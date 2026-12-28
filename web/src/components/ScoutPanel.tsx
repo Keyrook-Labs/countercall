@@ -49,11 +49,13 @@ export const ScoutPanel: React.FC<Props> = ({ report, matchup, matchupStatus, sq
                   <span className="brief-tag">{c.tag.toLowerCase()}</span>
                   <span className="brief-head">{c.headline}</span>
                   <span className="brief-action">{c.action}</span>
-                  <span className="brief-evidence">{c.evidence}</span>
-                  <span className="brief-chips">
-                    <span className="chip">{c.confidence.toLowerCase()}</span>
-                    <span className={`chip ${wf.validated ? 'chip-valid' : ''}`} title={c.repeatability}>
-                      {wf.label}
+                  <span className="brief-well">
+                    <span className="brief-evidence">{c.evidence}</span>
+                    <span className="brief-chips">
+                      <span className="chip">{c.confidence.toLowerCase()}</span>
+                      <span className={`chip ${wf.validated ? 'chip-valid' : ''}`} title={c.repeatability}>
+                        {wf.label}
+                      </span>
                     </span>
                   </span>
                 </span>

@@ -19,7 +19,7 @@ A tactical timeout lasts 60 seconds. A coach needs to know where the Operator is
 - **Timeout mode.** Nine round states (buy tier, momentum, clutch, saved Operator). A High Op alert fires only when the whole 95% interval clears the map-side baseline.
 - **60-second timeout clock.** Real tactical timeouts last 60s, so the clock splits the talk into `00–15s` Op alert, `15–35s` utility counter and `35–55s` execute call, each read from recorded fields with `n` and a Wilson CI. It turns amber for the final 10s.
 - **Shareable view link.** Team, map, side and timeout bucket live in the URL. One click copies the link for Discord; unknown values fall back to defaults.
-- **Execute stress-test.** Draw a route and pace. See each historical hazard and the integer penalty it costs.
+- **Execute stress-test.** Pick a preset or draw a route, then play it against the round clock. Each historical hazard lights up with its integer penalty, over the Operator's recorded sightlines.
 - **Map Pool Op-Threat Board.** Op rate by map and side, with Newcombe 95% intervals for head-to-head differences.
 - **2D round replay, printable A4 dossier and a copyable brief.**
 
@@ -31,7 +31,7 @@ On Haven defense, Cloud9 fields an Operator in 30 of 81 rounds (37%, 95% CI 27�
 
 Python streams the official GRID feeds and `val-ability-supplements` into a local SQLite cache. FastAPI serves reports to a React and TypeScript console. The public preview is built from an invented league run through the same analytics, so no GRID data is redistributed.
 
-84 automated tests: 34 in pytest (ingest, statistics, API, stress-test, license boundary) and 50 in Vitest (golden Python ↔ TypeScript parity, dossier, timeout clock, permalink, license boundary).
+104 automated tests: 36 in pytest (ingest, statistics, API, stress-test, sightlines, license boundary) and 68 in Vitest (golden Python ↔ TypeScript parity, execute playback, dossier, timeout clock, permalink, license boundary).
 
 ![Architecture](https://raw.githubusercontent.com/Keyrook-Labs/countercall/main/docs_dev/architecture.svg)
 
