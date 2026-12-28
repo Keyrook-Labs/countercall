@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Check, Copy, Printer } from 'lucide-react';
 import type { TeamItem } from '../types';
 import { isAbortError } from '../api';
+import { COPY_LABELS, createCopyFeedback, writeClipboard, type CopyState } from '../brief';
 import { loadDossier, type Dossier, type DossierParams, type DossierSide, type DossierTimeoutCell } from '../dossier';
 import { ciRange, pct, sideShort } from '../format';
 import { TacticalMap } from './TacticalMap';
@@ -90,7 +91,10 @@ const Cell: React.FC<{ c: DossierTimeoutCell | null }> = ({ c }) =>
 export const DossierView: React.FC<Props> = ({ params, teams, isDemo, onBack }) => {
   const [dossier, setDossier] = useState<Dossier | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [copyState, setCopyState] = useState<CopyState>('idle');
+  const copyFeedback = useRef<ReturnType<typeof createCopyFeedback> | null>(null);
+  if (!copyFeedback.current) copyFeedback.current = createCopyFeedback(setCopyState);
+  useEffect(() => () => copyFeedback.current?.dispose(), []);
   const paramsKey = `${params.teamId}|${params.maps.join(',')}|${params.vsTeamId ?? ''}`;
 
   useEffect(() => {
@@ -109,10 +113,7 @@ export const DossierView: React.FC<Props> = ({ params, teams, isDemo, onBack }) 
 
   const copyBrief = () => {
     if (!dossier) return;
-    navigator.clipboard?.writeText(dossier.discordBrief).then(() => {
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1600);
-    });
+    void copyFeedback.current?.copy(dossier.discordBrief, writeClipboard);
   };
 
   return (
@@ -122,8 +123,8 @@ export const DossierView: React.FC<Props> = ({ params, teams, isDemo, onBack }) 
           <ArrowLeft size={14} /> Back to console
         </button>
         <span className="spacer" />
-        <button type="button" className="btn" onClick={copyBrief} disabled={!dossier}>
-          {copied ? <Check size={14} /> : <Copy size={14} />} {copied ? 'Copied' : 'Copy Discord brief'}
+        <button type="button" className="btn" onClick={copyBrief} disabled={!dossier} aria-live="polite">
+          {copyState === 'copied' ? <Check size={14} /> : <Copy size={14} />} {copyState === 'idle' ? 'Copy Discord brief' : COPY_LABELS[copyState]}
         </button>
         <button type="button" className="btn btn-primary" onClick={() => window.print()} disabled={!dossier}>
           <Printer size={14} /> Print / PDF
@@ -174,7 +175,7 @@ export const DossierView: React.FC<Props> = ({ params, teams, isDemo, onBack }) 
                   ))}
                 </tbody>
               </table>
-              <p className="dz-foot">"lift" = CI lower bound above that side's all-rounds baseline (n ≥ 4).</p>
+              <p className="dz-foot">"lift" = CI lower bound above that side's all-rounds baseline (n ≥ 4).</p>
 
               <h2 className="dz-h2">Top Op holders</h2>
               {p.holders.length === 0 ? (
@@ -189,7 +190,7 @@ export const DossierView: React.FC<Props> = ({ params, teams, isDemo, onBack }) 
                         </td>
                         <td>{sideShort(h.side)}</td>
                         <td className="cap">{h.weapon}</td>
-                        <td className="num">{h.rounds} rds</td>
+                        <td className="num">{h.rounds} {h.rounds === 1 ? 'rd' : 'rds'}</td>
                         <td className="num">
                           WR {pct(h.roundWinCI.rate)} <small>{ciRange(h.roundWinCI)}</small>
                         </td>

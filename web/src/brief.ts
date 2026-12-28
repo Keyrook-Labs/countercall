@@ -1,5 +1,5 @@
-import type { TeamMapReport, TimeoutBucket, WalkForwardResult } from './types';
-import { ciRange, ciText, dropsBelow, liftsAbove, pct, secs, shortTeam, sideShort } from './format';
+import type { CounterCard, StressTestResult, TeamMapReport, TimeoutBucket, WalkForwardResult } from './types';
+import { ciRange, ciText, dropsBelow, liftsAbove, money, pct, plural, secs, shortTeam, sideShort, timingWindow, titleCase } from './format';
 
 export interface Situation {
   key: string;
@@ -92,29 +92,151 @@ export function wfForTag(report: TeamMapReport, tag: string): WalkForwardResult 
   return null;
 }
 
-export function scoutBriefMarkdown(report: TeamMapReport): string {
+export function wfScore(wf: WalkForwardResult | null | undefined): string {
+  if (!wf || wf.evaluatedSeries === 0) return 'Walk-forward: no prior series to test';
+  const ci = wf.top2Wilson;
+  const status = wf.status.replace(/_/g, ' ').toLowerCase();
+  return `Walk-forward top-2 ${wf.top2Hits}/${wf.evaluatedSeries} next series (95% CI ${ciRange(ci)}) · ${status}`;
+}
+
+/** Timing window, anchor and utility tell for a counter card, each taken from a recorded field or omitted. */
+export function cardDetails(report: TeamMapReport, card: CounterCard): string[] {
+  const anchor = card.focusCallout;
+  const out: string[] = [];
+  const opSpot = anchor ? report.operatorSpots.find((s) => s.callout === anchor) : undefined;
+  // Several abilities can share a callout: prefer the one the card names.
+  const atAnchor = anchor ? report.utilitySpots.filter((s) => s.callout === anchor) : [];
+  const utilSpot = atAnchor.find((s) => card.headline.includes(s.abilityLabel)) ?? atAnchor[0];
+  const window = opSpot
+    ? timingWindow(opSpot.p25T, opSpot.p75T, opSpot.medianT)
+    : utilSpot
+      ? timingWindow(utilSpot.p25T, utilSpot.p75T, utilSpot.medianT)
+      : null;
+  const where = [window ? `Window ${window}` : null, anchor ? `Anchor ${anchor}` : null].filter(Boolean);
+  if (where.length) out.push(where.join(' · '));
+  const sync = anchor
+    ? report.pairedUtilitySyncs.find((p) => p.linkedOpCallout === anchor) ??
+      report.pairedUtilitySyncs.find((p) => p.callout === anchor)
+    : undefined;
+  if (sync) {
+    const t = secs(sync.medianT);
+    out.push(
+      `Tell ${titleCase(sync.agent)} ${sync.abilityLabel} @ ${sync.callout}${t ? ` ~${t}` : ''} (${pct(sync.shareOfOpRounds)} of Op rounds, n=${sync.count})`
+    );
+  }
+  return out;
+}
+
+export interface BriefContext {
+  mode: 'scout' | 'timeout' | 'execute';
+  timeoutKey?: string;
+  stress?: StressTestResult | null;
+  synthetic?: boolean;
+}
+
+/** Discord / coach-channel markdown card. Every number carries its sample size and Wilson 95% CI. */
+export function coachBriefMarkdown(report: TeamMapReport, ctx: BriefContext): string {
   const op = report.operatorProfile;
-  const lines = [
-    `**${shortTeam(report.team.name)} · ${report.map.name} ${sideShort(report.side)}**`,
-    `n=${report.sample.roundsCount} rounds · ${report.sample.gamesCount} maps · ${report.sample.seriesCount} series`,
-    `Op rate ${ciText(op.opRateCI)}`,
-    '',
-    ...report.counterCards.map((c, i) => {
-      const wf = wfChip(wfForTag(report, c.tag));
-      return `${i + 1}. **${c.headline}**\n   ${c.action}\n   _${c.evidence} · ${c.confidence} · ${wf.label}_`;
-    }),
-  ];
+  const s = report.sample;
+  const team = shortTeam(report.team.name);
+  const lines: string[] = [`## CounterCall brief · ${team} · ${report.map.name} ${sideShort(report.side)}`];
+  if (ctx.synthetic) lines.push('> Synthetic demo data, not real match results');
+  lines.push(
+    `**Sample** n=${s.roundsCount} rounds · ${plural(s.gamesCount, 'map')} · ${plural(s.seriesCount, 'series', 'series')} (${s.confidenceTier.toLowerCase()})`,
+    `**Op rate** ${ciText(op.opRateCI)}`,
+    `**Op round WR** ${ciText(op.opRoundWinCI)} vs **rifle WR** ${ciText(op.nonOpFullBuyWinCI)}`
+  );
+  const buy = op.operatorRounds > 0 ? money(op.medianTeamLoadoutOnOp) : null;
+  if (buy) lines.push(`**Median Op buy** ${buy} team loadout`);
+
+  lines.push('', '### Top counter-calls');
+  const cards = report.counterCards.slice(0, 3);
+  if (cards.length === 0) lines.push('_No counter-call clears the evidence bar for this map side._');
+  cards.forEach((c, i) => {
+    lines.push(`${i + 1}. **${c.headline}**`, `   ${c.action}`);
+    for (const d of cardDetails(report, c)) lines.push(`   ${d}`);
+    lines.push(`   _${c.evidence} · ${c.confidence.toLowerCase()} · ${wfScore(wfForTag(report, c.tag))}_`);
+  });
+
+  if (ctx.mode === 'timeout' && ctx.timeoutKey) {
+    const bucket = report.timeoutBuckets?.[ctx.timeoutKey];
+    const sit = TIMEOUT_SITUATIONS.find((x) => x.key === ctx.timeoutKey);
+    const label = sit?.label ?? ctx.timeoutKey;
+    lines.push('', `### Timeout call · ${label}`);
+    if (!bucket) {
+      lines.push(`_No ${label.toLowerCase()} bucket for this map side._`);
+    } else {
+      const call = timeoutCall(bucket, report.timeoutBuckets?.all, label);
+      lines.push(
+        `**${call.headline}**`,
+        `n=${bucket.rounds} rounds · ${bucket.seriesCount} series · round WR ${ciText(bucket.winCI)}`,
+        ...call.lines.map((l) => `- ${l}`)
+      );
+    }
+  }
+
+  if (ctx.mode === 'execute') {
+    const r = ctx.stress;
+    lines.push('', '### Execute exposure');
+    if (!r) {
+      lines.push('_No route scored yet._');
+    } else {
+      lines.push(
+        `**Exposure index (heuristic)** ${r.exposureIndex ?? 'n/a'} · ${r.verdictLabel}`,
+        `${r.waypointsCount}-point route at T+${r.executePaceSec}s · safety score ${r.penaltyFormula}`,
+        ...r.hazards.slice(0, 3).map((h, i) => `${i + 1}. ${h.title} → ${h.counterAction}`)
+      );
+    }
+  }
+
+  lines.push('', '_Wilson 95% CIs · walk-forward = next-series top-2 hit rate · utility shown as cast origin & aim ray, not landing spots_');
   return lines.join('\n');
 }
 
-export function timeoutMarkdown(report: TeamMapReport, situationKey: string): string | null {
-  const bucket = report.timeoutBuckets?.[situationKey];
-  if (!bucket) return null;
-  const sit = TIMEOUT_SITUATIONS.find((s) => s.key === situationKey);
-  const call = timeoutCall(bucket, report.timeoutBuckets?.all, sit?.label ?? situationKey);
-  return [
-    `**Timeout · ${sit?.label ?? situationKey} · ${shortTeam(report.team.name)} ${report.map.name} ${sideShort(report.side)}**`,
-    `Op ${ciText(bucket.opProbCI)} · round WR ${pct(bucket.winCI.rate)} (${bucket.winCI.k}/${bucket.winCI.n})`,
-    call.text,
-  ].join('\n');
+export type CopyState = 'idle' | 'copied' | 'failed';
+export const COPY_CONFIRM_MS = 1800;
+export const COPY_LABELS: Record<CopyState, string> = { idle: 'Copy', copied: 'Copied brief', failed: 'Copy failed' };
+
+/** Copy with a timed confirmation. Each copy restarts the timer, so the label never flips back early. */
+export function createCopyFeedback(onState: (s: CopyState) => void, ms = COPY_CONFIRM_MS) {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const arm = (state: CopyState) => {
+    if (timer) clearTimeout(timer);
+    onState(state);
+    timer = setTimeout(() => {
+      timer = null;
+      onState('idle');
+    }, ms);
+  };
+  return {
+    async copy(text: string, write: (t: string) => Promise<void>): Promise<boolean> {
+      try {
+        await write(text);
+        arm('copied');
+        return true;
+      } catch {
+        arm('failed');
+        return false;
+      }
+    },
+    dispose() {
+      if (timer) clearTimeout(timer);
+      timer = null;
+    },
+  };
+}
+
+/** Async Clipboard API when available (secure context); textarea fallback for plain-http LAN hosts. */
+export async function writeClipboard(text: string): Promise<void> {
+  if (navigator.clipboard?.writeText) return navigator.clipboard.writeText(text);
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.setAttribute('readonly', '');
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  const ok = document.execCommand('copy');
+  ta.remove();
+  if (!ok) throw new Error('copy rejected');
 }

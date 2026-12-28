@@ -2,8 +2,8 @@
 
 **Category:** 1, VALORANT tactical scouting (VALORANT / Game Changers)
 **Bonus:** Best AI-Powered Workflow Story
-**Demo:** https://bazzil29.github.io/countercall/ (no login, synthetic data)
-**Repository:** https://github.com/bazzil29/countercall (MIT)
+**Demo:** https://keyrook-labs.github.io/countercall/ (no login, synthetic data)
+**Repository:** https://github.com/Keyrook-Labs/countercall (MIT)
 **Tagline:** Operator tendencies, utility tells and timeout calls for Cloud9 coaches, with the evidence attached.
 
 ---
@@ -29,14 +29,14 @@ On Haven defense, Cloud9 fields an Operator in 30 of 81 rounds (37%, 95% CI 27â€
 
 Python streams the official GRID feeds and `val-ability-supplements` into a local SQLite cache. FastAPI serves reports to a React and TypeScript console. The public preview is built from an invented league run through the same analytics, so no GRID data is redistributed.
 
-![Architecture](https://raw.githubusercontent.com/bazzil29/countercall/main/docs_dev/architecture.svg)
+![Architecture](https://raw.githubusercontent.com/Keyrook-Labs/countercall/main/docs_dev/architecture.svg)
 
 ## JetBrains tools
 
 - A JetBrains project with run configurations for the API, the web app and the test suite.
 - JetBrains Air alongside CLI coding agents, with separate streams for ingest, statistics and UI.
 
-The full story, including six bugs our checks caught, is in [JETBRAINS_AI_WORKFLOW.md](https://github.com/bazzil29/countercall/blob/main/docs_dev/JETBRAINS_AI_WORKFLOW.md).
+The full story, including six bugs our checks caught, is in [JETBRAINS_AI_WORKFLOW.md](https://github.com/Keyrook-Labs/countercall/blob/main/docs_dev/JETBRAINS_AI_WORKFLOW.md).
 
 ## Measured results
 

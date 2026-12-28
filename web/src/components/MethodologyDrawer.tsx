@@ -114,7 +114,7 @@ export const MethodologyDrawer: React.FC<Props> = ({ open, onClose, overview, be
           {metaRows.length === 0 ? (
             <p className="muted">League map-meta rates are not exposed by this backend build.</p>
           ) : (
-            <table className="table table-compact">
+            <table className="table table-compact table-meta">
               <thead>
                 <tr>
                   <th>Map</th>
@@ -128,10 +128,10 @@ export const MethodologyDrawer: React.FC<Props> = ({ open, onClose, overview, be
                   <tr key={row.map}>
                     <td className="display-cell">{titleCase(row.map)}</td>
                     <td>
-                      <CiWhisker ci={row.opRateCI} tone="neutral" label="League Op rate" />
+                      <CiWhisker ci={row.opRateCI} tone="neutral" width={44} label="League Op rate" />
                     </td>
                     <td>
-                      <CiWhisker ci={teamCI} baseline={row.opRateCI.rate} tone="threat" label="Team Op rate" />
+                      <CiWhisker ci={teamCI} baseline={row.opRateCI.rate} tone="threat" width={44} label="Team Op rate" />
                     </td>
                     <td className="num">
                       {lift !== null ? `${lift.toFixed(2)}×` : '—'}

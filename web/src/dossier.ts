@@ -1,6 +1,6 @@
 import { fetchReport, fetchTeamMaps } from './api';
 import { TIMEOUT_SITUATIONS, timeoutCall, type TimeoutCall } from './brief';
-import { ciRange, ciText, liftsAbove, pct, shortTeam, sideShort, titleCase } from './format';
+import { ciRange, ciText, liftsAbove, pct, plural, shortTeam, sideShort, titleCase } from './format';
 import type { SniperHolder, TeamItem, TeamMapReport, WilsonCI } from './types';
 
 export const SYNTHETIC_WATERMARK = 'SYNTHETIC DEMO · NOT REAL MATCH DATA';
@@ -116,7 +116,7 @@ function composeSide(side: 'defender' | 'attacker', report: TeamMapReport | null
     side,
     available: true,
     report,
-    sampleLine: `n=${s.roundsCount} rounds · ${s.gamesCount} maps · ${s.seriesCount} series`,
+    sampleLine: `n=${s.roundsCount} rounds · ${plural(s.gamesCount, 'map')} · ${plural(s.seriesCount, 'series', 'series')}`,
     opRateCI: report.operatorProfile.opRateCI,
     topSpots: report.operatorSpots.slice(0, 3).map((o, i) => ({
       rank: i + 1,

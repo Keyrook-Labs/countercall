@@ -1107,6 +1107,13 @@ kbd {
   gap: 6px;
 }
 
+.exec-actions {
+  display: flex;
+  gap: 2px;
+  margin-left: auto;
+  white-space: nowrap;
+}
+
 .pace {
   display: flex;
   align-items: center;
@@ -2262,6 +2269,28 @@ kbd {
   font-size: var(--t12);
   font-weight: 600;
   color: var(--ink-2);
+}
+
+.table-meta {
+  width: 100%;
+  table-layout: fixed;
+}
+
+.table-meta th:first-child {
+  width: 64px;
+}
+
+.table-meta th:last-child {
+  width: 92px;
+}
+
+.table-meta .ciw {
+  flex-wrap: wrap;
+  gap: 2px 6px;
+}
+
+.table-meta .ciw-readout small {
+  display: block;
 }
 
 .md-dl {

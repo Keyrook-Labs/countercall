@@ -2,8 +2,7 @@
   <configuration default="false" name="Pytest Suite" type="tests" factoryName="py.test">
     <module name="countercall" />
     <option name="WORKING_DIRECTORY" value="$PROJECT_DIR$" />
-    <option name="_new_target" value="&quot;$PROJECT_DIR$/tests&quot;" />
-    <option name="_new_targetType" value="&quot;PATH&quot;" />
+    <option name="ADDITIONAL_ARGS" value="-v" />
     <method v="2" />
   </configuration>
 </component>

@@ -47,13 +47,14 @@ export const ExecutePanel: React.FC<Props> = ({
               {p.label}
             </button>
           ))}
-          <span className="spacer" />
+          <span className="exec-actions">
           <button type="button" className="btn btn-quiet" disabled={!waypoints.length} onClick={() => onSetWaypoints(waypoints.slice(0, -1))}>
             <RotateCcw size={13} /> Undo
           </button>
           <button type="button" className="btn btn-quiet" disabled={!waypoints.length} onClick={() => onSetWaypoints([])}>
             <Trash2 size={13} /> Clear <span className="num">{waypoints.length}</span>
           </button>
+          </span>
         </div>
         <label className="pace">
           <span>Hit pace</span>
@@ -93,7 +94,7 @@ export const ExecutePanel: React.FC<Props> = ({
               <span className="exposure-verdict">{result.verdictLabel}</span>
             </div>
             <div className="formula-row">
-              <span className="muted">Route score</span>
+              <span className="muted" title="Exposure index = 100 − safety score">Safety score</span>
               <code className="formula num">{result.penaltyFormula}</code>
             </div>
             <p className="note">

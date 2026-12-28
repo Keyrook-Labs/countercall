@@ -66,3 +66,25 @@ export function dropsBelow(ci: WilsonCI | null | undefined, baselineRate: number
   if (!ci || ci.n === 0 || baselineRate === null || baselineRate === undefined) return false;
   return ci.high < baselineRate;
 }
+
+export function money(v: number | null | undefined): string | null {
+  if (v === null || v === undefined || Number.isNaN(v) || v <= 0) return null;
+  return `$${Math.round(v).toLocaleString('en-US')}`;
+}
+
+/** Interquartile timing window from recorded percentiles, e.g. "T+11.2–12.1s (median 11.7s)". */
+export function timingWindow(
+  p25: number | null | undefined,
+  p75: number | null | undefined,
+  median: number | null | undefined
+): string | null {
+  const m = secs(median);
+  const lo = secs(p25);
+  const hi = secs(p75);
+  if (lo && hi && lo !== hi) return `T+${lo.slice(0, -1)}–${hi}${m ? ` (median ${m})` : ''}`;
+  return m ? `T+${m}` : null;
+}
+
+export function plural(n: number, one: string, many = `${one}s`): string {
+  return `${n} ${n === 1 ? one : many}`;
+}

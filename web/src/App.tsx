@@ -15,7 +15,7 @@ import {
   reportMatches,
   runStressTest,
 } from './api';
-import { TIMEOUT_SITUATIONS, scoutBriefMarkdown, timeoutMarkdown } from './brief';
+import { COPY_LABELS, TIMEOUT_SITUATIONS, coachBriefMarkdown, createCopyFeedback, writeClipboard, type CopyState } from './brief';
 import { buildDossierHash, parseDossierHash } from './dossier';
 import { shortTeam } from './format';
 import { buildPresetRoutes } from './presets';
@@ -137,7 +137,10 @@ export function App() {
   const [palette, setPalette] = useState<null | 'scout' | 'squad'>(null);
   const [poolOpen, setPoolOpen] = useState(false);
   const [methodOpen, setMethodOpen] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [copyState, setCopyState] = useState<CopyState>('idle');
+  const copyFeedback = useRef<ReturnType<typeof createCopyFeedback> | null>(null);
+  if (!copyFeedback.current) copyFeedback.current = createCopyFeedback(setCopyState);
+  useEffect(() => () => copyFeedback.current?.dispose(), []);
 
   useEffect(() => {
     const onHash = () => setHash(window.location.hash);
@@ -334,26 +337,13 @@ export function App() {
     setHash('');
   };
 
-  const copyText = (): string | null => {
-    if (!report) return null;
-    if (mode === 'scout') return scoutBriefMarkdown(report);
-    if (mode === 'timeout') return timeoutMarkdown(report, timeoutKey);
-    if (!stressResult) return null;
-    return [
-      `**Execute check · ${shortTeam(report.team.name)} ${report.map.name} ${side === 'defender' ? 'DEF' : 'ATK'}**`,
-      `Exposure index (heuristic): ${stressResult.exposureIndex ?? 'n/a'} · ${stressResult.verdictLabel}`,
-      `Route score ${stressResult.penaltyFormula}`,
-      ...stressResult.hazards.slice(0, 4).map((h, i) => `${i + 1}. ${h.counterAction}`),
-    ].join('\n');
-  };
+  const copyText = (): string | null =>
+    report ? coachBriefMarkdown(report, { mode, timeoutKey, stress: stressResult, synthetic: isDemo }) : null;
 
   const handleCopy = () => {
     const text = copyText();
     if (!text) return;
-    navigator.clipboard?.writeText(text).then(() => {
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1600);
-    });
+    void copyFeedback.current?.copy(text, writeClipboard);
   };
 
   const keyHandler = useRef<(e: KeyboardEvent) => void>(() => undefined);
@@ -573,8 +563,15 @@ export function App() {
                   </button>
                 ))}
                 <span className="spacer" />
-                <button type="button" className="btn btn-quiet" onClick={handleCopy} disabled={!copyText()}>
-                  {copied ? <Check size={14} /> : <Copy size={14} />} {copied ? 'Copied' : 'Copy'}
+                <button
+                  type="button"
+                  className={`btn btn-quiet copy-btn is-${copyState}`}
+                  onClick={handleCopy}
+                  disabled={!report}
+                  title="Copy a Discord-ready coach brief (markdown)"
+                  aria-live="polite"
+                >
+                  {copyState === 'copied' ? <Check size={14} /> : <Copy size={14} />} {COPY_LABELS[copyState]}
                 </button>
               </nav>
 
