@@ -15,7 +15,7 @@ A tactical timeout lasts 60 seconds. A coach needs to know where the Operator is
 ## What it does
 
 - **Operator profiler.** Who holds it, at what team loadout, where it makes contact, on which maps.
-- **Op + utility sync.** Teammate casts that recur around the sniper's first contact, as live tells.
+- **Op + utility sync.** Finds recurring teammate casts within `±6.5s` of the sniper's first contact and also considers `0–15s` opening casts when first contact occurs by `22s`.
 - **Timeout mode.** Nine round states (buy tier, momentum, clutch, saved Operator). A High Op alert fires only when the whole 95% interval clears the map-side baseline.
 - **Execute stress-test.** Draw a route and pace. See each historical hazard and the integer penalty it costs.
 - **Map Pool Op-Threat Board.** Op rate by map and side, with Newcombe 95% intervals for head-to-head differences.
@@ -23,7 +23,7 @@ A tactical timeout lasts 60 seconds. A coach needs to know where the Operator is
 
 It combines the two suggested Category 1 blueprints: utility placement and Operator profiling.
 
-Example from the local corpus: on Haven defense, Cloud9 fields an Operator in 30 of 81 rounds (37%, 95% CI 27–48%) and in 62% of full buys, at a median team loadout of $4,680. OXY is the main holder. An Omen Dark Cover cast from C Site pairs with 7 of those 30 rounds.
+On Haven defense, Cloud9 fields an Operator in 30 of 81 rounds (37%, 95% CI 27–48%) and in 62% of full buys, at a median team loadout of $4,680. OXY is the main holder. An Omen Dark Cover cast from C Site pairs with 7 of those 30 rounds. The observed round win rates were 47% with an Operator (95% Wilson CI 30%–64%) and 39% on non-Op full buys (95% Wilson CI 19%–64%). The intervals overlap substantially, illustrating why CounterCall shows confidence intervals alongside the estimates.
 
 ## How we built it
 

@@ -20,7 +20,7 @@ from engine.analytics import (
     list_teams,
 )
 from engine.export_demo import export_static_demo_bundle
-from engine.ingest import SCHEMA_SQL, classify_circuit, classify_econ
+from engine.ingest import SCHEMA_SQL, classify_circuit, classify_econ, extract_series
 from engine.maps import ability_category, ability_label, load_maps, nearest_callout, view_to_uv_delta, world_to_uv
 from engine.stats import (
     SpatialPoint,
@@ -40,6 +40,93 @@ def syn_db(tmp_path_factory) -> pathlib.Path:
     p = tmp_path_factory.mktemp("syn") / "demo.sqlite"
     build_synthetic_db(p, seed=42)
     return p
+
+
+def test_extract_series_deduplicates_replayed_rounds(tmp_path, monkeypatch):
+    feed = tmp_path / "feed"
+    supplement = tmp_path / "supplement"
+    monkeypatch.setattr("engine.ingest.open_zst_text", lambda path: path.open(encoding="utf-8"))
+
+    def freeze(game_id, round_num, sniper_id):
+        return {
+            "type": "round-ended-freezetime",
+            "includesFullState": True,
+            "seriesState": {"games": [{
+                "id": game_id,
+                "map": {"name": "haven"},
+                "segments": [{"sequenceNumber": round_num}],
+                "teams": [
+                    {"id": "home", "side": "defender", "players": [
+                        {"id": sniper_id, "inventory": {"items": [{"id": "operator"}]}},
+                        {"id": "teammate"},
+                    ]},
+                    {"id": "away", "side": "attacker"},
+                ],
+            }]},
+        }
+
+    def cast(event_id, ability):
+        return {
+            "type": "player-used-ability",
+            "id": event_id,
+            "actor": {"id": "teammate"},
+            "target": {"id": ability},
+        }
+
+    def envelope(seconds, *events):
+        return json.dumps({
+            "occurredAt": f"2026-01-01T00:00:{seconds}Z",
+            "seriesId": "synthetic-series",
+            "events": events,
+        })
+
+    home_win = {"type": "team-won-round", "actor": {"id": "home"}}
+    away_win = {"type": "team-won-round", "actor": {"id": "away"}}
+    end = {"type": "game-ended-round"}
+    start_feed = {"type": "grid-started-feed"}
+    replay_freeze = freeze("replayed", 1, "new-sniper")
+    feed.write_text("\n".join([
+        envelope("00", freeze("rolled-back", 1, "old-sniper")),
+        envelope("01", cast("old", "spycam")),
+        envelope("02", home_win, end),
+        envelope("03", {"type": "series-!started-game", "target": {"id": "rolled-back"}}),
+        envelope("04", freeze("rolled-back", 1, "old-sniper")),
+        envelope("05", home_win, end),
+        envelope("06", freeze("replayed", 1, "old-sniper")),
+        envelope("07", cast("old", "spycam")),
+        envelope("08", home_win, end),
+        envelope("09", start_feed, replay_freeze),
+        envelope("10.001", cast("new", "dark-cover")),
+        envelope("10.003", cast("new", "dark-cover")),
+        envelope("11", away_win, end),
+        envelope("11", away_win, end),
+        envelope("12", start_feed, replay_freeze),
+        envelope("13", end),
+        envelope("14", freeze("replayed", 2, "new-sniper")),
+        envelope("15", cast("new", "dark-cover")),
+        envelope("16", home_win, end),
+    ]), encoding="utf-8")
+    supplement.write_text("\n".join(json.dumps({
+        "grid_event_id": event_id,
+        "in_grid": True,
+        "interpolated": {"position": {"x": 0, "y": 0}, "view": {"x": 1, "y": 0}},
+    }) for event_id in ("old", "new")), encoding="utf-8")
+
+    result = extract_series(feed, supplement, {"rolled-back", "replayed"}, "", set())
+
+    assert [(r[1], r[4], r[5], r[8]) for r in result["rounds"]] == [
+        ("replayed", 1, "home", 0), ("replayed", 1, "away", 1),
+        ("replayed", 2, "home", 1), ("replayed", 2, "away", 0),
+    ]
+    assert [(r[1], r[4], r[5], r[8], r[28]) for r in result["snipers"]] == [
+        ("replayed", 1, "home", "new-sniper", 0),
+        ("replayed", 2, "home", "new-sniper", 1),
+    ]
+    assert [(r[1], r[4], r[7], r[10], r[13], r[24]) for r in result["casts"]] == [
+        ("replayed", 1, "teammate", "dark-cover", 1.0, 0),
+        ("replayed", 2, "teammate", "dark-cover", 1.0, 1),
+    ]
+    assert len(json.loads(result["snipers"][0][29])) == 1
 
 
 class TestStats:

@@ -25,7 +25,7 @@ Excluding `.cache/` keeps the IDE from indexing a SQLite file of about 450 MB. `
 
 We used JetBrains Air alongside CLI coding agents and split the work into three streams with narrow contracts between them:
 
-1. **Data contract and ingest.** Streaming `.zst` parser, session resets, rolled-back maps, and the event-ID join to `val-ability-supplements`. Output: a SQLite schema.
+1. **Data contract and ingest.** Streaming `.zst` parser, session resets, rolled-back maps, and the event-ID join to `val-ability-supplements`. The SQLite output records teammate casts eligible for Op sync within `±6.5s` of the sniper's first contact, plus `0–15s` opening casts when first contact occurs by `22s`.
 2. **Statistics.** Wilson and Newcombe intervals, deterministic spatial clustering, aim coherence and chronological walk-forward. Input: the schema. Output: a JSON report.
 3. **Coach UI and license boundary.** Tactical map, round replay, timeout and execute tools, and a synthetic bundle for the public preview. Input: the JSON report, typed in `web/src/types.ts`.
 
@@ -45,7 +45,7 @@ We used JetBrains Air alongside CLI coding agents and split the work into three 
 
 **2. Wilson upper bound of `0.9999999999999999`.** A `pytest` edge case for `k == n` failed on floating-point error. `engine/stats.py` now returns exactly `1.0` at `k == n` and `0.0` at `k == 0`.
 
-**3. Slow ingest.** Profiling showed 121 s per 100 series, mostly `json.loads()` on events the analytics never read. A substring pre-filter before parsing plus `ProcessPoolExecutor` brought the full 817-series build to 262.6 s (recorded in the cache's `metadata` table). At the old rate the build would have taken about 16.5 minutes, so the gain is about 3.8×.
+**3. Slow ingest.** Profiling showed 121s per 100 series, mostly `json.loads()` on events the analytics never read. A substring pre-filter before parsing plus `ProcessPoolExecutor` brought the full 817-series build to **262.6s** (recorded in the cache's `metadata` table), a **~3.8× speedup** over the **~16.5 min** extrapolated from the previous ingest rate.
 
 **4. Python and TypeScript rounding drift.** An out-of-window Operator hazard is worth 70% of its base penalty. For a base of 15 that is 10.5: Python's `round()` gives 10 and JavaScript's `Math.round()` gives 11. Both engines now use integer floor (`(base * 7) // 10` and `Math.floor((base * 7) / 10)`), and `tests/golden_stress_test.json` is asserted by both `pytest` and `vitest`.
 

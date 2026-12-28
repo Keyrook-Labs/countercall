@@ -667,7 +667,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
                   const emph = emphasisCallouts.includes(op.callout);
                   const hovered = hud?.kind === 'op' && hud.idx === idx;
                   const showTag = idx < 2 && !hovered;
-                  const tagText = `${op.callout}`;
+                  const tagText = op.callout;
                   const tagW = tagText.length * 6.4 + 28;
                   const tag = showTag ? placeLabel(cx, cy, r, tagW, op.u > 0.6) : null;
                   const node: HudNode = { kind: 'op', idx, spot: op };
@@ -687,7 +687,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
                       {tag && (
                         <text className="op-tag" x={tag.x} y={tag.y}>
                           {tagText}
-                          <tspan className="num" dx="5">
+                          <tspan className="op-tag-count num" dx="5">
                             {op.count}
                           </tspan>
                         </text>

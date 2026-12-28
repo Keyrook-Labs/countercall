@@ -35,7 +35,7 @@ Rather than inventing noisy ballistic landing estimates, CounterCall:
 
 ## 4. Signature Innovation: Operator + Utility Sync (`±6.5s`)
 
-For every Operator/Outlaw round, CounterCall anchors on the sniper's first combat contact (`kill` / `damage` / early ability) and pairs all teammate utility casts within `±6.5s` (or within the `0–15s` opening window for early holds). Recurring `(teammate agent, ability, cast callout)` tuples surface as **live tactical tells**: e.g., when a controller smoke or initiator flash from a specific callout reliably precedes an Operator line on a defender full buy.
+CounterCall pairs teammate utility casts within `±6.5s` of the sniper's first recorded contact. When first contact occurs by `22s`, casts in the `0–15s` opening window also qualify. The ingest uses the recorded sniper action as its anchor, which can include an early ability, and uses `12s` when there is no recorded action. It keeps up to five qualifying casts closest to the anchor. Recurring `(teammate agent, ability, cast callout)` tuples surface as **live tactical tells**.
 
 ---
 
@@ -52,6 +52,8 @@ Every percentage shown to a coach includes:
 - **Sample size (`n` rounds and distinct series count)** and a reliability badge (`HIGH n≥15`, `MEDIUM n≥6`, `LOW n≥3`, `EXPLORATORY n<3`).
 - **Exact 95% Wilson score confidence intervals** (`engine/stats.py`) rather than misleading raw percentages on small samples.
 - **Chronological Walk-Forward Repeatability:** For every `(team, map, side)` cohort with ≥3 series ordered strictly by `scheduled_start`, CounterCall predicts the top-2 Operator callouts and top-2 opening utility `(ability @ callout)` patterns using **only strictly prior series** and measures exact out-of-sample hit rate on the next unseen series against a random top-2 baseline.
+
+On Haven defense, Cloud9's observed round win rate was **47% with an Operator** (95% Wilson CI **30%–64%**) and **39% on non-Op full buys** (95% Wilson CI **19%–64%**). The overlap illustrates why CounterCall displays the intervals alongside the point estimates.
 
 ---
 

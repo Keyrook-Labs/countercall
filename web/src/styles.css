@@ -32,6 +32,7 @@
 
   --m-bg: var(--g1);
   --m-ink: var(--g4);
+  --m-label-stroke: var(--g0);
   --m-util: rgba(236, 232, 225, 0.72);
 }
 
@@ -401,6 +402,8 @@ kbd {
   gap: 2px;
   overflow-x: auto;
   scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 26px), transparent 100%);
+  mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 26px), transparent 100%);
 }
 
 .pool-strip::-webkit-scrollbar {
@@ -417,8 +420,8 @@ kbd {
   height: 34px;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 0 14px 0 8px;
+  gap: 6px;
+  padding: 0 9px 0 7px;
   background: transparent;
   border: 0;
   color: var(--ink-2);
@@ -440,7 +443,7 @@ kbd {
   display: flex;
   flex-direction: column;
   line-height: 1.1;
-  min-width: 44px;
+  min-width: 38px;
 }
 
 .pool-name b {
@@ -483,7 +486,7 @@ kbd {
 
 .pool-whiskers .ciw-readout {
   font-size: var(--t11);
-  min-width: 28px;
+  min-width: 24px;
 }
 
 /* CI whisker */
@@ -1271,8 +1274,16 @@ kbd {
   font-weight: 700;
   font-size: 22px;
   fill: var(--m-ink);
-  opacity: 0.85;
   pointer-events: none;
+}
+
+.tmap-site,
+.op-rank,
+.op-tag {
+  paint-order: stroke;
+  stroke: var(--m-label-stroke);
+  stroke-width: 3px;
+  stroke-linejoin: round;
 }
 
 .tmap-callout {
@@ -1370,17 +1381,12 @@ kbd {
   font-weight: 600;
   font-size: 13px;
   fill: var(--m-ink);
-  paint-order: stroke;
-  stroke: var(--m-bg);
-  stroke-width: 3px;
-  stroke-linejoin: round;
   pointer-events: none;
 }
 
-.op-tag .num {
+.op-tag-count {
   font-size: 11px;
-  font-weight: 500;
-  fill: var(--ink-3);
+  font-weight: 600;
 }
 
 .rseg {
@@ -1658,6 +1664,7 @@ kbd {
 .tmap--print {
   --m-bg: #ffffff;
   --m-ink: #15171c;
+  --m-label-stroke: var(--m-bg);
   --m-util: rgba(21, 23, 28, 0.6);
   height: auto;
 }
@@ -1686,7 +1693,7 @@ kbd {
   opacity: 0.7;
 }
 
-.tmap--print .op-tag .num {
+.tmap--print .op-tag-count {
   fill: #5d6068;
 }
 

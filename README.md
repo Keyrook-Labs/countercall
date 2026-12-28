@@ -5,7 +5,7 @@
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-Zero--Login%20Preview-00AEEF?style=flat-square)](https://bazzil29.github.io/countercall/)
 [![Category 1](https://img.shields.io/badge/Cloud9%20x%20JetBrains-Category%201%20VAL%2FGC-FF4655?style=flat-square)](https://cloud9.devpost.com/)
 [![JetBrains Tools](https://img.shields.io/badge/Built%20with-JetBrains%20Air%20%26%20IDE-6B57FF?style=flat-square)](docs_dev/JETBRAINS_AI_WORKFLOW.md)
-[![Tests](https://img.shields.io/badge/Tests-54%20Passing-2DD4A8?style=flat-square)](#run-tests)
+[![Tests](https://img.shields.io/badge/Tests-55%20Passing-2DD4A8?style=flat-square)](#run-tests)
 [![Spatial Honesty](https://img.shields.io/badge/Spatial-Cast%20Origin%20%2B%20Aim%20Ray-E5A93C?style=flat-square)](docs_dev/METHODOLOGY.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](LICENSE)
 
@@ -22,7 +22,7 @@ During a 60-second tactical timeout or pre-match prep, coaches cannot read 40 di
 1. **Where does their Operator anchor — and when can they afford it?**
    Tracks every `operator`, `outlaw`, and `marshal` round by player, agent, economy threshold (median & P25 team loadout), first-kill / first-death rate, Wilson 95% confidence interval, and clustered engagement callouts.
 2. **Which teammate utility sets up that Operator peek (`Op + Utility Sync`)?**
-   Joins GRID's `val-ability-supplements` (3D caster position + unit aim direction at exact cast millisecond) within `±6.5s` of sniper actions to expose recurring **live tells** (e.g., an early Omen smoke or Cypher Spycam that reliably signals an active sniper lane).
+   Uses GRID's `val-ability-supplements` (3D caster position and aim direction at cast time) to find recurring teammate casts within `±6.5s` of the sniper's first contact. When first contact occurs by `22s`, the `0–15s` opening casts also qualify.
 3. **What is the exact 15-second Tactical Timeout voice call for *this* round state?**
    Switches across 9 economy & momentum buckets (`Full Buy`, `Half / Force`, `Eco`, `Pistol`, `After Loss`, `After Win`, `Late / Clutch`, `Op Saved Prev`, `All Rounds`) with inline Wilson CI whiskers, firing a High-Op Alert only when the 95% CI lower bound strictly clears the map baseline (never over-reacting to thin samples).
 4. **Will our planned site execute run straight into their sniper or sentinel traps (`Execute Stress-Test`)?**
@@ -52,9 +52,10 @@ Reproducible on your local clone of `cloud9esports/stl-hackathon-2026-grid-start
 | **Next-Series Operator Spot Repeatability (Top-2)** | **52.8%** (`666/1,262` next-series across 470 cohorts) | 95% Wilson CI `50.0%–55.5%` · **+13.6 pp lift** vs prior-only hypergeometric chance (`39.2%`), **−7.1 pp** vs league map meta (`59.9%`) on thin team samples — directly motivating CounterCall's inline WF chips & CI whiskers |
 | **Next-Series Opening Utility Repeatability (Top-2)** | **87.5%** (`3,645/4,165` next-series across 1,146 cohorts) | 95% Wilson CI `86.5%–88.5%` · **+44.0 pp lift** vs prior-only hypergeometric chance (`43.5%`) & **+0.8 pp lift** over league map meta (`86.7%`) |
 | **Interactive Query Latency** | **13.0 ms median** report · **1.82 ms median** map pool | Live SQLite-backed FastAPI generation across 320 repeated map-pool queries on Apple Silicon |
+| **Full Corpus Ingest** | **262.6s** · **~3.8× speedup** | Compared with ~16.5 min extrapolated from the previous ingest rate |
 
 ### Real Cloud9 & Cloud9 GC Findings (Measured Locally)
-- **Cloud9 (VCT Americas, Haven Defender, `n = 81` rounds across 8 series):** Cloud9 fields an Operator on **37% of all defender rounds** (`30/81`, **62% of full buys**), primarily on **OXY (Jett: 25 rds, Neon: 5 rds)** with a median team loadout trigger of **\$4,680** and a **+7.8 pp round win-rate lift** vs non-Op full buys (`47%` vs `39%`). Omen **Dark Cover from C Site (~3s)** pairs with **23% of Op rounds (`n = 7`)**, while Cypher **Spycam at C Site (`n = 9`, 99% aim coherence)** anchors the opening setup.
+- **Cloud9 (VCT Americas, Haven Defender, `n = 81` rounds across 8 series):** Cloud9 fields an Operator on **37% of all defender rounds** (`30/81`, **62% of full buys**), primarily on **OXY (Jett: 25 rds, Neon: 5 rds)** with a median team loadout trigger of **\$4,680**. The observed round win rates were **47% with an Operator** (95% Wilson CI **30%–64%**) and **39% on non-Op full buys** (95% Wilson CI **19%–64%**). The intervals overlap substantially, illustrating why CounterCall displays confidence intervals alongside its estimates. Omen **Dark Cover from C Site (~3s)** pairs with **23% of Op rounds (`n = 7`)**, while Cypher **Spycam at C Site (`n = 9`, 99% aim coherence)** anchors the opening setup.
 - **Cloud9 GC (Game Changers, Haven & Lotus Defender):** **marceline (Neon)** leads defender Operator duties (`29%` Op rate on Haven Defender, `64%` Op round WR, `64%` sniper FK rate on Haven; `20%` Op rate on Lotus Defender, `64%` Op round WR with **\$5,390–\$5,530** loadout trigger), supported by repeatable early recon/setup casts (`Fade Prowler` / `Cypher Spycam`).
 
 ---
@@ -104,7 +105,7 @@ cd web && npm install && npm run build && cd ..
 ## Run Tests
 
 ```bash
-# Backend unit, statistical, map-pool, API, timeout, stress-test & license tests (33 tests)
+# Backend ingest, statistical, map-pool, API, timeout, stress-test & license tests (34 tests)
 .venv/bin/pytest -v
 
 # Frontend typecheck, golden parity, dossier, map-pool & license boundary tests (21 tests)

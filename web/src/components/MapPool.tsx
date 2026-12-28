@@ -35,11 +35,11 @@ export const MapPoolStrip: React.FC<StripProps> = ({ pool, selectedMap, side, on
             <span className="pool-whiskers">
               <span className={side === 'defender' ? 'is-side' : ''}>
                 <i>D</i>
-                <CiWhisker ci={m.defense.opRateCI} tone="threat" width={40} readout="rate" label="DEF Op rate" />
+                <CiWhisker ci={m.defense.opRateCI} tone="threat" width={34} readout="rate" label="DEF Op rate" />
               </span>
               <span className={side === 'attacker' ? 'is-side' : ''}>
                 <i>A</i>
-                <CiWhisker ci={m.attack.opRateCI} tone="threat" width={40} readout="rate" label="ATK Op rate" />
+                <CiWhisker ci={m.attack.opRateCI} tone="threat" width={34} readout="rate" label="ATK Op rate" />
               </span>
             </span>
           </button>

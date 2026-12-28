@@ -266,10 +266,7 @@ def extract_series(
                 if rec.get("in_grid") and rec.get("grid_event_id") and rec.get("interpolated"):
                     supp_by_event[rec["grid_event_id"]] = rec
 
-    rounds_out: list[tuple] = []
-    sniper_out: list[tuple] = []
-    casts_out: list[tuple] = []
-    replays_out: list[tuple] = []
+    completed_rounds: dict[tuple[str, int], tuple[bool, dict[str, list[tuple]]]] = {}
 
     # Per-round live accumulator (reset on round-ended-freezetime and finalized on team-won-round / game-ended-round)
     cur: Optional[dict] = None
@@ -290,12 +287,27 @@ def extract_series(
         if len(teams) != 2:
             cur = None
             return
+        round_key = (gid, rnum)
+        has_winner = winner_team_id in teams
+        previous = completed_rounds.get(round_key)
+        if previous and previous[0] and not has_winner:
+            # A partial duplicate must not overwrite a round with an explicit winner.
+            cur = None
+            return
+        rounds_out: list[tuple] = []
+        sniper_out: list[tuple] = []
+        casts_out: list[tuple] = []
+        replays_out: list[tuple] = []
         tids = list(teams.keys())
         opp_of = {tids[0]: tids[1], tids[1]: tids[0]}
 
-        # Index abilities by team for Op-utility sync detection (±6s around sniper first action or 0..18s opening)
+        # Use the same cast identity for paired utility and emitted rows.
+        casts = {
+            (c["player_id"], c["ability"], round(c["t_round"], 2)): c
+            for c in cur["casts"]
+        }
         team_casts: dict[str, list[dict]] = defaultdict(list)
-        for c in cur["casts"]:
+        for c in casts.values():
             team_casts[c["team_id"]].append(c)
 
         for tid, tinfo in teams.items():
@@ -331,7 +343,7 @@ def extract_series(
 
             # Finalize sniper records for this team
             for pid, sinfo in tinfo["snipers"].items():
-                # Find paired teammate utilities within [-6s, +6s] of sniper's first action (or first 18s opening)
+                # Pair within ±6.5s, plus opening casts through 15s when the anchor is at or before 22s.
                 anchor_t = sinfo["first_action_t"] if sinfo["first_action_t"] is not None else 12.0
                 paired = []
                 for c in team_casts.get(tid, []):
@@ -416,7 +428,7 @@ def extract_series(
                     )
 
         # Emit ability casts
-        for c in cur["casts"]:
+        for c in casts.values():
             tid = c["team_id"]
             tinfo = teams.get(tid)
             if not tinfo:
@@ -452,6 +464,13 @@ def extract_series(
                 )
             )
 
+        # Replace the whole round so a replay cannot leave behind stale players or casts.
+        completed_rounds[round_key] = (has_winner, {
+            "rounds": rounds_out,
+            "snipers": sniper_out,
+            "casts": casts_out,
+            "replays": replays_out,
+        })
         cur = None
 
     with open_zst_text(feed_path) as f:
@@ -773,12 +792,12 @@ def extract_series(
     if cur is not None:
         finalize_round(None)
 
-    return {
-        "rounds": rounds_out,
-        "snipers": sniper_out,
-        "casts": casts_out,
-        "replays": replays_out,
-    }
+    result = {key: [] for key in ("rounds", "snipers", "casts", "replays")}
+    for (gid, _), (_, records) in completed_rounds.items():
+        if gid not in rolled_back_games:
+            for key, rows in records.items():
+                result[key].extend(rows)
+    return result
 
 
 def _extract_worker(task: tuple) -> tuple[str, dict]:
