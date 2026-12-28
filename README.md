@@ -5,7 +5,7 @@
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-Zero--Login%20Preview-00AEEF?style=flat-square)](https://keyrook-labs.github.io/countercall/)
 [![Category 1](https://img.shields.io/badge/Cloud9%20x%20JetBrains-Category%201%20VAL%2FGC-FF4655?style=flat-square)](https://cloud9.devpost.com/)
 [![JetBrains Tools](https://img.shields.io/badge/Built%20with-JetBrains%20Air%20%26%20IDE-6B57FF?style=flat-square)](docs_dev/JETBRAINS_AI_WORKFLOW.md)
-[![Tests](https://img.shields.io/badge/Tests-63%20Passing-2DD4A8?style=flat-square)](#run-tests)
+[![Tests](https://img.shields.io/badge/Tests-84%20Passing-2DD4A8?style=flat-square)](#run-tests)
 [![Spatial Honesty](https://img.shields.io/badge/Spatial-Cast%20Origin%20%2B%20Aim%20Ray-E5A93C?style=flat-square)](docs_dev/METHODOLOGY.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](LICENSE)
 
@@ -14,6 +14,10 @@
 > **Built for Cloud9 × JetBrains: Sky's The Limit 2026 (Category 1: VALORANT / Game Changers)** — unifying both featured blueprints (*Utility Placement & Ability Analysis Engine* + *Operator Tendency & Sniper Profiler*) with **Tactical Timeout Mode**, **Interactive Execute Stress-Testing**, **2D Round Replay**, and strict **out-of-sample walk-forward validation**.
 
 ![CounterCall VCT Masters Scout Workbench with Operator Tendency Map, Utility-to-Op Sync, Tactical Timeout Mode & Execute Stress-Test](docs_dev/screenshot-scout.png)
+
+![CounterCall 60s Tactical Timeout Clock in the final 10s: OP ALERT, UTILITY COUNTER and EXECUTE CALL cadence strip with sample sizes and Wilson CIs](docs_dev/screenshot-timeout.png)
+
+**Shareable coach view:** every view syncs to the URL (`?team=SYN-AUR&map=split&side=defender&bucket=eco`), and **Copy view link** next to **Copy brief** puts that permalink on the clipboard for Discord. Unknown teams, maps, sides or buckets fall back to the defaults, and the `#/dossier` hash route is left untouched.
 
 ---
 
@@ -27,6 +31,7 @@ During a 60-second tactical timeout or pre-match prep, coaches cannot read 40 di
    Uses GRID's `val-ability-supplements` (3D caster position and aim direction at cast time) to find recurring teammate casts within `±6.5s` of the sniper's first contact. When first contact occurs by `22s`, the `0–15s` opening casts also qualify.
 3. **What is the exact 15-second Tactical Timeout voice call for *this* round state?**
    Switches across 9 economy & momentum buckets (`Full Buy`, `Half / Force`, `Eco`, `Pistol`, `After Loss`, `After Win`, `Late / Clutch`, `Op Saved Prev`, `All Rounds`) with inline Wilson CI whiskers, firing a High-Op Alert only when the 95% CI lower bound strictly clears the map baseline (never over-reacting to thin samples).
+   A **60s Tactical Timeout Clock** (`Start 60s Timeout` / `Pause` / `Reset`, keys `T` / `R`) paces the talk in three phases: **`00–15s · OP ALERT`** (Op read for the bucket with `n` and Wilson CI, plus the median Op-buy loadout), **`15–35s · UTILITY COUNTER`** (the most frequent paired teammate cast to bait or break, with its share of Op rounds and `n`), and **`35–55s · EXECUTE CALL`** (the lowest-exposure preset route at the current hit pace, scored by the same heuristic as the stress-test). The clock turns amber in the final 10s, and the live phase's callout is spotlighted on the map.
 4. **Will our planned site execute run straight into their sniper or sentinel traps (`Execute Stress-Test`)?**
    Click directly on the minimap (2–8 draggable waypoints) or fire a 1-click preset execute at any hit pace (`T+3s..T+90s`) on the unified **Round Clock (`0–100s`)** to compute a deterministic integer **Exposure Index (heuristic)** with exact transparent penalty arithmetic (`100 − 24 − 11 − 8 = 57`), per-segment exposure coloring, and bit-for-bit Python ↔ TypeScript parity verified by shared golden fixtures.
 5. **Where across their entire map pool is their Operator most dangerous — and can we print a 1-page matchday brief?**
@@ -110,7 +115,7 @@ cd web && npm install && npm run build && cd ..
 # Backend ingest, statistical, map-pool, API, timeout, stress-test & license tests (34 tests)
 .venv/bin/pytest -v
 
-# Frontend typecheck, golden parity, dossier, map-pool & license boundary tests (29 tests)
+# Frontend typecheck, golden parity, dossier, map-pool, timeout clock, permalink & license boundary tests (50 tests)
 cd web && npm run typecheck && npm test
 ```
 

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, Check, ChevronDown, Copy, FileText, LayoutGrid } from 'lucide-react';
+import { BookOpen, Check, ChevronDown, Copy, FileText, LayoutGrid, Link2 } from 'lucide-react';
 import {
   evaluateExecutePlanClient,
   fetchBenchmark,
@@ -30,6 +30,9 @@ import { RoundClock, type ReplaySpeed } from './components/RoundClock';
 import { ScoutPanel, type MatchupStatus } from './components/ScoutPanel';
 import { TacticalMap, type MapLayer } from './components/TacticalMap';
 import { TimeoutPanel } from './components/TimeoutPanel';
+import { useTimeoutClock } from './components/TimeoutClock';
+import { buildCadence } from './lib/timeoutCadence';
+import { buildViewLink, buildViewPath, parseViewSearch, resolveKnown, type ViewState } from './lib/urlState';
 import type {
   LeagueBenchmark,
   MapPoolResponse,
@@ -47,6 +50,7 @@ type Side = 'defender' | 'attacker';
 type Waypoints = [number, number][];
 
 const SQUAD_STORAGE_KEY = 'countercall.squad';
+const LINK_LABELS: Record<CopyState, string> = { idle: 'Copy view link', copied: 'Copied', failed: 'Copy failed' };
 
 /** Telemetry cell: headline rate as a large numeral, whisker and Wilson 95% CI + n underneath. */
 const TeleCI: React.FC<{ ci: WilsonCI; baseline?: number | null; tone?: WhiskerTone; label: string }> = ({
@@ -93,6 +97,10 @@ const BrandMark: React.FC = () => (
 );
 
 export function App() {
+  // Permalink requested on load (?team=&map=&side=&bucket=). Values are format-sanitized here and
+  // resolved against the loaded catalogue later; anything unknown falls back to the defaults.
+  const initialView = useRef<ViewState>(parseViewSearch(window.location.search));
+  const pendingMapRef = useRef<string | null>(initialView.current.map);
   const [hash, setHash] = useState<string>(() => window.location.hash);
   const [boot, setBoot] = useState<'loading' | 'ready' | 'error'>('loading');
   const [overview, setOverview] = useState<OverviewData | null>(null);
@@ -105,18 +113,18 @@ export function App() {
   const [teamMapsState, setTeamMapsState] = useState<{ teamId: string; maps: TeamMapItem[] } | null>(null);
   const [poolState, setPoolState] = useState<{ key: string; pool: MapPoolResponse } | null>(null);
   const [selectedMap, setSelectedMap] = useState('');
-  const [side, setSide] = useState<Side>('defender');
+  const [side, setSide] = useState<Side>(() => initialView.current.side ?? 'defender');
   const [reportState, setReportState] = useState<{
     key: string;
     status: 'loading' | 'ready' | 'unavailable';
     report: TeamMapReport | null;
   } | null>(null);
 
-  const [mode, setMode] = useState<Mode>('scout');
+  const [mode, setMode] = useState<Mode>(() => (initialView.current.bucket ? 'timeout' : 'scout'));
   const [layers, setLayers] = useState<Record<MapLayer, boolean>>({ operators: true, sync: true, utilities: false });
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [focusCallout, setFocusCallout] = useState<string | null>(null);
-  const [timeoutKey, setTimeoutKey] = useState('full_buy');
+  const [timeoutKey, setTimeoutKey] = useState(() => initialView.current.bucket ?? 'full_buy');
 
   const [waypoints, setWaypoints] = useState<Waypoints>([]);
   const [pace, setPace] = useState(18);
@@ -141,6 +149,11 @@ export function App() {
   const copyFeedback = useRef<ReturnType<typeof createCopyFeedback> | null>(null);
   if (!copyFeedback.current) copyFeedback.current = createCopyFeedback(setCopyState);
   useEffect(() => () => copyFeedback.current?.dispose(), []);
+  const [linkState, setLinkState] = useState<CopyState>('idle');
+  const linkFeedback = useRef<ReturnType<typeof createCopyFeedback> | null>(null);
+  if (!linkFeedback.current) linkFeedback.current = createCopyFeedback(setLinkState);
+  useEffect(() => () => linkFeedback.current?.dispose(), []);
+  const timeoutClock = useTimeoutClock();
 
   useEffect(() => {
     const onHash = () => setHash(window.location.hash);
@@ -160,7 +173,8 @@ export function App() {
         const d = pickDefaultTeams(tlist, readStoredSquad());
         setSquadId(d.squadId);
         setVsOn(!!d.squadId);
-        if (d.scoutId) setScoutId(d.scoutId);
+        const scout = resolveKnown(initialView.current.team, tlist.map((t) => t.teamId)) ?? d.scoutId;
+        if (scout) setScoutId(scout);
         setBoot('ready');
       })
       .catch((err) => {
@@ -178,10 +192,13 @@ export function App() {
       .then((maps) => {
         if (ctrl.signal.aborted) return;
         setTeamMapsState({ teamId: scoutId, maps });
+        const linked = resolveKnown(pendingMapRef.current, maps.map((m) => m.map));
+        pendingMapRef.current = null;
         setSelectedMap((prev) =>
-          maps.some((m) => m.map === prev)
+          linked ??
+          (maps.some((m) => m.map === prev)
             ? prev
-            : [...maps].sort((a, b) => b.games - a.games || b.opRounds - a.opRounds)[0]?.map ?? ''
+            : [...maps].sort((a, b) => b.games - a.games || b.opRounds - a.opRounds)[0]?.map ?? '')
         );
       })
       .catch(ignoreAbort);
@@ -324,6 +341,30 @@ export function App() {
   const isDemo = overview?.mode === 'synthetic_demo' || isStaticDemoActive();
 
   const activeBucket = report?.timeoutBuckets?.[timeoutKey] ?? null;
+  const cadence = useMemo(
+    () => (report ? buildCadence(report, timeoutKey, presets, pace) : null),
+    [report, timeoutKey, presets, pace]
+  );
+  const clockLive = timeoutClock.view.status === 'running' || timeoutClock.view.status === 'paused';
+  const phaseCallout = clockLive && cadence ? cadence[timeoutClock.view.phase.key].callout : null;
+
+  const view: ViewState = {
+    team: scoutId || null,
+    map: selectedMap || null,
+    side,
+    bucket: mode === 'timeout' ? timeoutKey : null,
+  };
+  const viewReady = boot === 'ready' && !!scoutId && mapsReady;
+  useEffect(() => {
+    if (!viewReady) return;
+    const next = buildViewPath(window.location, view);
+    const cur = window.location.pathname + window.location.search + window.location.hash;
+    if (next !== cur) window.history.replaceState(window.history.state, '', next);
+  }, [viewReady, view.team, view.map, view.side, view.bucket, hash]);
+
+  const handleCopyLink = () => {
+    void linkFeedback.current?.copy(buildViewLink(window.location, view), writeClipboard);
+  };
 
   const openDossier = () => {
     if (!scoutId) return;
@@ -387,6 +428,12 @@ export function App() {
     } else if (mode === 'timeout' && /^[1-9]$/.test(e.key)) {
       const sit = TIMEOUT_SITUATIONS[Number(e.key) - 1];
       if (sit && report?.timeoutBuckets?.[sit.key]) setTimeoutKey(sit.key);
+    } else if (mode === 'timeout' && (e.key === 't' || e.key === 'T')) {
+      e.preventDefault();
+      timeoutClock.toggle();
+    } else if (mode === 'timeout' && (e.key === 'r' || e.key === 'R')) {
+      e.preventDefault();
+      timeoutClock.reset();
     }
   };
   useEffect(() => {
@@ -482,7 +529,13 @@ export function App() {
               categoryFilter={categoryFilter}
               onChangeCategoryFilter={setCategoryFilter}
               focusCallout={focusCallout}
-              emphasisCallouts={mode === 'timeout' ? activeBucket?.topOpCallouts.map((c) => c.callout) ?? [] : []}
+              emphasisCallouts={
+                mode === 'timeout'
+                  ? phaseCallout
+                    ? [phaseCallout]
+                    : activeBucket?.topOpCallouts.map((c) => c.callout) ?? []
+                  : []
+              }
               onSelectCallout={(c) => setFocusCallout((p) => (p === c ? null : c))}
               replayEvents={activeReplay?.events}
               replayTime={activeReplay ? replayTime : null}
@@ -573,6 +626,15 @@ export function App() {
                 >
                   {copyState === 'copied' ? <Check size={14} /> : <Copy size={14} />} {COPY_LABELS[copyState]}
                 </button>
+                <button
+                  type="button"
+                  className={`btn btn-quiet copy-btn is-${linkState}`}
+                  onClick={handleCopyLink}
+                  title="Copy a link to this exact team, map, side and timeout bucket"
+                  aria-live="polite"
+                >
+                  {linkState === 'copied' ? <Check size={14} /> : <Link2 size={14} />} {LINK_LABELS[linkState]}
+                </button>
               </nav>
 
               {mode === 'scout' && (
@@ -585,13 +647,17 @@ export function App() {
                   onFocus={setFocusCallout}
                 />
               )}
-              {mode === 'timeout' && (
+              {mode === 'timeout' && cadence && (
                 <TimeoutPanel
                   report={report}
                   situationKey={timeoutKey}
                   onSituation={setTimeoutKey}
                   focusCallout={focusCallout}
                   onFocus={setFocusCallout}
+                  clock={timeoutClock.view}
+                  cadence={cadence}
+                  onToggleClock={timeoutClock.toggle}
+                  onResetClock={timeoutClock.reset}
                 />
               )}
               {mode === 'execute' && (

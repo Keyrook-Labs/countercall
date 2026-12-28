@@ -195,7 +195,7 @@ export function coachBriefMarkdown(report: TeamMapReport, ctx: BriefContext): st
 
 export type CopyState = 'idle' | 'copied' | 'failed';
 export const COPY_CONFIRM_MS = 1800;
-export const COPY_LABELS: Record<CopyState, string> = { idle: 'Copy', copied: 'Copied brief', failed: 'Copy failed' };
+export const COPY_LABELS: Record<CopyState, string> = { idle: 'Copy brief', copied: 'Copied brief', failed: 'Copy failed' };
 
 /** Copy with a timed confirmation. Each copy restarts the timer, so the label never flips back early. */
 export function createCopyFeedback(onState: (s: CopyState) => void, ms = COPY_CONFIRM_MS) {

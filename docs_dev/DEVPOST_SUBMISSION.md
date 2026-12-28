@@ -17,6 +17,8 @@ A tactical timeout lasts 60 seconds. A coach needs to know where the Operator is
 - **Operator profiler.** Who holds it, at what team loadout, where it makes contact, on which maps.
 - **Op + utility sync.** Finds recurring teammate casts within `±6.5s` of the sniper's first contact and also considers `0–15s` opening casts when first contact occurs by `22s`.
 - **Timeout mode.** Nine round states (buy tier, momentum, clutch, saved Operator). A High Op alert fires only when the whole 95% interval clears the map-side baseline.
+- **60-second timeout clock.** Real tactical timeouts last 60s, so the clock splits the talk into `00–15s` Op alert, `15–35s` utility counter and `35–55s` execute call, each read from recorded fields with `n` and a Wilson CI. It turns amber for the final 10s.
+- **Shareable view link.** Team, map, side and timeout bucket live in the URL. One click copies the link for Discord; unknown values fall back to defaults.
 - **Execute stress-test.** Draw a route and pace. See each historical hazard and the integer penalty it costs.
 - **Map Pool Op-Threat Board.** Op rate by map and side, with Newcombe 95% intervals for head-to-head differences.
 - **2D round replay, printable A4 dossier and a copyable brief.**
@@ -28,6 +30,8 @@ On Haven defense, Cloud9 fields an Operator in 30 of 81 rounds (37%, 95% CI 27�
 ## How we built it
 
 Python streams the official GRID feeds and `val-ability-supplements` into a local SQLite cache. FastAPI serves reports to a React and TypeScript console. The public preview is built from an invented league run through the same analytics, so no GRID data is redistributed.
+
+84 automated tests: 34 in pytest (ingest, statistics, API, stress-test, license boundary) and 50 in Vitest (golden Python ↔ TypeScript parity, dossier, timeout clock, permalink, license boundary).
 
 ![Architecture](https://raw.githubusercontent.com/Keyrook-Labs/countercall/main/docs_dev/architecture.svg)
 

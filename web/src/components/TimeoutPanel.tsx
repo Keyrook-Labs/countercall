@@ -3,6 +3,9 @@ import type { TeamMapReport } from '../types';
 import { TIMEOUT_SITUATIONS, timeoutCall } from '../brief';
 import { liftsAbove } from '../format';
 import { CiWhisker } from './CiWhisker';
+import { TimeoutClock } from './TimeoutClock';
+import type { ClockView, TimeoutPhaseKey } from '../lib/timeoutClock';
+import type { CadenceLine } from '../lib/timeoutCadence';
 
 interface Props {
   report: TeamMapReport;
@@ -10,9 +13,23 @@ interface Props {
   onSituation: (key: string) => void;
   focusCallout: string | null;
   onFocus: (callout: string | null) => void;
+  clock: ClockView;
+  cadence: Record<TimeoutPhaseKey, CadenceLine>;
+  onToggleClock: () => void;
+  onResetClock: () => void;
 }
 
-export const TimeoutPanel: React.FC<Props> = ({ report, situationKey, onSituation, focusCallout, onFocus }) => {
+export const TimeoutPanel: React.FC<Props> = ({
+  report,
+  situationKey,
+  onSituation,
+  focusCallout,
+  onFocus,
+  clock,
+  cadence,
+  onToggleClock,
+  onResetClock,
+}) => {
   const buckets = report.timeoutBuckets ?? {};
   const baseline = buckets.all ?? null;
   const active = buckets[situationKey] ?? null;
@@ -21,6 +38,14 @@ export const TimeoutPanel: React.FC<Props> = ({ report, situationKey, onSituatio
 
   return (
     <div className="pane-body">
+      <TimeoutClock
+        view={clock}
+        cadence={cadence}
+        onToggle={onToggleClock}
+        onReset={onResetClock}
+        focusCallout={focusCallout}
+        onFocus={onFocus}
+      />
       <ul className="buckets" role="listbox" aria-label="Round state">
         {TIMEOUT_SITUATIONS.map((s, i) => {
           const b = buckets[s.key];

@@ -1,5 +1,6 @@
 /* Tokens. Each accent has exactly one meaning:
-   --threat: Operator · --c9: us / selection / focus · --tell: Op-sync utility · --valid: walk-forward validated */
+   --threat: Operator · --c9: us / selection / focus · --tell: Op-sync utility · --valid: walk-forward validated
+   --urgent: final 10s of the 60s tactical timeout clock */
 :root {
   --g0: #0a0b0e;
   --g1: #111318;
@@ -16,6 +17,7 @@
   --c9: #00aeef;
   --tell: #e5a93c;
   --valid: #2dd4a8;
+  --urgent: #ffb84d;
 
   --f-display: 'Barlow Condensed', 'Arial Narrow', sans-serif;
   --f-ui: 'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
@@ -957,6 +959,274 @@ kbd {
 }
 
 /* Timeout */
+/* 60s tactical timeout clock */
+.tclock {
+  background: var(--plate);
+  border-radius: 8px;
+  box-shadow: var(--edge-top), var(--lift-1);
+  padding: 12px 14px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  transition: box-shadow 0.3s ease;
+}
+
+.tclock.is-urgent:not(.is-idle) {
+  box-shadow: var(--edge-top), var(--lift-1), inset 0 0 0 1px rgba(255, 184, 77, 0.38);
+}
+
+.tclock-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 14px;
+}
+
+.tclock-id {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.tclock-kicker {
+  font-size: var(--t11);
+  color: var(--ink-3);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.tclock-state {
+  font-family: var(--f-display);
+  font-weight: 700;
+  font-size: var(--t18);
+  line-height: 1.1;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tclock[data-phase='op_alert'] .tclock-state {
+  color: var(--threat);
+}
+.tclock[data-phase='utility_counter'] .tclock-state {
+  color: var(--tell);
+}
+.tclock[data-phase='execute_call'] .tclock-state {
+  color: var(--c9);
+}
+.tclock.is-urgent .tclock-state,
+.tclock.is-urgent .tclock-time {
+  color: var(--urgent);
+}
+
+.tclock-time {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 30px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--ink);
+}
+
+.tclock-time small {
+  width: 44px;
+  font-size: var(--t11);
+  font-weight: 500;
+  color: var(--ink-3);
+}
+
+.tclock.is-idle .tclock-time {
+  color: var(--ink-2);
+}
+
+.tclock-ctl {
+  display: flex;
+  gap: 4px;
+}
+
+.tclock-strip {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  gap: 3px;
+}
+
+.tseg {
+  flex-basis: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.tseg-bar {
+  height: 4px;
+  background: var(--g3);
+  overflow: hidden;
+}
+
+.tseg:first-child .tseg-bar {
+  border-radius: 2px 0 0 2px;
+}
+.tseg:last-child .tseg-bar {
+  border-radius: 0 2px 2px 0;
+}
+
+.tseg-bar i {
+  display: block;
+  height: 100%;
+  transform-origin: left center;
+  transition: transform 0.1s linear;
+}
+
+.tseg-op_alert .tseg-bar i {
+  background: var(--threat);
+}
+.tseg-utility_counter .tseg-bar i {
+  background: var(--tell);
+}
+.tseg-execute_call .tseg-bar i {
+  background: var(--c9);
+}
+.tclock.is-urgent .tseg-execute_call .tseg-bar i {
+  background: var(--urgent);
+}
+
+.tseg-label {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tseg-label b {
+  font-weight: 500;
+}
+
+.tseg.is-active .tseg-label {
+  color: var(--ink);
+}
+
+.tclock-cadence {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tcue {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: 10px;
+  width: 100%;
+  padding: 6px 8px;
+  background: transparent;
+  border: 0;
+  border-left: 2px solid transparent;
+  border-radius: 0 4px 4px 0;
+  text-align: left;
+  color: var(--ink-2);
+  cursor: pointer;
+  opacity: 0.72;
+  transition: background 0.2s ease, opacity 0.2s ease;
+}
+
+.tcue:disabled {
+  cursor: default;
+}
+
+.tcue:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.tcue.is-active {
+  opacity: 1;
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.tcue-op_alert.is-active {
+  border-left-color: var(--threat);
+}
+.tcue-utility_counter.is-active {
+  border-left-color: var(--tell);
+}
+.tcue-execute_call.is-active {
+  border-left-color: var(--c9);
+}
+.tclock.is-urgent .tcue-execute_call.is-active {
+  border-left-color: var(--urgent);
+  background: rgba(255, 184, 77, 0.07);
+}
+
+.tcue.is-focus b {
+  color: var(--c9);
+}
+
+.tcue.is-empty b {
+  color: var(--ink-3);
+  font-weight: 500;
+}
+
+.tcue-tag {
+  padding-top: 1px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+.tcue-op_alert.is-active .tcue-tag {
+  color: var(--threat);
+}
+.tcue-utility_counter.is-active .tcue-tag {
+  color: var(--tell);
+}
+.tcue-execute_call.is-active .tcue-tag {
+  color: var(--c9);
+}
+.tclock.is-urgent .tcue-execute_call.is-active .tcue-tag {
+  color: var(--urgent);
+}
+
+.tcue-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.tcue-text b {
+  font-size: var(--t12);
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.tcue-text small {
+  color: var(--ink-3);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tseg-bar i,
+  .tcue,
+  .tclock {
+    transition: none;
+  }
+}
+
 .buckets {
   list-style: none;
   margin: 0;
