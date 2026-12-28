@@ -39,7 +39,14 @@ For every Operator/Outlaw round, CounterCall anchors on the sniper's first comba
 
 ---
 
-## 5. Statistical Evidence & Out-of-Sample Walk-Forward Validation
+## 5. Tactical Timeout Mode & Interactive Execute Stress-Test
+
+- **Situational Timeout Buckets (`/api/timeout` & embedded in `/api/report`):** Rounds are partitioned across 8 matchday states (`all`, `full_buy`, `half_force`, `eco`, `pistol`, `post_loss`, `post_win`, `late_clutch` for rounds 9–12 and 20+) using previous-round state tracked strictly per game. Each bucket reports exact Wilson 95% intervals for round win rate, Operator probability, Outlaw probability, and first-kill rate, plus median first-kill timestamp, top Operator callouts, and top ≤20s opening tells. Thin buckets (`n < 4`) explicitly warn coaches to rely on the full-map brief instead of over-reacting to noise.
+- **Interactive Execute Stress-Test (`POST /api/stress-test` + client parity in `web/src/api.ts`):** Given a planned execute polyline in normalized map UV coordinates (`2–8` waypoints) and target hit pace (`T+6s..T+45s`), CounterCall computes exact point-to-polyline distances and cast aim-ray intersections against four historical threat classes: `OPERATOR_ZONE`, `OP_SYNC_UTILITY`, `PLACEABLE_SETUP`, and `UTILITY_RAY`. Penalties produce a transparent `5–100` lane safety score, verdict (`GREEN_LOW_EXPOSURE`, `AMBER_CONTESTED`, `RED_HIGH_EXPOSURE`), and ordered pre-clear checklist — explicitly stating that it measures historical lane exposure rather than guaranteed round outcomes.
+
+---
+
+## 6. Statistical Evidence & Out-of-Sample Walk-Forward Validation
 
 Every percentage shown to a coach includes:
 - **Sample size (`n` rounds and distinct series count)** and a reliability badge (`HIGH n≥15`, `MEDIUM n≥6`, `LOW n≥3`, `EXPLORATORY n<3`).
@@ -48,7 +55,7 @@ Every percentage shown to a coach includes:
 
 ---
 
-## 6. Two-Tier Licensing Architecture
+## 7. Two-Tier Licensing Architecture
 
 To comply 100% with GRID's non-redistribution license while still giving judges a frictionless 10-second test experience:
 

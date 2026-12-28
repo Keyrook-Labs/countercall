@@ -9,11 +9,13 @@ from typing import Optional
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
 
 from engine.analytics import (
     build_team_map_report,
     compare_matchup,
     compute_league_benchmark,
+    evaluate_execute_plan,
     get_overview,
     list_team_maps,
     list_teams,
@@ -23,14 +25,14 @@ from engine.synthetic import build_synthetic_db
 
 app = FastAPI(
     title="CounterCall API",
-    description="VALORANT Operator Profiler, Utility-to-Op Sync, and 10-Second Counter-Strat Engine for Cloud9 Coaches",
-    version="0.1.0",
+    description="VALORANT Operator Profiler, Utility-to-Op Sync, Tactical Timeout Mode & Execute Stress-Test Engine for Cloud9 Coaches",
+    version="0.2.0",
 )
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_methods=["GET"],
+    allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
 
@@ -100,9 +102,58 @@ def api_matchup(
         raise HTTPException(status_code=404, detail=str(exc))
 
 
+class StressTestRequest(BaseModel):
+    team_id: str
+    map: str
+    side: str = "defender"
+    execute_pace_sec: float = Field(default=18.0, ge=3.0, le=95.0)
+    waypoints_uv: list[tuple[float, float]] = Field(..., min_length=2, max_length=8)
+
+
 @app.get("/api/benchmark")
 def api_benchmark():
     return compute_league_benchmark(resolve_db_path())
+
+
+@app.get("/api/timeout")
+def api_timeout(
+    team_id: str = Query(...),
+    map: str = Query(...),
+    side: str = Query(default="defender"),
+    situation: str = Query(default="full_buy"),
+):
+    try:
+        rep = build_team_map_report(resolve_db_path(), team_id=team_id, map_key=map, side=side)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    buckets = rep.get("timeoutBuckets", {})
+    bucket = buckets.get(situation) or buckets.get("all")
+    return {
+        "team": rep["team"],
+        "map": rep["map"]["key"],
+        "side": rep["side"],
+        "situation": situation,
+        "bucket": bucket,
+        "baseline": buckets.get("all"),
+        "counterCards": rep["counterCards"],
+    }
+
+
+@app.post("/api/stress-test")
+def api_stress_test(req: StressTestRequest):
+    try:
+        rep = build_team_map_report(resolve_db_path(), team_id=req.team_id, map_key=req.map, side=req.side)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    pts: list[tuple[float, float]] = []
+    for u, v in req.waypoints_uv:
+        if not (0.0 <= u <= 1.0 and 0.0 <= v <= 1.0):
+            raise HTTPException(status_code=400, detail="Waypoints must be normalized UV coordinates within [0, 1].")
+        pts.append((float(u), float(v)))
+    try:
+        return evaluate_execute_plan(rep, pts, execute_pace_sec=req.execute_pace_sec)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
 
 
 # Serve built static frontend if present

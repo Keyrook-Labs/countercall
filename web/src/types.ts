@@ -182,6 +182,46 @@ export interface MapCallout {
   v: number;
 }
 
+export interface TimeoutBucket {
+  key: string;
+  rounds: number;
+  seriesCount: number;
+  confidence: string;
+  winCI: WilsonCI;
+  opProbCI: WilsonCI;
+  outlawProbCI: WilsonCI;
+  firstKillCI: WilsonCI;
+  medianFirstKillT: number | null;
+  topOpCallouts: { callout: string; count: number }[];
+  topOpeningTells: { tell: string; count: number }[];
+  plantSites: Record<string, number>;
+}
+
+export interface ExecuteHazard {
+  kind: 'OPERATOR_ZONE' | 'OP_SYNC_UTILITY' | 'PLACEABLE_SETUP' | 'UTILITY_RAY';
+  severity: 'CRITICAL' | 'HIGH' | 'MEDIUM';
+  callout: string;
+  title: string;
+  detail: string;
+  counterAction: string;
+  u: number;
+  v: number;
+  distanceUv: number;
+  penalty: number;
+}
+
+export interface StressTestResult {
+  safetyScore: number;
+  verdict: 'GREEN_LOW_EXPOSURE' | 'AMBER_CONTESTED' | 'RED_HIGH_EXPOSURE';
+  verdictLabel: string;
+  executePaceSec: number;
+  waypointsCount: number;
+  hazardsCount: number;
+  hazards: ExecuteHazard[];
+  preClearChecklist: string[];
+  honestyNote: string;
+}
+
 export interface TeamMapReport {
   team: {
     teamId: string;
@@ -232,6 +272,7 @@ export interface TeamMapReport {
     sites: Record<string, number>;
     medianPlantTime: number | null;
   };
+  timeoutBuckets?: Record<string, TimeoutBucket>;
   validation: {
     operatorWalkForward: WalkForwardResult;
     utilityWalkForward: WalkForwardResult;

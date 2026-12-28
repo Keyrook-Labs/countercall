@@ -1,26 +1,33 @@
 # CounterCall
 
-**VALORANT & Game Changers Operator Profiler, Utility-to-Op Sync, and 10-Second Counter-Strat Workbench for Cloud9 Coaches.**
+**VALORANT & Game Changers Operator Profiler, Utility-to-Op Sync, 60-Second Tactical Timeout Mode, and Interactive Execute Stress-Test Workbench for Cloud9 Coaches.**
 
-[![Category 1](https://img.shields.io/badge/Cloud9%20x%20JetBrains-Category%201%20VAL%2FGC-009EE3?style=flat-square)](https://cloud9.devpost.com/)
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-Zero--Login%20Preview-00AEEF?style=flat-square)](https://bazzil29.github.io/countercall/)
+[![Category 1](https://img.shields.io/badge/Cloud9%20x%20JetBrains-Category%201%20VAL%2FGC-FF4655?style=flat-square)](https://cloud9.devpost.com/)
 [![JetBrains Tools](https://img.shields.io/badge/Built%20with-JetBrains%20Air%20%26%20IDE-6B57FF?style=flat-square)](docs_dev/JETBRAINS_AI_WORKFLOW.md)
-[![Tests](https://img.shields.io/badge/Tests-19%20Passing-22C55E?style=flat-square)](#run-tests)
-[![Spatial Honesty](https://img.shields.io/badge/Spatial-Cast%20Origin%20%2B%20Aim%20Ray-F59E0B?style=flat-square)](docs_dev/METHODOLOGY.md)
+[![Tests](https://img.shields.io/badge/Tests-21%20Passing-2DD4A8?style=flat-square)](#run-tests)
+[![Spatial Honesty](https://img.shields.io/badge/Spatial-Cast%20Origin%20%2B%20Aim%20Ray-E5A93C?style=flat-square)](docs_dev/METHODOLOGY.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](LICENSE)
 
-> **Built for Cloud9 × JetBrains: Sky's The Limit 2026 (Category 1: VALORANT / Game Changers)** — unifying both featured blueprints (*Utility Placement & Ability Analysis Engine* + *Operator Tendency & Sniper Profiler*) into a coach-first decision console with strict **out-of-sample walk-forward validation**.
+> **Try immediately (0 login, 100% synthetic demo):** **[https://bazzil29.github.io/countercall/](https://bazzil29.github.io/countercall/)**
+>
+> **Built for Cloud9 × JetBrains: Sky's The Limit 2026 (Category 1: VALORANT / Game Changers)** — unifying both featured blueprints (*Utility Placement & Ability Analysis Engine* + *Operator Tendency & Sniper Profiler*) with **Tactical Timeout Mode**, **Interactive Execute Stress-Testing**, **2D Round Replay**, and strict **out-of-sample walk-forward validation**.
 
 ---
 
 ## Why CounterCall?
 
-During a 30-second tactical timeout or pre-match prep, coaches cannot read 40 disconnected spreadsheets. They need **three answers in 10 seconds** backed by sample sizes and repeatability:
+During a 60-second tactical timeout or pre-match prep, coaches cannot read 40 disconnected spreadsheets. They need **instant matchday decisions** backed by sample sizes and out-of-sample repeatability:
 
 1. **Where does their Operator anchor — and when can they afford it?**
    Tracks every `operator`, `outlaw`, and `marshal` round by player, agent, economy threshold (median & P25 team loadout), first-kill / first-death rate, Wilson 95% confidence interval, and clustered engagement callouts.
 2. **Which teammate utility sets up that Operator peek (`Op + Utility Sync`)?**
    Joins GRID's `val-ability-supplements` (3D caster position + unit aim direction at exact cast millisecond) within `±6.5s` of sniper actions to expose recurring **live tells** (e.g., an early Omen smoke or Cypher Spycam that reliably signals an active sniper lane).
-3. **Will that habit actually repeat in the next series?**
+3. **What is the exact 15-second Tactical Timeout voice call for *this* round state?**
+   Switches between 8 economy & momentum buckets (`Full Buy`, `Half / Force`, `Eco`, `Pistol`, `After Loss`, `After Win`, `Late / Clutch`, `All Rounds`) to surface exact situational Operator/Outlaw probability deltas vs baseline (e.g., on Cloud9 Haven Defender: **62% Op on Full Buy** vs **29% Outlaw on Half/Force** vs **52% Op in Late/Clutch**).
+4. **Will our planned site execute run straight into their sniper or sentinel traps (`Execute Stress-Test`)?**
+   Click directly on the minimap (2–8 waypoints) or fire a 1-click preset execute at any hit pace (`T+6s` rush to `T+45s` late hit) to score route exposure (`0–100`), inspect intersecting Operator zones, Op-synced utility rays, and placeable setups, and generate a pre-clear checklist — running identically via `POST /api/stress-test` locally and client-side on GitHub Pages.
+5. **Will that habit actually repeat in the next series?**
    Every team-map view and corpus-wide benchmark runs **chronological walk-forward validation**: predicting the next unseen series strictly from prior series, never leaking future rounds.
 
 ---
@@ -89,10 +96,10 @@ cd web && npm install && npm run build && cd ..
 ## Run Tests
 
 ```bash
-# Backend unit, statistical, API & license tests (17 tests)
+# Backend unit, statistical, API, timeout, stress-test & license tests (18 tests)
 .venv/bin/pytest -v
 
-# Frontend typecheck + license boundary tests (2 tests)
+# Frontend typecheck + client stress-test & license boundary tests (3 tests)
 cd web && npm run typecheck && npm test
 ```
 

@@ -12,6 +12,7 @@ from engine.analytics import (
     build_team_map_report,
     compare_matchup,
     compute_league_benchmark,
+    evaluate_execute_plan,
     get_overview,
     list_team_maps,
     list_teams,
@@ -173,6 +174,42 @@ class TestAnalyticsAndAPI:
         assert data["isSyntheticDemo"] is True
         assert len(data["teams"]) == 5
 
+    def test_timeout_buckets_and_execute_stress_test(self, syn_db):
+        maps = list_team_maps(str(syn_db), "SYN-C9")
+        mkey = maps[0]["map"]
+        rep = build_team_map_report(str(syn_db), "SYN-C9", mkey, side="defender")
+
+        buckets = rep["timeoutBuckets"]
+        expected_keys = {"all", "full_buy", "half_force", "eco", "pistol", "post_loss", "post_win", "late_clutch"}
+        assert expected_keys.issubset(buckets.keys())
+        assert buckets["all"]["rounds"] == rep["sample"]["roundsCount"]
+        econ_sum = sum(buckets[k]["rounds"] for k in ("full_buy", "half_force", "eco", "pistol"))
+        assert econ_sum == rep["sample"]["roundsCount"]
+        for b in buckets.values():
+            assert 0.0 <= b["opProbCI"]["low"] <= b["opProbCI"]["rate"] <= b["opProbCI"]["high"] <= 1.0
+            assert 0.0 <= b["winCI"]["low"] <= b["winCI"]["rate"] <= b["winCI"]["high"] <= 1.0
+
+        # Direct route through top Operator spot should trigger OPERATOR_ZONE hazard
+        assert len(rep["operatorSpots"]) >= 1
+        top_op = rep["operatorSpots"][0]
+        hot_route = [
+            (max(0.02, top_op["u"] - 0.08), max(0.02, top_op["v"] - 0.08)),
+            (top_op["u"], top_op["v"]),
+            (min(0.98, top_op["u"] + 0.08), min(0.98, top_op["v"] + 0.08)),
+        ]
+        hot_res = evaluate_execute_plan(rep, hot_route, execute_pace_sec=max(6.0, top_op["medianT"]))
+        assert 5 <= hot_res["safetyScore"] <= 100
+        assert any(h["kind"] == "OPERATOR_ZONE" for h in hot_res["hazards"])
+        assert len(hot_res["preClearChecklist"]) >= 1
+        assert "does not predict guaranteed" in hot_res["honestyNote"]
+
+        # Far-corner clean route should score strictly higher than direct Op collision
+        clean_res = evaluate_execute_plan(rep, [(0.01, 0.01), (0.02, 0.02)], execute_pace_sec=18.0)
+        assert clean_res["safetyScore"] > hot_res["safetyScore"]
+
+        with pytest.raises(ValueError):
+            evaluate_execute_plan(rep, [(0.5, 0.5)])
+
     def test_fastapi_endpoints(self, syn_db, monkeypatch):
         import engine.api as api_mod
 
@@ -184,8 +221,43 @@ class TestAnalyticsAndAPI:
         tid = teams[0]["teamId"]
         tmaps = client.get(f"/api/teams/{tid}/maps").json()["maps"]
         assert len(tmaps) >= 1
-        r = client.get(f"/api/report?team_id={tid}&map={tmaps[0]['map']}&side=defender")
+        mkey = tmaps[0]["map"]
+        r = client.get(f"/api/report?team_id={tid}&map={mkey}&side=defender")
         assert r.status_code == 200
-        assert "counterCards" in r.json()
+        rep_json = r.json()
+        assert "counterCards" in rep_json
+        assert "timeoutBuckets" in rep_json
         assert client.get("/api/report?team_id=NOPE&map=haven").status_code == 404
         assert client.get("/api/benchmark").status_code == 200
+
+        # Tactical Timeout endpoint
+        t_res = client.get(f"/api/timeout?team_id={tid}&map={mkey}&side=defender&situation=full_buy")
+        assert t_res.status_code == 200
+        assert t_res.json()["bucket"]["key"] == "full_buy"
+        assert client.get("/api/timeout?team_id=NOPE&map=haven").status_code == 404
+
+        # Interactive Execute Stress-Test endpoint
+        st_res = client.post(
+            "/api/stress-test",
+            json={
+                "team_id": tid,
+                "map": mkey,
+                "side": "defender",
+                "execute_pace_sec": 16.0,
+                "waypoints_uv": [[0.2, 0.8], [0.5, 0.5], [0.7, 0.25]],
+            },
+        )
+        assert st_res.status_code == 200
+        assert 5 <= st_res.json()["safetyScore"] <= 100
+        assert client.post(
+            "/api/stress-test",
+            json={"team_id": tid, "map": mkey, "waypoints_uv": [[0.5, 0.5]]},
+        ).status_code == 422
+        assert client.post(
+            "/api/stress-test",
+            json={"team_id": tid, "map": mkey, "waypoints_uv": [[-0.2, 0.5], [0.5, 0.5]]},
+        ).status_code == 400
+        assert client.post(
+            "/api/stress-test",
+            json={"team_id": "NOPE", "map": mkey, "waypoints_uv": [[0.2, 0.2], [0.8, 0.8]]},
+        ).status_code == 404

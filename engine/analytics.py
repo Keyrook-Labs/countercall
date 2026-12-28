@@ -5,9 +5,10 @@
 from __future__ import annotations
 
 import json
+import math
 import sqlite3
 from collections import Counter, defaultdict
-from typing import Any, Optional
+from typing import Any, Optional, Sequence
 
 from engine.maps import (
     PLACEABLE_ABILITIES,
@@ -656,6 +657,77 @@ def build_team_map_report(
     plant_counts = Counter(r["plant_site"] for r in round_rows if r["plant_site"])
     plant_times = [float(r["plant_time"]) for r in round_rows if r["plant_time"] is not None]
 
+    # Situational Tactical Timeout Buckets (precomputed by economy & momentum for instant 15s timeout calls)
+    # Track previous round outcome within each game to classify post_win vs post_loss cleanly
+    prev_won_by_game: dict[str, Optional[int]] = {}
+    enriched_rounds: list[tuple[sqlite3.Row, Optional[int]]] = []
+    for r in round_rows:
+        gid = r["game_id"]
+        prev_w = prev_won_by_game.get(gid)
+        enriched_rounds.append((r, prev_w))
+        prev_won_by_game[gid] = int(r["won"])
+
+    sniper_by_round_key: dict[tuple[str, int], list[sqlite3.Row]] = defaultdict(list)
+    for s in sniper_rows:
+        sniper_by_round_key[(s["game_id"], int(s["round_num"]))].append(s)
+
+    casts_by_round_key: dict[tuple[str, int], list[sqlite3.Row]] = defaultdict(list)
+    for c in cast_rows:
+        if float(c["t_round"]) <= 20.0:
+            casts_by_round_key[(c["game_id"], int(c["round_num"]))].append(c)
+
+    def _summarize_bucket(label: str, subset: list[sqlite3.Row]) -> dict:
+        n = len(subset)
+        w = sum(int(r["won"]) for r in subset)
+        ops = sum(int(r["has_operator"]) for r in subset)
+        outs = sum(int(r["has_outlaw"]) for r in subset)
+        fk_us = sum(1 for r in subset if r["first_kill_team_id"] == team_id)
+        fk_ts = [float(r["first_kill_time"]) for r in subset if r["first_kill_time"] is not None]
+        p_sites = Counter(r["plant_site"] for r in subset if r["plant_site"])
+        op_callouts = Counter()
+        early_utils = Counter()
+        for r in subset:
+            rk = (r["game_id"], int(r["round_num"]))
+            for s in sniper_by_round_key.get(rk, []):
+                if s["weapon"] == "operator":
+                    cl = s["first_action_callout"] or s["freeze_callout"]
+                    if cl:
+                        op_callouts[cl] += 1
+            seen_u = set()
+            for c in casts_by_round_key.get(rk, []):
+                tok = f"{c['agent'].title()} {ability_label(c['ability'])} @ {c['callout']}"
+                if tok not in seen_u:
+                    seen_u.add(tok)
+                    early_utils[tok] += 1
+        return {
+            "key": label,
+            "rounds": n,
+            "seriesCount": len({r["series_id"] for r in subset}),
+            "confidence": confidence_tier(n),
+            "winCI": wilson_interval(w, n).to_dict(),
+            "opProbCI": wilson_interval(ops, n).to_dict(),
+            "outlawProbCI": wilson_interval(outs, n).to_dict(),
+            "firstKillCI": wilson_interval(fk_us, n).to_dict(),
+            "medianFirstKillT": round(median(fk_ts), 1) if fk_ts else None,
+            "topOpCallouts": [{"callout": k, "count": v} for k, v in op_callouts.most_common(3)],
+            "topOpeningTells": [{"tell": k, "count": v} for k, v in early_utils.most_common(3)],
+            "plantSites": dict(p_sites),
+        }
+
+    timeout_buckets = {
+        "all": _summarize_bucket("all", [r for r, _ in enriched_rounds]),
+        "full_buy": _summarize_bucket("full_buy", [r for r, _ in enriched_rounds if r["econ_tier"] == "full_buy"]),
+        "half_force": _summarize_bucket("half_force", [r for r, _ in enriched_rounds if r["econ_tier"] == "half_force"]),
+        "eco": _summarize_bucket("eco", [r for r, _ in enriched_rounds if r["econ_tier"] == "eco"]),
+        "pistol": _summarize_bucket("pistol", [r for r, _ in enriched_rounds if r["econ_tier"] == "pistol"]),
+        "post_loss": _summarize_bucket("post_loss", [r for r, pw in enriched_rounds if pw == 0]),
+        "post_win": _summarize_bucket("post_win", [r for r, pw in enriched_rounds if pw == 1]),
+        "late_clutch": _summarize_bucket(
+            "late_clutch",
+            [r for r, _ in enriched_rounds if (9 <= int(r["round_num"]) <= 12) or int(r["round_num"]) >= 20],
+        ),
+    }
+
     # Prepare compact 2D replays with UV pre-computed for instant Canvas/SVG playback
     replays = []
     for rr in replay_rows:
@@ -721,6 +793,7 @@ def build_team_map_report(
             "sites": dict(plant_counts),
             "medianPlantTime": round(median(plant_times), 1) if plant_times else None,
         },
+        "timeoutBuckets": timeout_buckets,
         "validation": {
             "operatorWalkForward": op_validation,
             "utilityWalkForward": util_validation,
@@ -847,4 +920,181 @@ def compute_league_benchmark(db_path: str) -> dict:
     return {
         "operatorSpotRepeatability": _agg_wf(op_rows, "callout"),
         "openingUtilityRepeatability": _agg_wf(util_rows, "token"),
+    }
+
+
+def _point_to_segment_dist(px: float, py: float, ax: float, ay: float, bx: float, by: float) -> float:
+    dx, dy = bx - ax, by - ay
+    seg_len2 = dx * dx + dy * dy
+    if seg_len2 <= 1e-12:
+        return math.hypot(px - ax, py - ay)
+    t = max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / seg_len2))
+    return math.hypot(px - (ax + t * dx), py - (ay + t * dy))
+
+
+def _point_to_polyline_dist(px: float, py: float, poly: Sequence[tuple[float, float]]) -> float:
+    if len(poly) == 1:
+        return math.hypot(px - poly[0][0], py - poly[0][1])
+    return min(
+        _point_to_segment_dist(px, py, poly[i][0], poly[i][1], poly[i + 1][0], poly[i + 1][1])
+        for i in range(len(poly) - 1)
+    )
+
+
+def _ray_hits_polyline(
+    ox: float,
+    oy: float,
+    du: float,
+    dv: float,
+    poly: Sequence[tuple[float, float]],
+    hit_tol_uv: float = 0.085,
+) -> bool:
+    """Check whether a cast aim ray (origin + UV delta) sweeps near a planned execute polyline."""
+    if abs(du) + abs(dv) < 1e-5:
+        return False
+    for step in (0.25, 0.5, 0.75, 1.0, 1.25):
+        rx = ox + du * step
+        ry = oy + dv * step
+        if _point_to_polyline_dist(rx, ry, poly) <= hit_tol_uv:
+            return True
+    return False
+
+
+def evaluate_execute_plan(
+    report: dict,
+    waypoints_uv: Sequence[tuple[float, float]],
+    execute_pace_sec: float = 18.0,
+) -> dict:
+    """Stress-test a planned execute polyline (in normalized UV [0..1]) against an opponent's
+    historical Operator anchors, Op+Utility sync tells, placeable traps, and opening cast rays.
+
+    Returns a transparent 0-100 route safety score, itemized hazards, and pre-clear checklist.
+    """
+    pts = [(float(u), float(v)) for u, v in waypoints_uv]
+    if len(pts) < 2:
+        raise ValueError("Provide at least 2 waypoints (u, v) to evaluate an execute route.")
+
+    hazards: list[dict] = []
+    penalty = 0.0
+
+    # 1. Operator engagement zones crossing or flanking the planned route
+    for idx, op in enumerate(report.get("operatorSpots", []), 1):
+        dist = _point_to_polyline_dist(op["u"], op["v"], pts)
+        if dist <= 0.145:
+            time_overlap = abs(op["medianT"] - execute_pace_sec) <= 18.0 or execute_pace_sec <= op["p75T"] + 5.0
+            sev = "CRITICAL" if (dist <= 0.095 and op["count"] >= 3) else "HIGH"
+            pen = (24.0 if sev == "CRITICAL" else 15.0) * (1.0 if time_overlap else 0.7)
+            penalty += pen
+            hazards.append(
+                {
+                    "kind": "OPERATOR_ZONE",
+                    "severity": sev,
+                    "callout": op["callout"],
+                    "title": f"OP #{idx} anchor at {op['callout']} ({op['count']} rounds, {op['seriesCount']} series)",
+                    "detail": (
+                        f"Route passes within {dist * 100:.1f}% map-width of historical sniper contact "
+                        f"(window {op['p25T']:.0f}–{op['p75T']:.0f}s vs your {execute_pace_sec:.0f}s pace)."
+                    ),
+                    "counterAction": f"Smoke or flash off {op['callout']} before T+{max(2.0, execute_pace_sec - 3.0):.0f}s, or jump-spot to bait the first shot.",
+                    "u": op["u"],
+                    "v": op["v"],
+                    "distanceUv": round(dist, 4),
+                    "penalty": round(pen, 1),
+                }
+            )
+
+    # 2. Op-Synced Teammate Utility tells aiming into or originating on the corridor
+    for ps in report.get("pairedUtilitySyncs", []):
+        origin_dist = _point_to_polyline_dist(ps["u"], ps["v"], pts)
+        ray_hit = _ray_hits_polyline(ps["u"], ps["v"], ps["du"], ps["dv"], pts, hit_tol_uv=0.085)
+        if origin_dist <= 0.11 or ray_hit:
+            pen = 11.0 if ps["count"] >= 3 else 7.0
+            penalty += pen
+            hazards.append(
+                {
+                    "kind": "OP_SYNC_UTILITY",
+                    "severity": "HIGH" if ps["count"] >= 3 else "MEDIUM",
+                    "callout": ps["callout"],
+                    "title": f"Op-synced {ps['agent'].title()} {ps['abilityLabel']} from {ps['callout']} (~{ps['medianT']:.0f}s)",
+                    "detail": (
+                        f"Paired on {ps['count']} Op rounds ({ps['shareOfOpRounds']*100:.0f}%); "
+                        f"{'cast aim ray sweeps across your lane' if ray_hit else 'cast originates directly along your corridor'}."
+                    ),
+                    "counterAction": f"Expect this {ps['category']} cue at ~{ps['medianT']:.0f}s — pause 2s or counter-flash before scaling.",
+                    "u": ps["u"],
+                    "v": ps["v"],
+                    "distanceUv": round(origin_dist, 4),
+                    "penalty": round(pen, 1),
+                }
+            )
+
+    # 3. Placeable trap setups & opening utility aim rays along the path
+    seen_util_keys: set[tuple[str, str]] = set()
+    for u in report.get("utilitySpots", []):
+        ukey = (u["ability"], u["callout"])
+        if ukey in seen_util_keys:
+            continue
+        origin_dist = _point_to_polyline_dist(u["u"], u["v"], pts)
+        ray_hit = _ray_hits_polyline(u["u"], u["v"], u["du"], u["dv"], pts, hit_tol_uv=0.075)
+        if u["isPlaceable"] and origin_dist <= 0.125:
+            seen_util_keys.add(ukey)
+            pen = 12.0 if u["count"] >= 5 else 8.0
+            penalty += pen
+            hazards.append(
+                {
+                    "kind": "PLACEABLE_SETUP",
+                    "severity": "HIGH" if u["count"] >= 5 else "MEDIUM",
+                    "callout": u["callout"],
+                    "title": f"Placeable {u['agent'].title()} {u['abilityLabel']} setup at {u['callout']} (n={u['count']})",
+                    "detail": f"Recurring sentinel/trap anchor across {u['seriesCount']} series (median cast {u['medianT']:.1f}s).",
+                    "counterAction": f"Lead with drone/dog/recon or shock-clear {u['callout']} before entry commits.",
+                    "u": u["u"],
+                    "v": u["v"],
+                    "distanceUv": round(origin_dist, 4),
+                    "penalty": round(pen, 1),
+                }
+            )
+        elif (not u["isPlaceable"]) and ray_hit and u["count"] >= 4 and abs(u["medianT"] - execute_pace_sec) <= 15.0:
+            seen_util_keys.add(ukey)
+            pen = 6.5
+            penalty += pen
+            hazards.append(
+                {
+                    "kind": "UTILITY_RAY",
+                    "severity": "MEDIUM",
+                    "callout": u["callout"],
+                    "title": f"{u['agent'].title()} {u['abilityLabel']} aim ray from {u['callout']} (~{u['medianT']:.0f}s)",
+                    "detail": f"n={u['count']} casts ({u['seriesCount']} series, {u['aimCoherence']*100:.0f}% aim coherence) aimed across your route window.",
+                    "counterAction": f"Respect anti-flash / smoke timing around {u['medianT']:.0f}s or shift execute pace by ±6s.",
+                    "u": u["u"],
+                    "v": u["v"],
+                    "distanceUv": round(origin_dist, 4),
+                    "penalty": round(pen, 1),
+                }
+            )
+
+    hazards.sort(key=lambda h: (-h["penalty"], h["distanceUv"]))
+    hazards = hazards[:8]
+
+    safety_score = int(round(max(5.0, min(100.0, 100.0 - penalty))))
+    if safety_score >= 75:
+        verdict = "GREEN_LOW_EXPOSURE"
+        verdict_label = "LOW EXPOSURE — CLEAN LANE"
+    elif safety_score >= 45:
+        verdict = "AMBER_CONTESTED"
+        verdict_label = "CONTESTED — BRING COUNTER-UTILITY"
+    else:
+        verdict = "RED_HIGH_EXPOSURE"
+        verdict_label = "HIGH OP & SETUP EXPOSURE — RE-ROUTE OR DOUBLE-UTILITY"
+
+    return {
+        "safetyScore": safety_score,
+        "verdict": verdict,
+        "verdictLabel": verdict_label,
+        "executePaceSec": execute_pace_sec,
+        "waypointsCount": len(pts),
+        "hazardsCount": len(hazards),
+        "hazards": hazards,
+        "preClearChecklist": [h["counterAction"] for h in hazards[:4]],
+        "honestyNote": "Evaluates route exposure against historical Operator contact zones, placeable setups, and utility cast origins/aim rays — does not predict guaranteed round outcomes.",
     }
