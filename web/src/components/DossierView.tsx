@@ -1,74 +1,145 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Check, Copy, Printer } from 'lucide-react';
-import type { TeamItem } from '../types';
+import { ArrowLeft, Check, Copy, Link2, Printer } from 'lucide-react';
+import type { LeagueBenchmark, TeamItem } from '../types';
 import { isAbortError } from '../api';
-import { COPY_LABELS, createCopyFeedback, writeClipboard, type CopyState } from '../brief';
-import { loadDossier, type Dossier, type DossierParams, type DossierSide, type DossierTimeoutCell } from '../dossier';
-import { ciRange, pct, sideShort } from '../format';
+import { createCopyFeedback, writeClipboard, type CopyState } from '../brief';
+import {
+  DOSSIER_SETUPS,
+  buildDossierLink,
+  loadDossier,
+  type Dossier,
+  type DossierPage,
+  type DossierParams,
+  type DossierSide,
+  type DossierTimeoutCell,
+} from '../dossier';
+import { ciRange, pct, plural, sideShort } from '../format';
+import { rowDetail, type WfRow } from '../lib/calibration';
 import { TacticalMap } from './TacticalMap';
-import { CiWhisker } from './CiWhisker';
 
 interface Props {
   params: DossierParams;
   teams: TeamItem[];
+  benchmark: LeagueBenchmark | null;
   isDemo: boolean;
   onBack: () => void;
 }
 
-const SideBlock: React.FC<{ s: DossierSide }> = ({ s }) => {
+/** A4 landscape at 96 CSS px per inch. */
+const PAGE_W = 1122.5;
+const PAGE_H = 793.7;
+const TOOLBAR_H = 48;
+
+const BRIEF_LABELS: Record<CopyState, string> = { idle: 'Copy Discord Brief', copied: 'Copied brief', failed: 'Copy failed' };
+const LINK_LABELS: Record<CopyState, string> = { idle: 'Copy View Link', copied: 'Copied link', failed: 'Copy failed' };
+
+/** On screen, one whole A4 page fits under the toolbar. Printing ignores this. */
+function useSheetFit(): number {
+  const [fit, setFit] = useState(1);
+  useEffect(() => {
+    const measure = () => {
+      const scale = Math.min(1, (window.innerWidth - 32) / PAGE_W, (window.innerHeight - TOOLBAR_H - 24) / PAGE_H);
+      setFit(Math.max(0.6, Math.floor(scale * 1000) / 1000));
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, []);
+  return fit;
+}
+
+function useCopyState(): [CopyState, (text: string) => void] {
+  const [state, setState] = useState<CopyState>('idle');
+  const feedback = useRef<ReturnType<typeof createCopyFeedback> | null>(null);
+  if (!feedback.current) feedback.current = createCopyFeedback(setState);
+  useEffect(() => () => feedback.current?.dispose(), []);
+  return [state, (text) => void feedback.current?.copy(text, writeClipboard)];
+}
+
+const SideColumn: React.FC<{ s: DossierSide }> = ({ s }) => {
   const r = s.report;
+  const tag = sideShort(s.side);
   return (
-    <div className="dz-side">
+    <section className="dz-side" aria-label={s.side === 'defender' ? 'Their defense' : 'Their attack'}>
+      <header className="dz-side-head">
+        <b>{tag}</b>
+        <span>{s.side === 'defender' ? 'Their defense' : 'Their attack'}</span>
+        <span className="num dz-side-n">{s.sampleLine}</span>
+      </header>
       {r ? (
-        <TacticalMap
-          variant="print"
-          title={sideShort(s.side)}
-          mapKey={r.map.key}
-          mapName={r.map.name}
-          callouts={r.map.callouts}
-          operatorSpots={r.operatorSpots}
-          pairedSyncs={r.pairedUtilitySyncs}
-          utilitySpots={r.utilitySpots}
-          opRounds={r.operatorProfile.operatorRounds}
-          layers={{ operators: true, sync: true, utilities: true }}
-        />
-      ) : (
-        <div className="dz-missing">
-          <b>{sideShort(s.side)}</b>
-          <span>{s.sampleLine}</span>
-        </div>
-      )}
-      {r && (
-        <div className="dz-side-facts">
-          <div className="dz-line">
-            <span className="num">{s.sampleLine}</span>
-          </div>
-          <div className="dz-line">
-            <span>Op rate</span>
-            <CiWhisker ci={s.opRateCI} tone="threat" label={`${sideShort(s.side)} Op rate`} />
-          </div>
+        <>
+          <TacticalMap
+            variant="print"
+            mapKey={r.map.key}
+            mapName={`${r.map.name} ${tag}`}
+            callouts={r.map.callouts}
+            operatorSpots={r.operatorSpots}
+            pairedSyncs={r.pairedUtilitySyncs}
+            utilitySpots={r.utilitySpots}
+            opRounds={r.operatorProfile.operatorRounds}
+            layers={{ operators: true, sync: true, utilities: false }}
+            maxSyncs={DOSSIER_SETUPS}
+            letterSyncs
+          />
+          <p className="dz-legend">
+            <span>
+              <i className="sw-wedge" />{' '}
+              {s.topSpots.some((o) => o.wedge) ? 'Op wedge: recorded aim, not range' : 'No Op wedge: too few matching aims'}
+            </span>
+            <span>
+              <i className="dz-ray" /> Cast origin & aim ray
+            </span>
+          </p>
+
+          <h3 className="dz-h3">{s.pooledSnipers ? 'Sniper perches' : 'Op perches'}</h3>
           {s.topSpots.length === 0 ? (
-            <div className="dz-line muted">No clustered Op anchor</div>
+            <p className="dz-none">No clustered Op anchor</p>
           ) : (
-            <ol className="dz-spots">
+            <ol className="dz-list">
               {s.topSpots.map((o) => (
-                <li key={o.callout}>
-                  <span className="num is-threat">{o.rank}</span> {o.callout}{' '}
-                  <span className="num muted">
-                    n={o.count} · {o.window}
+                <li key={`${o.rank}-${o.callout}`}>
+                  <i className="dz-n num">{o.rank}</i>
+                  <span>
+                    <b>{o.callout}</b> contact {o.window}
+                    {o.wedge && <span className="dz-wedge num"> · wedge {o.wedge}</span>}
+                    <small className="num">
+                      {o.share} · {plural(o.seriesCount, 'series', 'series')}
+                    </small>
                   </span>
                 </li>
               ))}
             </ol>
           )}
-          {s.topCards[0] && (
-            <p className="dz-card">
-              <b>{s.topCards[0].headline}</b> {s.topCards[0].action}
-            </p>
+
+          <h3 className="dz-h3">
+            Paired setups <span>cast near sniper contact</span>
+          </h3>
+          {s.setups.length === 0 ? (
+            <p className="dz-none">No recurring Op-sync cast</p>
+          ) : (
+            <ol className="dz-list">
+              {s.setups.map((p) => (
+                <li key={p.letter}>
+                  <i className="dz-l num">{p.letter}</i>
+                  <span>
+                    <b>{p.name}</b> from {p.from}
+                    {p.to ? ` → ${p.to}` : ''}
+                    <small className="num">
+                      {p.time} · {p.share}
+                    </small>
+                  </span>
+                </li>
+              ))}
+            </ol>
           )}
+        </>
+      ) : (
+        <div className="dz-missing">
+          <b>{tag}</b>
+          <span>{s.sampleLine}</span>
         </div>
       )}
-    </div>
+    </section>
   );
 };
 
@@ -88,20 +159,205 @@ const Cell: React.FC<{ c: DossierTimeoutCell | null }> = ({ c }) =>
     <td className="muted">n/a</td>
   );
 
-export const DossierView: React.FC<Props> = ({ params, teams, isDemo, onBack }) => {
+const WfCell: React.FC<{ r: WfRow | undefined }> = ({ r }) =>
+  r ? (
+    <td className={`num ${r.beatsChance ? 'is-valid' : ''}`} title={rowDetail(r)}>
+      {r.hits}/{r.n} <small>{ciRange(r.ci)}</small> <small className="muted">chance {pct(r.chance)}</small>
+    </td>
+  ) : (
+    <td className="muted">not scored</td>
+  );
+
+const WalkForward: React.FC<{ page: DossierPage; league: WfRow[] }> = ({ page, league }) => {
+  const sides = [page.defense, page.attack];
+  // Both sides usually fail for the same reason, so it is printed once.
+  const notes = new Map<string, string[]>();
+  for (const s of sides) {
+    if (s.walkForwardNote) notes.set(s.walkForwardNote, [...(notes.get(s.walkForwardNote) ?? []), sideShort(s.side)]);
+  }
+  return (
+    <section>
+      <h2 className="dz-h2">Walk-forward repeatability · next-series top-2</h2>
+      <table className="dz-table">
+        <thead>
+          <tr>
+            <th>Predicting</th>
+            <th>DEF</th>
+            <th>ATK</th>
+          </tr>
+        </thead>
+        <tbody>
+          {(['Op spot', 'Utility'] as const).map((label) => (
+            <tr key={label}>
+              <td>{label}</td>
+              {sides.map((s) => (
+                <WfCell key={s.side} r={s.walkForward.find((w) => w.label === label)} />
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="dz-foot">
+        Scored only from strictly earlier series.
+        {[...notes].map(([note, tags]) => ` ${tags.join(' & ')} ${note.charAt(0).toLowerCase()}${note.slice(1)}.`)}
+        {league.length > 0 &&
+          ` League: ${league
+            .map((w) => `${w.label} ${pct(w.hits / w.n)} vs ${pct(w.chance)} chance${w.mapMeta === null ? '' : `, ${pct(w.mapMeta)} map meta`}`)
+            .join('; ')}.`}
+      </p>
+    </section>
+  );
+};
+
+const Sheet: React.FC<{ dossier: Dossier; page: DossierPage; index: number }> = ({ dossier, page, index }) => {
+  const sides = [page.defense, page.attack];
+  const rounds = sides.reduce((n, s) => n + (s.report?.sample.roundsCount ?? 0), 0);
+  return (
+    <article className="dz-page">
+      {dossier.watermark && (
+        <div className="dz-watermark" aria-hidden="true">
+          <span>{dossier.watermark}</span>
+        </div>
+      )}
+      <header className="dz-band">
+        <div className="dz-band-id">
+          <div className="dz-kicker">
+            CounterCall · Matchday coach dossier{dossier.vsTeamName ? ` · prep for ${dossier.vsTeamName}` : ''}
+          </div>
+          <h1 className="dz-title">
+            {dossier.teamName} <span>·</span> {page.mapName}
+          </h1>
+        </div>
+        <dl className="dz-stats">
+          <div>
+            <dt>Sample</dt>
+            <dd className="num">n={rounds} rds</dd>
+          </div>
+          {sides.map((s) => (
+            <div key={s.side}>
+              <dt>{sideShort(s.side)} Op rate</dt>
+              <dd className="num">
+                {s.opRateCI && s.opRateCI.n > 0 ? (
+                  <>
+                    {pct(s.opRateCI.rate)} <small>CI {ciRange(s.opRateCI)}</small>
+                  </>
+                ) : (
+                  'n=0'
+                )}
+              </dd>
+            </div>
+          ))}
+        </dl>
+        <div className="dz-band-end">
+          {dossier.watermark && <div className="dz-flag">{dossier.watermark}</div>}
+          <div className="dz-pageno num">
+            Page {index + 1} / {dossier.pages.length}
+          </div>
+        </div>
+      </header>
+
+      <div className="dz-grid">
+        <SideColumn s={page.defense} />
+        <SideColumn s={page.attack} />
+        <aside className="dz-calls-col">
+          <section>
+            <h2 className="dz-h2">Top {page.callouts.length || 3} voice callouts</h2>
+            {page.callouts.length === 0 ? (
+              <p className="dz-none">No call clears the evidence bar on this map.</p>
+            ) : (
+              <ol className="dz-calls">
+                {page.callouts.map((c, i) => (
+                  <li key={`${c.side}-${c.kind}`} className={`is-${c.kind}`}>
+                    <span className="dz-call-n num">{i + 1}</span>
+                    <span>
+                      <b>
+                        <em>vs {c.side}</em> {c.say}
+                      </b>
+                      <small className="num">
+                        {c.evidence} · {c.wf}
+                      </small>
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </section>
+
+          <section>
+            <h2 className="dz-h2">60s timeout · Op probability (95% CI)</h2>
+            <table className="dz-table">
+              <thead>
+                <tr>
+                  <th>Round state</th>
+                  <th>DEF</th>
+                  <th>ATK</th>
+                </tr>
+              </thead>
+              <tbody>
+                {page.timeoutRows.map((r) => (
+                  <tr key={r.key}>
+                    <td>{r.label}</td>
+                    <Cell c={r.defense} />
+                    <Cell c={r.attack} />
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="dz-foot">"lift" = CI lower bound above that side's all-rounds baseline (n ≥ 4).</p>
+          </section>
+
+          <WalkForward page={page} league={dossier.league} />
+
+          <section>
+            <h2 className="dz-h2">Op holders</h2>
+            {page.holders.length === 0 ? (
+              <p className="dz-none">No sniper rounds.</p>
+            ) : (
+              <table className="dz-table">
+                <tbody>
+                  {page.holders.map((h) => (
+                    <tr key={`${h.side}-${h.player}-${h.weapon}`}>
+                      <td>
+                        <b>{h.player}</b> <span className="cap muted">{h.agent}</span>
+                      </td>
+                      <td>{sideShort(h.side)}</td>
+                      <td className="cap">{h.weapon}</td>
+                      <td className="num">
+                        {h.rounds} {h.rounds === 1 ? 'rd' : 'rds'}
+                      </td>
+                      <td className="num">
+                        WR {pct(h.roundWinCI.rate)} <small>{ciRange(h.roundWinCI)}</small>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </section>
+        </aside>
+      </div>
+
+      <footer className="dz-footline">
+        <span>Cast origin & aim ray at cast time; landing points are not recorded. Every rate carries its sample and Wilson 95% CI.</span>
+        <span>CounterCall · Cloud9 × JetBrains Sky's The Limit 2026</span>
+      </footer>
+    </article>
+  );
+};
+
+export const DossierView: React.FC<Props> = ({ params, teams, benchmark, isDemo, onBack }) => {
   const [dossier, setDossier] = useState<Dossier | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [copyState, setCopyState] = useState<CopyState>('idle');
-  const copyFeedback = useRef<ReturnType<typeof createCopyFeedback> | null>(null);
-  if (!copyFeedback.current) copyFeedback.current = createCopyFeedback(setCopyState);
-  useEffect(() => () => copyFeedback.current?.dispose(), []);
+  const [briefState, copyBrief] = useCopyState();
+  const [linkState, copyLink] = useCopyState();
+  const fit = useSheetFit();
   const paramsKey = `${params.teamId}|${params.maps.join(',')}|${params.vsTeamId ?? ''}`;
 
   useEffect(() => {
     const ctrl = new AbortController();
     setDossier(null);
     setError(null);
-    loadDossier(params, teams, isDemo, ctrl.signal)
+    loadDossier(params, teams, isDemo, ctrl.signal, benchmark)
       .then((d) => {
         if (!ctrl.signal.aborted) setDossier(d);
       })
@@ -109,25 +365,41 @@ export const DossierView: React.FC<Props> = ({ params, teams, isDemo, onBack }) 
         if (!isAbortError(err)) setError(String(err));
       });
     return () => ctrl.abort();
-  }, [paramsKey, teams, isDemo]);
+  }, [paramsKey, teams, isDemo, benchmark]);
 
-  const copyBrief = () => {
+  // Browsers offer the document title as the PDF file name.
+  useEffect(() => {
     if (!dossier) return;
-    void copyFeedback.current?.copy(dossier.discordBrief, writeClipboard);
+    const before = document.title;
+    document.title = `CounterCall dossier - ${dossier.teamName}${dossier.isSynthetic ? ' (synthetic demo)' : ''}`;
+    return () => {
+      document.title = before;
+    };
+  }, [dossier]);
+
+  const handleLink = () => {
+    if (!dossier) return;
+    copyLink(buildDossierLink(window.location, { ...params, maps: dossier.pages.map((p) => p.mapKey) }));
   };
 
   return (
-    <div className="dossier">
+    <div className="dossier" style={{ '--dz-fit': fit } as React.CSSProperties}>
       <div className="dz-toolbar no-print">
         <button type="button" className="btn btn-quiet" onClick={onBack}>
-          <ArrowLeft size={14} /> Back to console
+          <ArrowLeft size={14} /> Back to Workbench
         </button>
+        {dossier && dossier.pages.length > 0 && (
+          <span className="dz-toolbar-meta">A4 landscape · {plural(dossier.pages.length, 'page')}</span>
+        )}
         <span className="spacer" />
-        <button type="button" className="btn" onClick={copyBrief} disabled={!dossier} aria-live="polite">
-          {copyState === 'copied' ? <Check size={14} /> : <Copy size={14} />} {copyState === 'idle' ? 'Copy Discord brief' : COPY_LABELS[copyState]}
+        <button type="button" className="btn" onClick={() => dossier && copyBrief(dossier.discordBrief)} disabled={!dossier} aria-live="polite">
+          {briefState === 'copied' ? <Check size={14} /> : <Copy size={14} />} {BRIEF_LABELS[briefState]}
+        </button>
+        <button type="button" className="btn" onClick={handleLink} disabled={!dossier} aria-live="polite">
+          {linkState === 'copied' ? <Check size={14} /> : <Link2 size={14} />} {LINK_LABELS[linkState]}
         </button>
         <button type="button" className="btn btn-primary" onClick={() => window.print()} disabled={!dossier}>
-          <Printer size={14} /> Print / PDF
+          <Printer size={14} /> Print / Save A4 PDF
         </button>
       </div>
 
@@ -135,74 +407,8 @@ export const DossierView: React.FC<Props> = ({ params, teams, isDemo, onBack }) 
       {!dossier && !error && <p className="empty no-print">Building dossier…</p>}
       {dossier && dossier.pages.length === 0 && <p className="empty">No maps recorded for this team.</p>}
 
-      {dossier?.pages.map((p) => (
-        <article key={p.mapKey} className="dz-page">
-          {dossier.watermark && (
-            <div className="dz-watermark" aria-hidden="true">
-              {dossier.watermark}
-            </div>
-          )}
-          <header className="dz-head">
-            <div>
-              <div className="dz-kicker">Matchday coach dossier{dossier.vsTeamName ? ` · prep for ${dossier.vsTeamName}` : ''}</div>
-              <h1 className="dz-title">
-                {dossier.teamName} <span>·</span> {p.mapName}
-              </h1>
-            </div>
-            {dossier.watermark && <div className="dz-flag">{dossier.watermark}</div>}
-          </header>
-
-          <div className="dz-grid">
-            <SideBlock s={p.defense} />
-            <SideBlock s={p.attack} />
-            <div className="dz-aside">
-              <h2 className="dz-h2">Timeout · Op probability (95% CI)</h2>
-              <table className="dz-table">
-                <thead>
-                  <tr>
-                    <th>Round state</th>
-                    <th>DEF</th>
-                    <th>ATK</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {p.timeoutRows.map((r) => (
-                    <tr key={r.key}>
-                      <td>{r.label}</td>
-                      <Cell c={r.defense} />
-                      <Cell c={r.attack} />
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              <p className="dz-foot">"lift" = CI lower bound above that side's all-rounds baseline (n ≥ 4).</p>
-
-              <h2 className="dz-h2">Top Op holders</h2>
-              {p.holders.length === 0 ? (
-                <p className="muted">No sniper rounds.</p>
-              ) : (
-                <table className="dz-table">
-                  <tbody>
-                    {p.holders.map((h) => (
-                      <tr key={`${h.side}-${h.player}-${h.weapon}`}>
-                        <td>
-                          <b>{h.player}</b> <span className="cap muted">{h.agent}</span>
-                        </td>
-                        <td>{sideShort(h.side)}</td>
-                        <td className="cap">{h.weapon}</td>
-                        <td className="num">{h.rounds} {h.rounds === 1 ? 'rd' : 'rds'}</td>
-                        <td className="num">
-                          WR {pct(h.roundWinCI.rate)} <small>{ciRange(h.roundWinCI)}</small>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-              <p className="dz-foot">Maps show cast origin & aim ray at cast time. Landing points are not recorded.</p>
-            </div>
-          </div>
-        </article>
+      {dossier?.pages.map((p, i) => (
+        <Sheet key={p.mapKey} dossier={dossier} page={p} index={i} />
       ))}
     </div>
   );

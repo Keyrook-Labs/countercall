@@ -5,7 +5,7 @@
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-Zero--Login%20Preview-00AEEF?style=flat-square)](https://keyrook-labs.github.io/countercall/)
 [![Category 1](https://img.shields.io/badge/Cloud9%20x%20JetBrains-Category%201%20VAL%2FGC-FF4655?style=flat-square)](https://cloud9.devpost.com/)
 [![JetBrains Tools](https://img.shields.io/badge/Built%20with-JetBrains%20Air%20%26%20IDE-6B57FF?style=flat-square)](docs_dev/JETBRAINS_AI_WORKFLOW.md)
-[![Tests](https://img.shields.io/badge/Tests-104%20Passing-2DD4A8?style=flat-square)](#run-tests)
+[![Tests](https://img.shields.io/badge/Tests-125%20Passing-2DD4A8?style=flat-square)](#run-tests)
 [![Spatial Honesty](https://img.shields.io/badge/Spatial-Cast%20Origin%20%2B%20Aim%20Ray-E5A93C?style=flat-square)](docs_dev/METHODOLOGY.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](LICENSE)
 
@@ -19,7 +19,17 @@
 
 ![Execute Lab playback on synthetic Haven defense: the squad marker crosses a recorded Operator sightline wedge at C Garage while its −15 term lights up in 100 − 15 − 12 − 6 − 6 = 61](docs_dev/screenshot-execute.png)
 
+![A4 landscape Coach Binder page for synthetic Helios Five on Pearl: defense and attack minimaps with Operator aim wedges and lettered paired setups, three voice callouts with sample sizes and Wilson CIs, timeout Op probabilities, walk-forward status and Op holders](docs_dev/screenshot-dossier.png)
+
 **Shareable coach view:** every view syncs to the URL (`?team=SYN-AUR&map=split&side=defender&bucket=eco`), and **Copy view link** next to **Copy brief** puts that permalink on the clipboard for Discord. Unknown teams, maps, sides or buckets fall back to the defaults, and the `#/dossier` hash route is left untouched.
+
+---
+
+## New in v0.8
+
+- **Coach Binder (`#/dossier`).** One A4 landscape page per map. The defense and attack minimaps draw the Operator's recorded aim as a wedge (only where at least two aims are within 20° of each other) and letter up to three paired setups. The side column holds up to three voice callouts with sample size and Wilson 95% CI, the timeout Op probability table, walk-forward repeatability and the Op holders.
+- **Replay event seek.** Every recorded cast, kill and plant is a marker on the round clock. Clicking one jumps to 1.5s before it, and a strip on the map names the live event and counts down to the next.
+- **Walk-forward status on the Scout panel.** It shows the team's next-series hit rate against chance, falls back to a labelled league score, or says why there is no score. Scoring needs three series on a map-side and the synthetic demo has at most two, so the demo always reads *Not scored*.
 
 ---
 
@@ -37,8 +47,8 @@ During a 60-second tactical timeout or pre-match prep, coaches cannot read 40 di
 4. **Will our planned site execute run straight into their sniper or sentinel traps (`Execute Stress-Test`)?**
    Click directly on the minimap (2–8 draggable waypoints) or fire a 1-click preset execute at any hit pace (`T+3s..T+90s`) on the unified **Round Clock (`0–100s`)** to compute a deterministic integer **Exposure Index (heuristic)** with exact transparent penalty arithmetic (`100 − 24 − 11 − 8 = 57`), per-segment exposure coloring, and bit-for-bit Python ↔ TypeScript parity verified by shared golden fixtures.
    **Simulate Execute** moves a squad marker along the route in step with the Round Clock; each hazard pulses on the map and lights its penalty row as the squad meets it. **Operator sightline wedges** show where the holder actually aimed from each perch (Op kill lines and cast views, `n/total` on every wedge, direction only).
-5. **Where across their entire map pool is their Operator most dangerous — and can we print a 1-page matchday brief?**
-   Includes the **Map Pool Op-Threat Board** (`GET /api/map-pool`, `⇧P` sortable matrix with Newcombe 95% difference CIs and explicit *"Maps played, not veto picks"* honesty) plus a **Printable A4 Landscape Matchday Coach Dossier (`#/dossier`)** with dual-side minimaps, timeout CI tables, Discord brief copy, and an automatic synthetic-demo watermark in 0-login mode.
+5. **Where across their entire map pool is their Operator most dangerous — and can we print it for matchday?**
+   Includes the **Map Pool Op-Threat Board** (`GET /api/map-pool`, `⇧P` sortable matrix with Newcombe 95% difference CIs and explicit *"Maps played, not veto picks"* honesty) plus the **Printable A4 Landscape Coach Binder (`#/dossier`)** with dual-side minimaps, timeout CI tables, Discord brief and view-link copy, and an automatic synthetic-demo watermark in 0-login mode.
 6. **Will that habit actually repeat in the next series?**
    Every team-map view and corpus-wide benchmark runs **chronological walk-forward validation**: predicting the next unseen series strictly from prior series against both prior-only hypergeometric chance and league map-meta baselines.
 
@@ -118,7 +128,7 @@ cd web && npm install && npm run build && cd ..
 # Backend ingest, statistical, map-pool, API, timeout, stress-test, sightline & license tests (36 tests)
 .venv/bin/pytest -v
 
-# Frontend typecheck, golden parity, execute playback, dossier, map-pool, timeout clock, permalink & license boundary tests (68 tests)
+# Frontend typecheck, golden parity, execute playback, replay event seek, walk-forward status, dossier, map-pool, timeout clock, permalink & license boundary tests (89 tests)
 cd web && npm run typecheck && npm test
 ```
 

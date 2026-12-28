@@ -1,7 +1,9 @@
 import React from 'react';
-import type { MatchupReport, TeamMapReport } from '../types';
+import { ArrowUpRight, ShieldCheck } from 'lucide-react';
+import type { LeagueBenchmark, MatchupReport, TeamMapReport } from '../types';
 import { wfChip, wfForTag } from '../brief';
 import { pct } from '../format';
+import { calibration } from '../lib/calibration';
 import { CiWhisker } from './CiWhisker';
 
 export type MatchupStatus = 'off' | 'no-squad' | 'same-team' | 'loading' | 'ready' | 'unavailable';
@@ -13,6 +15,9 @@ interface Props {
   squadName: string | null;
   focusCallout: string | null;
   onFocus: (callout: string | null) => void;
+  benchmark: LeagueBenchmark | null;
+  isDemo: boolean;
+  onOpenMethodology: () => void;
 }
 
 function tagTone(tag: string): string {
@@ -22,12 +27,30 @@ function tagTone(tag: string): string {
   return 'is-neutral';
 }
 
-export const ScoutPanel: React.FC<Props> = ({ report, matchup, matchupStatus, squadName, focusCallout, onFocus }) => {
+export const ScoutPanel: React.FC<Props> = ({
+  report,
+  matchup,
+  matchupStatus,
+  squadName,
+  focusCallout,
+  onFocus,
+  benchmark,
+  isDemo,
+  onOpenMethodology,
+}) => {
   const holders = report.operatorProfile.holders;
+  const calib = calibration(report, benchmark, isDemo);
   // No squad, vs toggled off, or a self-matchup: there is nothing to compare, so the section is omitted.
   const showMatchup = matchupStatus === 'loading' || matchupStatus === 'ready' || matchupStatus === 'unavailable';
   return (
     <div className="pane-body">
+      <button type="button" className={`wf-pill is-${calib.tone}`} onClick={onOpenMethodology} title={calib.tooltip}>
+        <ShieldCheck size={14} aria-hidden="true" />
+        <span className="wf-pill-k">Walk-forward</span>
+        <span className="wf-pill-v">{calib.headline}</span>
+        <ArrowUpRight size={12} className="wf-pill-go" aria-label="Open Methodology" />
+      </button>
+
       <ol className="brief">
         {report.counterCards.map((c, i) => {
           const wf = wfChip(wfForTag(report, c.tag));

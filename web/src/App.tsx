@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUpRight, BookOpen, Check, ChevronDown, Copy, FileText, LayoutGrid, Link2 } from 'lucide-react';
 import {
   evaluateExecutePlanClient,
@@ -33,6 +33,7 @@ import { TacticalMap, type MapLayer, type MapSim } from './components/TacticalMa
 import { TimeoutPanel } from './components/TimeoutPanel';
 import { useTimeoutClock } from './components/TimeoutClock';
 import { crossingState, hazardContacts, pointAt, progressAt } from './lib/executePlayback';
+import { replayTimeline, seekTime } from './lib/replayEvents';
 import { buildCadence } from './lib/timeoutCadence';
 import { buildViewLink, buildViewPath, parseViewSearch, resolveKnown, type ViewState } from './lib/urlState';
 import type {
@@ -341,6 +342,24 @@ export function App() {
     if (!activeReplay || activeReplay.events.length === 0) return 45;
     return Math.max(25, Math.ceil(Math.max(...activeReplay.events.map((e) => e.t)) + 2));
   }, [activeReplay]);
+  const timeline = useMemo(
+    () =>
+      report && activeReplay
+        ? replayTimeline(activeReplay.events, {
+            callouts: report.map.callouts,
+            scoutedTeamId: report.team.teamId,
+            syncs: report.pairedUtilitySyncs,
+          })
+        : [],
+    [report, activeReplay]
+  );
+  const jumpToEvent = useCallback(
+    (eventT: number) => {
+      setPlaying(false);
+      setReplayTime(seekTime(eventT, replayMaxT));
+    },
+    [replayMaxT]
+  );
 
   const selectReplay = (id: number | null) => {
     sim.reset();
@@ -470,7 +489,7 @@ export function App() {
   if (boot === 'error') return <div className="boot">Could not load teams. Check the API server or reload.</div>;
 
   if (dossierParams) {
-    return <DossierView params={dossierParams} teams={teams} isDemo={isDemo} onBack={closeDossier} />;
+    return <DossierView params={dossierParams} teams={teams} benchmark={benchmark} isDemo={isDemo} onBack={closeDossier} />;
   }
 
   const op = report?.operatorProfile;
@@ -575,6 +594,17 @@ export function App() {
               onSelectCallout={(c) => setFocusCallout((p) => (p === c ? null : c))}
               replayEvents={activeReplay?.events}
               replayTime={activeReplay ? replayTime : null}
+              replayTimeline={activeReplay ? timeline : undefined}
+              replayTeams={
+                activeReplay
+                  ? {
+                      scoutedId: report.team.teamId,
+                      scouted: shortTeam(report.team.name),
+                      opponent: shortTeam(activeReplay.opponent),
+                    }
+                  : undefined
+              }
+              onJumpToEvent={jumpToEvent}
               executeMode={mode === 'execute'}
               waypoints={waypoints}
               hazards={stressResult?.hazards ?? []}
@@ -701,6 +731,9 @@ export function App() {
                   squadName={squadName}
                   focusCallout={focusCallout}
                   onFocus={setFocusCallout}
+                  benchmark={benchmark}
+                  isDemo={isDemo}
+                  onOpenMethodology={() => setMethodOpen(true)}
                 />
               )}
               {mode === 'timeout' && cadence && (
@@ -778,6 +811,9 @@ export function App() {
         replayMaxT={replayMaxT}
         playing={playing}
         onPlayingChange={setPlaying}
+        timeline={timeline}
+        onJumpToEvent={jumpToEvent}
+        scoutedTeamId={report?.team.teamId}
         speed={speed}
         onSpeed={setSpeed}
         simT={simActive ? sim.t : null}

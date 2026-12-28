@@ -139,6 +139,8 @@ export interface UtilitySpot {
   p25T: number;
   p75T: number;
   roundWinRate: number;
+  /** Round win rate over the distinct rounds that had this cast; `n` is that round count. */
+  roundWinCI?: WilsonCI;
   opPairedCount: number;
 }
 

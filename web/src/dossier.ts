@@ -1,9 +1,13 @@
 import { fetchReport, fetchTeamMaps } from './api';
-import { TIMEOUT_SITUATIONS, timeoutCall, type TimeoutCall } from './brief';
-import { ciRange, ciText, liftsAbove, pct, plural, shortTeam, sideShort, titleCase } from './format';
-import type { SniperHolder, TeamItem, TeamMapReport, WilsonCI } from './types';
+import { TIMEOUT_SITUATIONS, timeoutCall, wfChip, type TimeoutCall } from './brief';
+import { ciRange, ciText, liftsAbove, pct, plural, shortTeam, sideShort, titleCase, wilson } from './format';
+import { leagueRows, notScoredReason, teamRows, type WfRow } from './lib/calibration';
+import { buildViewSearch } from './lib/urlState';
+import type { LeagueBenchmark, SniperHolder, TeamItem, TeamMapReport, WilsonCI } from './types';
 
 export const SYNTHETIC_WATERMARK = 'SYNTHETIC DEMO · NOT REAL MATCH DATA';
+/** Paired setups drawn and lettered on each dossier minimap. */
+export const DOSSIER_SETUPS = 3;
 
 export interface DossierParams {
   teamId: string;
@@ -31,12 +35,41 @@ export function buildDossierHash(p: DossierParams): string {
   return `#/dossier?${q.toString().replace(/%2C/gi, ',')}`;
 }
 
+/** Absolute link that reopens this dossier; its workbench view points at the same team and first map. */
+export function buildDossierLink(loc: { origin: string; pathname: string }, p: DossierParams): string {
+  const view = buildViewSearch({ team: p.teamId, map: p.maps[0] ?? null, side: null, bucket: null });
+  return `${loc.origin}${loc.pathname}${view}${buildDossierHash(p)}`;
+}
+
 export interface DossierSpot {
   rank: number;
   callout: string;
   count: number;
   seriesCount: number;
   window: string;
+  share: string;
+  /** "2/3 aims" when a sightline wedge is drawn for this perch. */
+  wedge: string | null;
+}
+
+export interface DossierSetup {
+  letter: string;
+  name: string;
+  from: string;
+  /** Operator perch the casts were paired with. */
+  to: string | null;
+  time: string;
+  share: string;
+}
+
+export interface VoiceCallout {
+  side: 'DEF' | 'ATK';
+  kind: 'anchor' | 'tell' | 'setup' | 'low_op';
+  say: string;
+  /** Sample and Wilson 95% CI behind the call. */
+  evidence: string;
+  /** Walk-forward status of the habit, e.g. "WF top-2 4/5". */
+  wf: string;
 }
 
 export interface DossierSide {
@@ -45,8 +78,13 @@ export interface DossierSide {
   report: TeamMapReport | null;
   sampleLine: string;
   opRateCI: WilsonCI | null;
+  /** Fewer than 3 Operator rounds: the engine pools Operator, Outlaw and Marshal buys. */
+  pooledSnipers: boolean;
   topSpots: DossierSpot[];
-  topCards: { headline: string; action: string; evidence: string; confidence: string }[];
+  setups: DossierSetup[];
+  walkForward: WfRow[];
+  /** Why there is no walk-forward row, when there is none. */
+  walkForwardNote: string | null;
 }
 
 export interface DossierTimeoutCell {
@@ -74,6 +112,7 @@ export interface DossierPage {
   attack: DossierSide;
   timeoutRows: DossierTimeoutRow[];
   holders: DossierHolder[];
+  callouts: VoiceCallout[];
 }
 
 export interface Dossier {
@@ -83,6 +122,7 @@ export interface Dossier {
   isSynthetic: boolean;
   watermark: string | null;
   pages: DossierPage[];
+  league: WfRow[];
   discordBrief: string;
 }
 
@@ -97,6 +137,25 @@ export interface DossierInput {
   vsTeam?: { teamId: string; name: string } | null;
   isSynthetic: boolean;
   maps: DossierMapInput[];
+  benchmark?: LeagueBenchmark | null;
+}
+
+/** Recorded p25–p75 window, collapsed to one time when both round to the same second. */
+function contactWindow(p25: number, p75: number): string {
+  const lo = Math.round(p25);
+  const hi = Math.round(p75);
+  return lo === hi ? `T+${lo}s` : `T+${lo}–${hi}s`;
+}
+
+/** Below 3 Operator rounds the engine's perches and syncs pool every sniper buy (engine/analytics.py). */
+const pooled = (op: TeamMapReport['operatorProfile']) => op.operatorRounds < 3;
+
+/** Share of those sniper buys with its Wilson 95% CI; the denominator and label follow the pooling. */
+function sniperShare(count: number, op: TeamMapReport['operatorProfile']): string {
+  const opOnly = !pooled(op);
+  const pool = opOnly ? op.operatorRounds : op.operatorRounds + op.outlawRounds + op.marshalRounds;
+  const n = Math.max(pool, count);
+  return `${count}/${n} ${opOnly ? 'Op' : 'sniper'} rds (CI ${ciRange(wilson(count, n))})`;
 }
 
 function composeSide(side: 'defender' | 'attacker', report: TeamMapReport | null): DossierSide {
@@ -107,31 +166,120 @@ function composeSide(side: 'defender' | 'attacker', report: TeamMapReport | null
       report: null,
       sampleLine: `No ${sideShort(side)} report for this map`,
       opRateCI: null,
+      pooledSnipers: false,
       topSpots: [],
-      topCards: [],
+      setups: [],
+      walkForward: [],
+      walkForwardNote: null,
     };
   }
   const s = report.sample;
+  const walkForward = teamRows(report);
   return {
     side,
     available: true,
     report,
     sampleLine: `n=${s.roundsCount} rounds · ${plural(s.gamesCount, 'map')} · ${plural(s.seriesCount, 'series', 'series')}`,
     opRateCI: report.operatorProfile.opRateCI,
+    pooledSnipers: pooled(report.operatorProfile),
     topSpots: report.operatorSpots.slice(0, 3).map((o, i) => ({
       rank: i + 1,
       callout: o.callout,
       count: o.count,
       seriesCount: o.seriesCount,
-      window: `${Math.round(o.p25T)}–${Math.round(o.p75T)}s`,
+      window: contactWindow(o.p25T, o.p75T),
+      share: sniperShare(o.count, report.operatorProfile),
+      wedge: o.sightline ? `${o.sightline.n}/${o.sightline.total} aims` : null,
     })),
-    topCards: report.counterCards.slice(0, 3).map((c) => ({
-      headline: c.headline,
-      action: c.action,
-      evidence: c.evidence,
-      confidence: c.confidence,
+    setups: report.pairedUtilitySyncs.slice(0, DOSSIER_SETUPS).map((p, i) => ({
+      letter: String.fromCharCode(65 + i),
+      name: `${titleCase(p.agent)} ${p.abilityLabel}`,
+      from: p.callout,
+      to: p.linkedOpCallout ?? null,
+      time: `T+${Math.round(p.medianT)}s`,
+      share: sniperShare(p.count, report.operatorProfile),
     })),
+    walkForward,
+    walkForwardNote: walkForward.length ? null : `Not scored: ${notScoredReason(report)}`,
   };
+}
+
+/** Candidate calls for one of their sides, strongest first. Every clause comes from a recorded field. */
+function sideCalls(side: 'defender' | 'attacker', report: TeamMapReport | null): VoiceCallout[] {
+  if (!report) return [];
+  const tag = sideShort(side);
+  const defending = side === 'defender';
+  const op = report.operatorProfile;
+  const who = pooled(op) ? 'sniper' : 'Op';
+  const opWF = wfChip(report.validation.operatorWalkForward).label;
+  const utilWF = wfChip(report.validation.utilityWalkForward).label;
+
+  const spot = report.operatorSpots[0];
+  let anchor: VoiceCallout | null = null;
+  if (spot && spot.count >= 2) {
+    const when = contactWindow(spot.p25T, spot.p75T);
+    anchor = {
+      side: tag,
+      kind: 'anchor',
+      say: defending
+        ? `Their ${who} plays ${spot.callout}, contact ${when}. Smoke or flash it.`
+        : `Their ${who} takes ${spot.callout}, contact ${when}. Don't dry-peek it.`,
+      evidence: `${sniperShare(spot.count, op)} · ${plural(spot.seriesCount, 'series', 'series')}`,
+      wf: opWF,
+    };
+  }
+
+  const sync = report.pairedUtilitySyncs[0];
+  const tell: VoiceCallout | null =
+    sync && sync.count >= 2
+      ? {
+          side: tag,
+          kind: 'tell',
+          say: `Tell: ${titleCase(sync.agent)} ${sync.abilityLabel} from ${sync.callout} at T+${Math.round(sync.medianT)}s comes with their ${who}.`,
+          evidence: `paired ${sniperShare(sync.count, op)}`,
+          wf: utilWF,
+        }
+      : null;
+
+  const trap = report.utilitySpots.find((u) => u.isPlaceable && (u.roundWinCI?.n ?? u.count) >= 4);
+  let setup: VoiceCallout | null = null;
+  if (trap) {
+    const total = report.sample.roundsCount;
+    const seen = Math.min(trap.roundWinCI?.n ?? trap.count, total);
+    const what = `${titleCase(trap.agent)} ${trap.abilityLabel}`;
+    setup = {
+      side: tag,
+      kind: 'setup',
+      say: defending ? `Clear the ${what} at ${trap.callout} before you commit.` : `Watch for their ${what} at ${trap.callout}.`,
+      evidence: `${seen}/${total} rds (CI ${ciRange(wilson(seen, total))}) · ${plural(trap.seriesCount, 'series', 'series')}`,
+      wf: utilWF,
+    };
+  }
+
+  const low: VoiceCallout | null =
+    op.opRateCI.n >= 8 && op.opRateCI.high < 0.3
+      ? {
+          side: tag,
+          kind: 'low_op',
+          say: `Their ${defending ? 'defense' : 'attack'} rarely buys an Op. Play your rifle default.`,
+          evidence: `Op ${op.operatorRounds}/${op.opRateCI.n} rds (CI ${ciRange(op.opRateCI)})`,
+          wf: opWF,
+        }
+      : null;
+
+  const ordered = defending ? [anchor, tell, setup, low] : [low, anchor, tell, setup];
+  return ordered.filter((c): c is VoiceCallout => c !== null);
+}
+
+/** Up to three calls, taking their defense and their attack in turn. Never padded. */
+export function voiceCallouts(defense: TeamMapReport | null, attack: TeamMapReport | null): VoiceCallout[] {
+  const def = sideCalls('defender', defense);
+  const atk = sideCalls('attacker', attack);
+  const picked: VoiceCallout[] = [];
+  for (let i = 0; i < Math.max(def.length, atk.length); i++) {
+    for (const c of [def[i], atk[i]]) if (c && picked.length < 3) picked.push(c);
+  }
+  return picked.sort((a, b) => (a.side === b.side ? 0 : a.side === 'DEF' ? -1 : 1));
 }
 
 function timeoutCell(report: TeamMapReport | null, key: string, label: string): DossierTimeoutCell | null {
@@ -147,11 +295,15 @@ function timeoutCell(report: TeamMapReport | null, key: string, label: string): 
 }
 
 function sideBriefLine(s: DossierSide): string {
-  if (!s.available || !s.opRateCI) return `${sideShort(s.side)}: no report`;
+  if (!s.report || !s.opRateCI) return `${sideShort(s.side)}: no report`;
   const spot = s.topSpots[0];
-  const spotTxt = spot ? ` · #1 ${spot.callout} (${spot.count} rds, contact ${spot.window})` : ' · no clustered Op anchor';
-  return `${sideShort(s.side)} ${s.sampleLine} · Op ${pct(s.opRateCI.rate)} (CI ${ciRange(s.opRateCI)})${spotTxt}`;
+  const spotTxt = spot ? ` · #1 ${spot.callout} (${plural(spot.count, 'rd', 'rds')}, ${spot.window})` : ' · no clustered Op anchor';
+  const { roundsCount, seriesCount } = s.report.sample;
+  return `${sideShort(s.side)} n=${roundsCount} rounds · ${plural(seriesCount, 'series', 'series')} · Op ${pct(s.opRateCI.rate)} (CI ${ciRange(s.opRateCI)})${spotTxt}`;
 }
+
+/** An untested habit is stated once at the foot of the brief instead of on every call. */
+const UNSCORED = wfChip(null).label;
 
 export function composeDossier(input: DossierInput): Dossier {
   const pages: DossierPage[] = input.maps.map((m) => {
@@ -169,8 +321,9 @@ export function composeDossier(input: DossierInput): Dossier {
       ...(m.attack?.operatorProfile.holders ?? []).map((h) => ({ ...h, side: 'attacker' as const })),
     ]
       .sort((a, b) => b.rounds - a.rounds)
-      .slice(0, 4);
-    return { mapKey: m.mapKey, mapName, defense, attack, timeoutRows, holders };
+      .slice(0, 3);
+    const callouts = voiceCallouts(m.defense, m.attack);
+    return { mapKey: m.mapKey, mapName, defense, attack, timeoutRows, holders, callouts };
   });
 
   const teamName = shortTeam(input.team.name);
@@ -190,6 +343,12 @@ export function composeDossier(input: DossierInput): Dossier {
         .map(([s, c]) => `${r.label} ${s} ${ciText(c!.opProbCI)}`)
     );
     brief.push(lifts.length ? `Op lift vs baseline: ${lifts.join('; ')}` : 'Op lift vs baseline: none separated at 95%');
+    p.callouts.forEach((c, i) =>
+      brief.push(`${i + 1}. [vs ${c.side}] ${c.say} _${c.evidence}${c.wf === UNSCORED ? '' : ` · ${c.wf}`}_`)
+    );
+  }
+  if (pages.some((p) => p.callouts.some((c) => c.wf === UNSCORED))) {
+    brief.push('', '_WF = walk-forward. Calls without a WF score have no prior series to test._');
   }
 
   return {
@@ -199,6 +358,7 @@ export function composeDossier(input: DossierInput): Dossier {
     isSynthetic: input.isSynthetic,
     watermark: input.isSynthetic ? SYNTHETIC_WATERMARK : null,
     pages,
+    league: leagueRows(input.benchmark),
     discordBrief: brief.join('\n'),
   };
 }
@@ -207,7 +367,8 @@ export async function loadDossier(
   params: DossierParams,
   teams: TeamItem[],
   isSynthetic: boolean,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  benchmark?: LeagueBenchmark | null
 ): Promise<Dossier> {
   const team = teams.find((t) => t.teamId === params.teamId) ?? { teamId: params.teamId, name: params.teamId };
   const vsTeam = params.vsTeamId ? teams.find((t) => t.teamId === params.vsTeamId) ?? null : null;
@@ -225,5 +386,5 @@ export async function loadDossier(
       return { mapKey, defense, attack };
     })
   );
-  return composeDossier({ team, vsTeam, isSynthetic, maps: inputs });
+  return composeDossier({ team, vsTeam, isSynthetic, maps: inputs, benchmark });
 }

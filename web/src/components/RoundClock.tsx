@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { Pause, Play, X } from 'lucide-react';
 import type { OperatorSpot, PairedUtilitySync, RoundReplay } from '../types';
+import { activeCallouts, SEEK_LEAD_S, type ReplayCallout } from '../lib/replayEvents';
 
 export type ReplaySpeed = 1 | 2 | 4;
 
@@ -19,6 +20,11 @@ interface RoundClockProps {
   replayMaxT: number;
   playing: boolean;
   onPlayingChange: (p: boolean) => void;
+  /** Chronological events of the selected replay, drawn as jump markers. */
+  timeline?: ReplayCallout[];
+  /** Receives the event's own time; the caller applies the seek lead. */
+  onJumpToEvent?: (eventT: number) => void;
+  scoutedTeamId?: string;
   speed: ReplaySpeed;
   onSpeed: (s: ReplaySpeed) => void;
   /** Execute playback time, or null when no playback is loaded. */
@@ -53,6 +59,9 @@ export const RoundClock: React.FC<RoundClockProps> = ({
   replayMaxT,
   playing,
   onPlayingChange,
+  timeline = [],
+  onJumpToEvent,
+  scoutedTeamId,
   speed,
   onSpeed,
   simT = null,
@@ -64,7 +73,8 @@ export const RoundClock: React.FC<RoundClockProps> = ({
   timeRef.current = replayTime ?? 0;
 
   const activeReplay = replays.find((r) => r.id === selectedReplayId) ?? null;
-  const domain = Math.max(100, activeReplay ? replayMaxT : 0);
+  // A replay is scaled to its own round so events a second apart stay separately clickable.
+  const domain = activeReplay ? replayMaxT : 100;
   const pos = (t: number) => `${(Math.max(0, Math.min(domain, t)) / domain) * 100}%`;
 
   useEffect(() => {
@@ -123,9 +133,9 @@ export const RoundClock: React.FC<RoundClockProps> = ({
   };
 
   const ticks = [];
-  for (let t = 0; t <= domain; t += 10) ticks.push(t);
+  for (let t = 0; t <= domain; t += domain <= 40 ? 5 : 10) ticks.push(t);
   const ops = operatorSpots.slice(0, 4);
-  const events = activeReplay?.events.filter((e) => e.kind === 'kill' || e.kind === 'plant') ?? [];
+  const liveIds = new Set(activeReplay ? activeCallouts(timeline, replayTime ?? 0).map((c) => c.id) : []);
   const liveMarkers = markers.filter((m) => m.live).sort((a, b) => a.n - b.n);
 
   return (
@@ -165,7 +175,7 @@ export const RoundClock: React.FC<RoundClockProps> = ({
                 </button>
               ))}
             </div>
-            <span className="num clock-time">{(replayTime ?? 0).toFixed(1)}s</span>
+            <span className="num clock-time">T+{(replayTime ?? 0).toFixed(1)}s</span>
             <button type="button" className="icon-btn" aria-label="Exit replay" onClick={() => onSelectReplay(null)}>
               <X size={14} />
             </button>
@@ -210,7 +220,7 @@ export const RoundClock: React.FC<RoundClockProps> = ({
         </div>
 
         <div className="clock-lane clock-lane-sync">
-          {pairedSyncs.map((p, i) => (
+          {!activeReplay && pairedSyncs.map((p, i) => (
             <span
               key={`${p.ability}-${p.callout}-${i}`}
               className="clock-sync"
@@ -221,11 +231,19 @@ export const RoundClock: React.FC<RoundClockProps> = ({
         </div>
 
         {activeReplay &&
-          events.map((e, i) => (
-            <span
-              key={`ev-${i}`}
-              className={`clock-ev ${e.kind === 'plant' ? 'is-plant' : e.weapon === 'operator' || e.weapon === 'outlaw' ? 'is-op' : ''}`}
-              style={{ left: pos(e.t) }}
+          timeline.map((ev) => (
+            <button
+              key={ev.id}
+              type="button"
+              className={`clock-mk clock-mk-${ev.tone} ${ev.kind === 'ability' && ev.teamId === scoutedTeamId ? 'is-scouted' : ''} ${
+                liveIds.has(ev.id) ? 'is-live' : ''
+              }`}
+              style={{ left: pos(ev.t) }}
+              title={`T+${ev.t.toFixed(1)}s · ${ev.text}\nClick to jump ${SEEK_LEAD_S}s before`}
+              aria-label={`Jump ${SEEK_LEAD_S} seconds before T+${ev.t.toFixed(1)}s, ${ev.text}`}
+              onPointerDown={(e) => e.stopPropagation()}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => onJumpToEvent?.(ev.t)}
             />
           ))}
 

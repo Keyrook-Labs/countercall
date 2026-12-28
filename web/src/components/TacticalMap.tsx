@@ -15,6 +15,8 @@ import { CiWhisker } from './CiWhisker';
 import { travelledPath, type RoutePoint } from '../lib/executePlayback';
 import { GRID_COLUMNS, GRID_ROWS, gridRef, siteZones } from '../lib/mapTable';
 import { pointInWedge, sightlineWedge, wedgePoint, type Pt, type Wedge } from '../lib/sightline';
+import { activeCallouts, type ReplayCallout } from '../lib/replayEvents';
+import { ReplayStrip, type ReplayTeams } from './ReplayStrip';
 
 export type MapLayer = 'operators' | 'sync' | 'utilities';
 
@@ -50,6 +52,13 @@ export interface TacticalMapProps {
   onSelectCallout?: (callout: string) => void;
   replayEvents?: ReplayEvent[];
   replayTime?: number | null;
+  replayTimeline?: ReplayCallout[];
+  replayTeams?: ReplayTeams;
+  onJumpToEvent?: (eventT: number) => void;
+  /** How many paired Op-sync setups to draw. */
+  maxSyncs?: number;
+  /** Letter the drawn setups A, B, C so a printed list can point at them. */
+  letterSyncs?: boolean;
   executeMode?: boolean;
   waypoints?: [number, number][];
   hazards?: ExecuteHazard[];
@@ -62,7 +71,7 @@ export interface TacticalMapProps {
 const MAP_ICON_UUIDS: Record<string, string> = {
   ascent: '7eaecc1b-4337-bbf6-6ab9-04b8f06b3319',
   split: 'd960549e-485c-e861-8d71-aa9d1aed12a2',
-  fracture: 'b529448b-4d60-346e-89e-00a4c527a405',
+  fracture: 'b529448b-4d60-346e-e89e-00a4c527a405',
   bind: '2c9d57ec-4431-9c5e-2939-8f9ef6dd5cba',
   breeze: '2fb9a4fd-47b8-4e7d-a969-74b4046ebd53',
   abyss: '224b0a95-48b9-f703-1bd8-67aca101a61f',
@@ -78,6 +87,8 @@ const SIZE = 640;
 /** Rays are drawn to 1.25× the recorded aim delta, the same extent the route evaluator samples. */
 const RAY_SCALE = 1.25;
 const REPLAY_WINDOW_S = 9;
+/** The dossier prints the 640-unit map about 330px wide, so nodes and labels are drawn larger. */
+const PRINT_SCALE = 1.5;
 const ALL_LAYERS: Record<MapLayer, boolean> = { operators: true, sync: true, utilities: false };
 
 type HudNode =
@@ -225,7 +236,7 @@ function hullPath(hull: Pt[]): string {
 }
 
 /** Recorded Operator aim as a tapered wedge. It fades out because only the direction is recorded. */
-const SightWedge: React.FC<{ id: string; w: Wedge; className: string }> = ({ id, w, className }) => {
+const SightWedge: React.FC<{ id: string; w: Wedge; className: string; ink?: boolean }> = ({ id, w, className, ink = false }) => {
   const ox = px(w.origin[0]);
   const oy = px(w.origin[1]);
   const len = px(w.length);
@@ -236,9 +247,9 @@ const SightWedge: React.FC<{ id: string; w: Wedge; className: string }> = ({ id,
     <g className={`sight ${className}`}>
       <defs>
         <radialGradient id={`${id}-f`} gradientUnits="userSpaceOnUse" cx={ox} cy={oy} r={len}>
-          <stop offset="0" style={{ stopColor: 'var(--threat)', stopOpacity: 0.75 }} />
-          <stop offset="0.65" style={{ stopColor: 'var(--threat)', stopOpacity: 0.42 }} />
-          <stop offset="1" style={{ stopColor: 'var(--threat)', stopOpacity: 0.04 }} />
+          <stop offset="0" style={{ stopColor: 'var(--threat)', stopOpacity: ink ? 0.9 : 0.75 }} />
+          <stop offset="0.65" style={{ stopColor: 'var(--threat)', stopOpacity: ink ? 0.62 : 0.42 }} />
+          <stop offset="1" style={{ stopColor: 'var(--threat)', stopOpacity: ink ? 0.18 : 0.04 }} />
         </radialGradient>
         <linearGradient id={`${id}-e`} gradientUnits="userSpaceOnUse" x1={ox} y1={oy} x2={tx} y2={ty}>
           <stop offset="0" style={{ stopColor: 'var(--threat)', stopOpacity: 1 }} />
@@ -448,6 +459,11 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
   onSelectCallout,
   replayEvents,
   replayTime = null,
+  replayTimeline,
+  replayTeams,
+  onJumpToEvent,
+  maxSyncs = 6,
+  letterSyncs = false,
   executeMode = false,
   waypoints = [],
   hazards = [],
@@ -457,6 +473,9 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
   sim = null,
 }) => {
   const isPrint = variant === 'print';
+  const k = isPrint ? PRINT_SCALE : 1;
+  const nodeRadius = (count: number) => (isPrint ? Math.max(15, opRadius(count) * 1.35) : opRadius(count));
+  const shownSyncs = pairedSyncs.slice(0, maxSyncs);
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
   // Screen-only elevation for pins and badges; the print dossier stays flat ink on paper.
   const lift = isPrint ? undefined : `url(#${uid}-lift)`;
@@ -484,8 +503,12 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
 
   const visibleReplay = useMemo(() => {
     if (!inReplay || !replayEvents) return [];
-    return replayEvents.filter((e) => e.t <= (replayTime ?? 0) && e.t >= (replayTime ?? 0) - REPLAY_WINDOW_S);
+    return replayEvents
+      .map((ev, id) => ({ ev, id }))
+      .filter(({ ev }) => ev.t <= (replayTime ?? 0) && ev.t >= (replayTime ?? 0) - REPLAY_WINDOW_S);
   }, [inReplay, replayEvents, replayTime]);
+  const replayTones = useMemo(() => new Map((replayTimeline ?? []).map((c) => [c.id, c.tone])), [replayTimeline]);
+  const headEvent = inReplay && replayTimeline ? activeCallouts(replayTimeline, replayTime ?? 0)[0] : undefined;
 
   const killfeed = useMemo(() => {
     if (!inReplay || !replayEvents) return [];
@@ -600,31 +623,69 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
         };
 
   const taken: Box[] = [];
-  if (!isPrint && !inReplay) {
-    if (layers.operators) operatorSpots.forEach((o) => taken.push(boxAt(px(o.u), px(o.v), opRadius(o.count))));
-    if (layers.sync) pairedSyncs.slice(0, 6).forEach((p) => taken.push(boxAt(px(p.u), px(p.v), 8)));
+  if (!inReplay) {
+    if (layers.operators) operatorSpots.forEach((o) => taken.push(boxAt(px(o.u), px(o.v), nodeRadius(o.count))));
+    if (layers.sync) shownSyncs.forEach((p) => taken.push(boxAt(px(p.u), px(p.v), 8 * k)));
     if (executeMode) hazards.forEach((h) => taken.push(boxAt(px(h.u), px(h.v), hazardRadius(h.kind))));
   }
-  const beacons = isPrint
-    ? []
-    : zones.map((z) => {
-        const sx = px(z.beacon[0]);
-        const sy = px(z.beacon[1]);
-        const spots = BEACON_OFFSETS.map(([dx, dy]) => ({
-          x: clampBox(sx + dx, BEACON, SIZE - BEACON),
-          y: clampBox(sy + dy, BEACON, SIZE - BEACON),
-        }));
-        const at = spots.find((c) => !taken.some((b) => overlaps(b, boxAt(c.x, c.y, BEACON / 2 + 1)))) ?? spots[0];
-        taken.push(boxAt(at.x, at.y, BEACON / 2 + 1));
-        return { site: z.site, sx, sy, ...at };
-      });
+  const beacons = zones.map((z) => {
+    const sx = px(z.beacon[0]);
+    const sy = px(z.beacon[1]);
+    const half = (BEACON * k) / 2;
+    const spots = BEACON_OFFSETS.map(([dx, dy]) => ({
+      x: clampBox(sx + dx * k, BEACON * k, SIZE - BEACON * k),
+      y: clampBox(sy + dy * k, BEACON * k, SIZE - BEACON * k),
+    }));
+    const at = spots.find((c) => !taken.some((b) => overlaps(b, boxAt(c.x, c.y, half + 1)))) ?? spots[0];
+    taken.push(boxAt(at.x, at.y, half + 1));
+    return { site: z.site, sx, sy, ...at };
+  });
+
+  /** Lettered setups: casts from the same spot share one row of letters, placed clear of nodes. */
+  const syncLetterRows: { x: number; y: number; letters: string[] }[] = [];
+  if (letterSyncs && layers.sync) {
+    const groups: number[][] = [];
+    shownSyncs.forEach((p, i) => {
+      const group = groups.find((g) => Math.hypot(shownSyncs[g[0]].u - p.u, shownSyncs[g[0]].v - p.v) < 0.035);
+      if (group) group.push(i);
+      else groups.push([i]);
+    });
+    const tile = 13 * k;
+    for (const group of groups) {
+      const sx = px(shownSyncs[group[0]].u);
+      const sy = px(shownSyncs[group[0]].v);
+      const w = group.length * (tile + 1) - 1;
+      const gap = 8 * k;
+      const spots = [
+        [sx + gap, sy - gap - tile],
+        [sx + gap, sy + gap],
+        [sx - gap - w, sy - gap - tile],
+        [sx - gap - w, sy + gap],
+        [sx - w / 2, sy - gap - tile - 6],
+        [sx - w / 2, sy + gap + 6],
+      ].map(([x, y]) => ({ x: clampBox(x, 1, SIZE - w - 1), y: clampBox(y, 1, SIZE - tile - 1) }));
+      const box = (p: { x: number; y: number }): Box => ({ x0: p.x, y0: p.y, x1: p.x + w, y1: p.y + tile });
+      const at = spots.find((p) => !taken.some((b) => overlaps(b, box(p)))) ?? spots[0];
+      taken.push(box(at));
+      syncLetterRows.push({ ...at, letters: group.map((i) => String.fromCharCode(65 + i)) });
+    }
+  }
 
   const placeLabel = (cx: number, cy: number, r: number, w: number, preferLeft: boolean) => {
-    const right: Pt = [cx + r + 6, cy + 4];
-    const left: Pt = [cx - r - 6 - w, cy + 4];
-    const candidates: Pt[] = [...(preferLeft ? [left, right] : [right, left]), [cx - w / 2, cy - r - 8], [cx - w / 2, cy + r + 16]];
-    const spots = candidates.map(([x0, y0]) => ({ x: clampBox(x0, 4, SIZE - w - 4), y: clampBox(y0, 14, SIZE - 6) }));
-    const box = (p: { x: number; y: number }): Box => ({ x0: p.x, y0: p.y - 12, x1: p.x + w, y1: p.y + 4 });
+    const right: Pt = [cx + r + 6, cy + 4 * k];
+    const left: Pt = [cx - r - 6 - w, cy + 4 * k];
+    const candidates: Pt[] = [
+      ...(preferLeft ? [left, right] : [right, left]),
+      [cx - w / 2, cy - r - 8],
+      [cx - w / 2, cy + r + 16 * k],
+      // Diagonals, for nodes hemmed in by beacons, setup letters or aim counts.
+      [cx - r - w, cy - r - 2],
+      [cx - r - w, cy + r + 12 * k],
+      [cx + r, cy - r - 2],
+      [cx + r, cy + r + 12 * k],
+    ];
+    const spots = candidates.map(([x0, y0]) => ({ x: clampBox(x0, 4, SIZE - w - 4), y: clampBox(y0, 14 * k, SIZE - 6) }));
+    const box = (p: { x: number; y: number }): Box => ({ x0: p.x, y0: p.y - 12 * k, x1: p.x + w, y1: p.y + 4 * k });
     const at = spots.find((p) => !taken.some((b) => overlaps(b, box(p)))) ?? spots[0];
     taken.push(box(at));
     return at;
@@ -660,24 +721,24 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
 
   /** Sample-size label beside each wedge, at the first spot clear of nodes, beacons and other labels. */
   const sightlines =
-    isPrint || inReplay || !layers.operators
+    inReplay || !layers.operators
       ? []
       : operatorSpots.flatMap((op, idx) => {
           const w = sightlineWedge(op);
           if (!w || !op.sightline) return [];
           const label = `${op.sightline.n}/${op.sightline.total} aims`;
-          const half = label.length * 2.9 + 2;
+          const half = label.length * 2.9 * k + 2;
           const spots = [0.72, 0.95, 0.5, 1.2].flatMap((along) =>
             [0, 1, -1].map((side) => {
               const [u, v] = wedgePoint(w, 0, w.length * along);
-              const off = side * (half * Math.abs(Math.sin(w.heading)) + 14 * Math.abs(Math.cos(w.heading)) + 4);
+              const off = side * (half * Math.abs(Math.sin(w.heading)) + 14 * k * Math.abs(Math.cos(w.heading)) + 4);
               return {
                 x: clampBox(px(u) - off * Math.sign(Math.sin(w.heading) || 1), half, SIZE - half),
-                y: clampBox(px(v) + off * Math.sign(Math.cos(w.heading) || 1), 10, SIZE - 10),
+                y: clampBox(px(v) + off * Math.sign(Math.cos(w.heading) || 1), 10 * k, SIZE - 10 * k),
               };
             })
           );
-          const box = (p: { x: number; y: number }): Box => ({ x0: p.x - half, y0: p.y - 7, x1: p.x + half, y1: p.y + 7 });
+          const box = (p: { x: number; y: number }): Box => ({ x0: p.x - half, y0: p.y - 7 * k, x1: p.x + half, y1: p.y + 7 * k });
           const at = spots.find((p) => !taken.some((b) => overlaps(b, box(p)))) ?? spots[0];
           taken.push(box(at));
           return [{ op, idx, w, label, at }];
@@ -827,15 +888,11 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
           {callouts.map((c, idx) => {
             const isSite = c.region.toLowerCase() === 'site';
             const focused = focusCallout === c.label;
-            // On screen the site beacons replace the site letters; print keeps flat letters.
-            if (isSite ? !isPrint : isPrint || inReplay) return null;
+            // Site beacons stand in for the site callouts, and the printed map stays free of area names.
+            if (isSite || isPrint || inReplay) return null;
             const lx = clampBox(px(c.u), 12, SIZE - 12);
             const ly = clampBox(px(c.v), 12, SIZE - 8);
-            return isSite ? (
-              <text key={`c-${idx}`} className={`tmap-site ${focused ? 'is-focus' : ''}`} x={lx} y={ly + 7} textAnchor="middle">
-                {c.superRegion}
-              </text>
-            ) : (
+            return (
               <text key={`c-${idx}`} className={`tmap-callout ${focused ? 'is-focus' : ''}`} x={lx} y={ly} textAnchor="middle">
                 {c.region}
               </text>
@@ -850,6 +907,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
                 key={`sl-${idx}`}
                 id={`${uid}-sl-${idx}`}
                 w={w}
+                ink={isPrint}
                 className={`${hot ? 'is-hot' : ''} ${live ? 'is-live' : ''} ${focusCallout && focusCallout !== op.callout ? 'is-dim' : ''}`}
               />
             );
@@ -863,14 +921,12 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
                   <circle className="beacon-foot" cx={b.sx} cy={b.sy} r="2.5" />
                 </>
               )}
-              <path
-                className="beacon-plate"
-                filter={lift}
-                d={`M${b.x - 12} ${b.y - 12}h17l7 7v17h-24Z`}
-              />
-              <text className="beacon-letter" x={b.x} y={b.y + 6.5} textAnchor="middle">
-                {b.site}
-              </text>
+              <g transform={isPrint ? `translate(${b.x} ${b.y}) scale(${k}) translate(${-b.x} ${-b.y})` : undefined}>
+                <path className="beacon-plate" filter={lift} d={`M${b.x - 12} ${b.y - 12}h17l7 7v17h-24Z`} />
+                <text className="beacon-letter" x={b.x} y={b.y + 6.5} textAnchor="middle">
+                  {b.site}
+                </text>
+              </g>
             </g>
           ))}
 
@@ -895,7 +951,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
                 })}
 
               {layers.sync &&
-                pairedSyncs.slice(0, 6).map((ps, idx) => {
+                shownSyncs.map((ps, idx) => {
                   const link = linkedOpPoint(ps, operatorSpots);
                   const active =
                     (hud?.kind === 'sync' && hud.idx === idx) || focusCallout === ps.callout || isLiveSpot('OP_SYNC_UTILITY', ps.u, ps.v);
@@ -909,8 +965,8 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
                       {link && layers.operators && (
                         <line className="sync-link" x1={px(ps.u)} y1={px(ps.v)} x2={px(link[0])} y2={px(link[1])} />
                       )}
-                      <AimRay id={`${uid}-rs-${idx}`} u={ps.u} v={ps.v} du={ps.du} dv={ps.dv} tone="tell" width={active ? 2.4 : 1.8} />
-                      <Glyph shape={glyphShape(ps.category, false)} cx={px(ps.u)} cy={px(ps.v)} r={6.5} className="g-tell" />
+                      <AimRay id={`${uid}-rs-${idx}`} u={ps.u} v={ps.v} du={ps.du} dv={ps.dv} tone="tell" width={(active ? 2.4 : 1.8) * k} />
+                      <Glyph shape={glyphShape(ps.category, false)} cx={px(ps.u)} cy={px(ps.v)} r={6.5 * k} className="g-tell" />
                       <circle className="hit" cx={px(ps.u)} cy={px(ps.v)} r={13} />
                     </g>
                   );
@@ -920,14 +976,14 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
                 operatorSpots.map((op, idx) => {
                   const cx = px(op.u);
                   const cy = px(op.v);
-                  const r = opRadius(op.count);
+                  const r = nodeRadius(op.count);
                   const live = isLiveSpot('OPERATOR_ZONE', op.u, op.v);
                   const focused = focusCallout === op.callout;
                   const emph = emphasisCallouts.includes(op.callout);
                   const hovered = hud?.kind === 'op' && hud.idx === idx;
-                  const showTag = idx < 2 && !hovered;
+                  const showTag = idx < (isPrint ? 3 : 2) && !hovered;
                   const tagText = op.callout;
-                  const tagW = tagText.length * 6.4 + 28;
+                  const tagW = (tagText.length * 6.4 + 28) * k;
                   // In Execute mode a hazard ring can surround the node, so the tag starts outside it.
                   const ringed = executeMode && hazards.some((h) => h.u === op.u && h.v === op.v);
                   const tag = showTag ? placeLabel(cx, cy, ringed ? Math.max(r, hazardRadius('OPERATOR_ZONE')) : r, tagW, op.u > 0.6) : null;
@@ -943,8 +999,8 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
                       {focused && <circle className="focus-ring" cx={cx} cy={cy} r={r + 5} />}
                       <circle className="op-casing" cx={cx} cy={cy} r={r} />
                       <circle className="op-ring" cx={cx} cy={cy} r={r} />
-                      <circle className="op-badge" cx={cx} cy={cy} r={7.5} filter={lift} />
-                      <text className="op-rank num" x={cx} y={cy + 3.8} textAnchor="middle">
+                      <circle className="op-badge" cx={cx} cy={cy} r={7.5 * k} filter={lift} />
+                      <text className="op-rank num" x={cx} y={cy + 3.8 * k} textAnchor="middle">
                         {idx + 1}
                       </text>
                       {tag && (
@@ -1102,6 +1158,17 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
             </>
           )}
 
+          {syncLetterRows.map((row) =>
+            row.letters.map((letter, slot) => (
+              <g key={letter} className="sync-letter" aria-hidden="true">
+                <rect x={row.x + slot * (13 * k + 1)} y={row.y} width={13 * k} height={13 * k} rx={3} />
+                <text x={row.x + slot * (13 * k + 1) + 6.5 * k} y={row.y + 10 * k} textAnchor="middle">
+                  {letter}
+                </text>
+              </g>
+            ))
+          )}
+
           {sightlines.map(({ op, idx, label, at }) => (
             <text
               key={`sn-${idx}`}
@@ -1116,14 +1183,21 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
           ))}
 
           {inReplay &&
-            visibleReplay.map((ev, idx) => {
+            visibleReplay.map(({ ev, id }, idx) => {
               const age = (replayTime ?? 0) - ev.t;
               const fade = clampBox(1 - age / REPLAY_WINDOW_S, 0.25, 1);
               if (ev.kind === 'ability' && ev.u !== undefined && ev.v !== undefined) {
+                const tell = replayTones.get(id) === 'tell';
                 return (
                   <g key={`ra-${idx}`} opacity={fade}>
-                    <AimRay id={`${uid}-rr-${idx}`} u={ev.u} v={ev.v} du={ev.du ?? 0} dv={ev.dv ?? 0} tone="util" />
-                    <Glyph shape={glyphShape(ev.category ?? 'other', ev.category === 'trap')} cx={px(ev.u)} cy={px(ev.v)} r={6} className="g-util" />
+                    <AimRay id={`${uid}-rr-${idx}`} u={ev.u} v={ev.v} du={ev.du ?? 0} dv={ev.dv ?? 0} tone={tell ? 'tell' : 'util'} />
+                    <Glyph
+                      shape={glyphShape(ev.category ?? 'other', ev.category === 'trap')}
+                      cx={px(ev.u)}
+                      cy={px(ev.v)}
+                      r={6}
+                      className={tell ? 'g-tell' : 'g-util'}
+                    />
                   </g>
                 );
               }
@@ -1144,6 +1218,13 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
               }
               return null;
             })}
+
+          {headEvent?.uv && (
+            <g key={`focus-${headEvent.id}`} className={`rk-focus tone-${headEvent.tone}`} aria-hidden="true">
+              <circle className="rk-focus-pulse" cx={px(headEvent.uv[0])} cy={px(headEvent.uv[1])} r={13} />
+              <circle cx={px(headEvent.uv[0])} cy={px(headEvent.uv[1])} r={13} />
+            </g>
+          )}
         </svg>
 
         {!isPrint && hud && !inReplay && (
@@ -1175,7 +1256,11 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
           </ol>
         )}
 
-        {!isPrint && cursor && (
+        {!isPrint && inReplay && replayTimeline && (
+          <ReplayStrip timeline={replayTimeline} t={replayTime ?? 0} teams={replayTeams} onJump={onJumpToEvent} />
+        )}
+
+        {!isPrint && !inReplay && cursor && (
           <div className="tmap-readout num" aria-live="off">
             {gridRef(cursor[0], cursor[1])}
             {nearestCallout && <span>{nearestCallout}</span>}
