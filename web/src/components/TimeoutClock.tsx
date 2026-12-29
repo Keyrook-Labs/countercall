@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Pause, Play, RotateCcw } from 'lucide-react';
+import { Check, Pause, Play, RotateCcw } from 'lucide-react';
+import { findCalled, stampWhen, type CalledCallout } from '../lib/calloutLog';
 import {
   TIMEOUT_PHASES,
   clockView,
@@ -57,9 +58,26 @@ interface Props {
   onReset: () => void;
   focusCallout: string | null;
   onFocus: (callout: string | null) => void;
+  called: readonly CalledCallout[];
+  onToggleCalled: (phase: TimeoutPhaseKey) => void;
+  onClearCalled: () => void;
 }
 
-export const TimeoutClock: React.FC<Props> = ({ view, cadence, onToggle, onReset, focusCallout, onFocus }) => {
+export const TimeoutClock: React.FC<Props> = ({
+  view,
+  cadence,
+  onToggle,
+  onReset,
+  focusCallout,
+  onFocus,
+  called,
+  onToggleCalled,
+  onClearCalled,
+}) => {
+  const callable = TIMEOUT_PHASES.filter((p) => !cadence[p.key].empty);
+  const done = callable.filter((p) => findCalled(called, p.key, cadence[p.key].headline)).length;
+  /** Checked off earlier under a different line (another round state or pace); still in the notes. */
+  const earlier = called.length - done;
   const live = view.status === 'running' || view.status === 'paused';
   const activeKey = live ? view.phase.key : null;
   const stateLabel =
@@ -120,12 +138,43 @@ export const TimeoutClock: React.FC<Props> = ({ view, cadence, onToggle, onReset
         ))}
       </ol>
 
+      <div className="tcheck-head">
+        <span role="status">
+          Call checklist · <b className="num">{done}</b> of <span className="num">{callable.length}</span> called
+          {earlier > 0 && (
+            <>
+              {' · '}
+              <span className="num">{earlier}</span> more in the notes
+            </>
+          )}
+        </span>
+        {called.length > 0 && (
+          <button type="button" className="link" onClick={onClearCalled} title="Untick every call for this team, map and side">
+            Clear checks
+          </button>
+        )}
+      </div>
       <ul className="tclock-cadence">
         {TIMEOUT_PHASES.map((p) => {
           const line = cadence[p.key];
           const focused = !!line.callout && focusCallout === line.callout;
+          const call = findCalled(called, p.key, line.headline);
           return (
-            <li key={p.key}>
+            <li key={p.key} className={call ? 'is-called' : undefined}>
+              <button
+                type="button"
+                role="checkbox"
+                aria-checked={!!call}
+                aria-label={`Called ${p.label}: ${line.headline}`}
+                className="tcheck"
+                disabled={line.empty}
+                onClick={() => onToggleCalled(p.key)}
+                title={call ? 'Untick' : 'Tick once you have said it'}
+              >
+                <span className="tcheck-box" aria-hidden="true">
+                  {call && <Check size={13} strokeWidth={3.5} />}
+                </span>
+              </button>
               <button
                 type="button"
                 className={`tcue tcue-${p.key} ${activeKey === p.key ? 'is-active' : ''} ${line.empty ? 'is-empty' : ''} ${
@@ -135,7 +184,14 @@ export const TimeoutClock: React.FC<Props> = ({ view, cadence, onToggle, onReset
                 onClick={() => line.callout && onFocus(focused ? null : line.callout)}
                 title={line.callout ? `Spotlight ${line.callout} on the map` : undefined}
               >
-                <span className="tcue-tag">{p.label}</span>
+                <span className="tcue-tag">
+                  {p.label}
+                  {call && (
+                    <span className="tcue-stamp">
+                      <b>Called</b> <span className="num">{stampWhen(call.remainingMs)}</span>
+                    </span>
+                  )}
+                </span>
                 <span className="tcue-text">
                   <b>{line.headline}</b>
                   <small>{line.detail}</small>

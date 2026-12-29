@@ -22,6 +22,8 @@ export interface RoutePlan {
 export interface PinnedPlan extends RoutePlan {
   /** reportKey(team, map, side) the route was pinned on. A plan never leaves its scope. */
   scope: string;
+  /** Set when the one-click comparison chose this Plan A; any manual pin or swap leaves it off. */
+  pick?: FirstPick;
 }
 
 export interface RouteScore {
@@ -99,6 +101,10 @@ export function sameRoute(a: Route, b: Route): boolean {
   return a.length === b.length && a.every((p, i) => p[0] === b[i][0] && p[1] === b[i][1]);
 }
 
+export function samePlan(a: RoutePlan, b: RoutePlan): boolean {
+  return a.pace === b.pace && sameRoute(a.waypoints, b.waypoints);
+}
+
 /** The pinned plan, only while the same team, map and side are open. */
 export function scopedPlan(plan: PinnedPlan | null, scope: string): PinnedPlan | null {
   return plan && plan.scope === scope ? plan : null;
@@ -115,6 +121,51 @@ export function nextAlternate(presets: PresetRoute[], live: Route, pinned: Route
     const p = presets[(start + i) % presets.length];
     if (!sameRoute(p.waypoints, live) && !(pinned && sameRoute(p.waypoints, pinned))) return p;
   }
+  return null;
+}
+
+/** Why the one-click comparison chose its two routes. */
+export type PickReason = 'safer_preset' | 'live_safest' | 'all_level' | 'unscored';
+
+export interface FirstPick {
+  planA: RoutePlan;
+  planB: RoutePlan;
+  reason: PickReason;
+}
+
+/**
+ * The one-click comparison while nothing is pinned. Every preset on a different path from the live
+ * route is scored at its own pace, and Plan B is the safer side whenever the scores differ:
+ *  - a preset is safer than the live route: live is Plan A, the safest preset is Plan B;
+ *  - else a preset is more exposed: the most exposed preset is Plan A, live stays as Plan B;
+ *  - else (all level, or the side cannot be scored): live is Plan A, the next preset is Plan B.
+ * Ties go to the earlier preset card. Null when no preset differs from the live route.
+ */
+export function pickFirstComparison(report: TeamMapReport, presets: PresetRoute[], live: RoutePlan): FirstPick | null {
+  const next = nextAlternate(presets, live.waypoints);
+  if (!next) return null;
+  const asPlan = ({ label, waypoints, pace }: PresetRoute): RoutePlan => ({ label, waypoints, pace });
+  const safetyOf = (p: RoutePlan) => evaluateExecutePlanClient(report, p.waypoints, p.pace).safetyScore;
+  const liveSafety = safetyOf(live);
+  if (liveSafety === null) return { planA: live, planB: asPlan(next), reason: 'unscored' };
+
+  // A side scores every route or none, so the preset scores are numbers here.
+  const others = presets
+    .filter((p) => !sameRoute(p.waypoints, live.waypoints))
+    .map((p) => ({ plan: asPlan(p), safety: safetyOf(p)! }));
+  const safest = others.reduce((best, x) => (x.safety > best.safety ? x : best));
+  if (safest.safety > liveSafety) return { planA: live, planB: safest.plan, reason: 'safer_preset' };
+  const exposed = others.reduce((worst, x) => (x.safety < worst.safety ? x : worst));
+  if (exposed.safety < liveSafety) return { planA: exposed.plan, planB: live, reason: 'live_safest' };
+  return { planA: live, planB: asPlan(next), reason: 'all_level' };
+}
+
+/** One line telling the coach why these two routes are on screen. */
+export function pickNote({ planA, planB, reason }: FirstPick): string | null {
+  const name = (p: RoutePlan) => (p.label === CUSTOM_ROUTE_LABEL ? 'your custom route' : p.label);
+  if (reason === 'safer_preset') return `Auto-pick: ${name(planB)} is the safest of the other preset routes.`;
+  if (reason === 'live_safest') return `Auto-pick: no other preset route is safer than ${name(planB)}, so Plan A is the most exposed one.`;
+  if (reason === 'all_level') return `Auto-pick: the other preset routes score the same as ${name(planA)}.`;
   return null;
 }
 
@@ -164,7 +215,7 @@ function scoreRoute(report: TeamMapReport, plan: RoutePlan): RouteScore {
 }
 
 /** Name and evidence from the record behind a hazard. The evaluator copies callout, u and v verbatim. */
-function describeHazard(report: TeamMapReport, h: ExecuteHazard): { name: string; evidence: string } {
+export function describeHazard(report: TeamMapReport, h: ExecuteHazard): { name: string; evidence: string } {
   const at = (x: { callout: string; u: number; v: number }) => x.callout === h.callout && x.u === h.u && x.v === h.v;
   const ability = (x: { agent: string; abilityLabel: string }) => `${titleCase(x.agent)} ${x.abilityLabel}`;
   if (h.kind === 'OPERATOR_ZONE') {
@@ -291,7 +342,7 @@ function basisFor(report: TeamMapReport, delta: number, hazards: HazardDelta[]):
 export function compareRoutes(report: TeamMapReport, planA: RoutePlan, planB: RoutePlan): RouteComparison {
   const a = scoreRoute(report, planA);
   const b = scoreRoute(report, planB);
-  const identical = planA.pace === planB.pace && sameRoute(planA.waypoints, planB.waypoints);
+  const identical = samePlan(planA, planB);
   const paceShiftSec = planB.pace - planA.pace;
   const sample = { rounds: report.sample.roundsCount, series: report.sample.seriesCount };
   if (a.safety === null || b.safety === null) {

@@ -33,6 +33,8 @@ interface Props {
   planA: PinnedPlan | null;
   comparison: RouteComparison | null;
   canAlternate: boolean;
+  /** Why the one-click comparison chose these two routes. */
+  pickNote: string | null;
   onPinPlanA: () => void;
   onCompareAlternate: () => void;
   onSwapPlans: () => void;
@@ -87,6 +89,7 @@ export const ExecutePanel: React.FC<Props> = ({
   planA,
   comparison,
   canAlternate,
+  pickNote,
   onPinPlanA,
   onCompareAlternate,
   onSwapPlans,
@@ -143,6 +146,7 @@ export const ExecutePanel: React.FC<Props> = ({
         comparison={comparison}
         canPin={waypoints.length >= 2}
         canAlternate={canAlternate}
+        pickNote={pickNote}
         onPin={onPinPlanA}
         onAlternate={onCompareAlternate}
         onSwap={onSwapPlans}

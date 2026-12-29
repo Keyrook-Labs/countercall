@@ -32,11 +32,23 @@ import { ScoutPanel, type MatchupStatus } from './components/ScoutPanel';
 import { TacticalMap, type MapLayer, type MapSim } from './components/TacticalMap';
 import { TimeoutPanel } from './components/TimeoutPanel';
 import { useTimeoutClock } from './components/TimeoutClock';
+import { callRecord, calledIn, clearCalled, toggleCalled, type CalloutLog } from './lib/calloutLog';
 import { crossingState, hazardContacts, pointAt, progressAt } from './lib/executePlayback';
 import { replayTimeline, seekTime } from './lib/replayEvents';
-import { compareRoutes, nextAlternate, routeLabel, scopedPlan, type PinnedPlan, type RoutePlan } from './lib/routeCompare';
+import {
+  compareRoutes,
+  nextAlternate,
+  pickFirstComparison,
+  pickNote,
+  routeLabel,
+  samePlan,
+  scopedPlan,
+  type PinnedPlan,
+  type RoutePlan,
+} from './lib/routeCompare';
 import { buildScoutingPack, type PinnedComparison, type ScoutingPack } from './lib/scoutingPack';
 import { buildCadence } from './lib/timeoutCadence';
+import type { TimeoutPhaseKey } from './lib/timeoutClock';
 import { buildViewLink, buildViewPath, parseViewSearch, resolveKnown, type ViewState } from './lib/urlState';
 import type {
   LeagueBenchmark,
@@ -141,6 +153,7 @@ export function App() {
   const [pace, setPace] = useState(18);
   const [liveStress, setLiveStress] = useState<{ key: string; result: StressTestResult } | null>(null);
   const [pinnedPlan, setPinnedPlan] = useState<PinnedPlan | null>(null);
+  const [calloutLog, setCalloutLog] = useState<CalloutLog>({});
   const seededRef = useRef('');
 
   const [matchupState, setMatchupState] = useState<{
@@ -310,7 +323,7 @@ export function App() {
   );
   const comparison = useMemo(() => (report && planA && planB ? compareRoutes(report, planA, planB) : null), [report, planA, planB]);
   const alternate = nextAlternate(presets, waypoints, planA?.waypoints ?? null);
-  const applyPreset = (p: PresetRoute) => {
+  const applyPreset = (p: Pick<RoutePlan, 'waypoints' | 'pace'>) => {
     setWaypoints(p.waypoints);
     setPace(p.pace);
     setFocusCallout(null);
@@ -318,11 +331,19 @@ export function App() {
   const pinPlanA = () => {
     if (planB) setPinnedPlan({ ...planB, scope: currentKey });
   };
+  // The first click picks both routes so the safer one reads as Plan B; later clicks step through presets.
   const compareAlternate = () => {
-    if (!alternate) return;
-    if (!planA) pinPlanA();
-    applyPreset(alternate);
+    if (planA) {
+      if (alternate) applyPreset(alternate);
+      return;
+    }
+    const pick = report && planB ? pickFirstComparison(report, presets, planB) : null;
+    if (!pick) return;
+    setPinnedPlan({ ...pick.planA, scope: currentKey, pick });
+    applyPreset(pick.planB);
   };
+  // The reason for the pick is shown only while both picked routes are still on screen.
+  const autoPickNote = planA?.pick && planB && samePlan(planB, planA.pick.planB) ? pickNote(planA.pick) : null;
   const swapPlans = () => {
     if (!planA || !planB) return;
     setPinnedPlan({ ...planB, scope: currentKey });
@@ -417,6 +438,17 @@ export function App() {
   const clockLive = timeoutClock.view.status === 'running' || timeoutClock.view.status === 'paused';
   const phaseCallout = clockLive && cadence ? cadence[timeoutClock.view.phase.key].callout : null;
 
+  const toggleCallout = (phase: TimeoutPhaseKey) => {
+    if (!cadence) return;
+    const situation = TIMEOUT_SITUATIONS.find((s) => s.key === timeoutKey)?.label ?? timeoutKey;
+    const call = callRecord(cadence[phase], situation, timeoutClock.view);
+    setCalloutLog((log) => toggleCalled(log, currentKey, call));
+  };
+  /** Checked-off calls that go into this map's pack: both sides. */
+  const packCalls = report
+    ? (['defender', 'attacker'] as const).reduce((n, s) => n + calledIn(calloutLog, reportKey(report.team.teamId, report.map.key, s)).length, 0)
+    : 0;
+
   const pinnedComparison: PinnedComparison | null =
     report && comparison
       ? { teamId: report.team.teamId, mapKey: report.map.key, side, result: comparison }
@@ -435,6 +467,7 @@ export function App() {
       benchmark,
       isSynthetic: isDemo,
       comparison: pinnedComparison,
+      calloutLog,
     });
   };
 
@@ -468,7 +501,7 @@ export function App() {
   };
 
   const copyText = (): string | null =>
-    report ? coachBriefMarkdown(report, { mode, timeoutKey, stress: stressResult, synthetic: isDemo }) : null;
+    report ? coachBriefMarkdown(report, { mode, timeoutKey, stress: stressResult, synthetic: isDemo, calloutLog }) : null;
 
   const handleCopy = () => {
     const text = copyText();
@@ -545,6 +578,7 @@ export function App() {
         benchmark={benchmark}
         isDemo={isDemo}
         comparison={pinnedComparison}
+        calloutLog={calloutLog}
         onBack={closeDossier}
       />
     );
@@ -808,6 +842,10 @@ export function App() {
                   onResetClock={timeoutClock.reset}
                   onBuildPack={buildPack}
                   hasComparison={!!pinnedComparison}
+                  called={calledIn(calloutLog, currentKey)}
+                  onToggleCalled={toggleCallout}
+                  onClearCalled={() => setCalloutLog((log) => clearCalled(log, currentKey))}
+                  packCalls={packCalls}
                 />
               )}
               {mode === 'execute' && (
@@ -830,6 +868,7 @@ export function App() {
                   planA={planA}
                   comparison={comparison}
                   canAlternate={!!alternate}
+                  pickNote={autoPickNote}
                   onPinPlanA={pinPlanA}
                   onCompareAlternate={compareAlternate}
                   onSwapPlans={swapPlans}

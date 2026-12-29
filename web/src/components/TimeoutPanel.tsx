@@ -1,7 +1,8 @@
 import React, { useMemo } from 'react';
 import type { TeamMapReport } from '../types';
 import { TIMEOUT_SITUATIONS, timeoutCall } from '../brief';
-import { liftsAbove } from '../format';
+import { liftsAbove, plural } from '../format';
+import type { CalledCallout } from '../lib/calloutLog';
 import { CiWhisker } from './CiWhisker';
 import { TimeoutClock } from './TimeoutClock';
 import { ExportPackButton, usePackExport } from './ExportPack';
@@ -22,6 +23,12 @@ interface Props {
   onBuildPack: () => Promise<ScoutingPack>;
   /** A pinned Plan A vs Plan B comparison goes into the pack. */
   hasComparison: boolean;
+  /** Callouts checked off for this team, map and side. */
+  called: readonly CalledCallout[];
+  onToggleCalled: (phase: TimeoutPhaseKey) => void;
+  onClearCalled: () => void;
+  /** Checked-off calls on both sides of this map, all of which go into the pack. */
+  packCalls: number;
 }
 
 export const TimeoutPanel: React.FC<Props> = ({
@@ -36,6 +43,10 @@ export const TimeoutPanel: React.FC<Props> = ({
   onResetClock,
   onBuildPack,
   hasComparison,
+  called,
+  onToggleCalled,
+  onClearCalled,
+  packCalls,
 }) => {
   const pack = usePackExport(onBuildPack);
   const buckets = report.timeoutBuckets ?? {};
@@ -53,10 +64,16 @@ export const TimeoutPanel: React.FC<Props> = ({
         onReset={onResetClock}
         focusCallout={focusCallout}
         onFocus={onFocus}
+        called={called}
+        onToggleCalled={onToggleCalled}
+        onClearCalled={onClearCalled}
       />
       <div className="pack-bar">
         <p className="pack-bar-text" role="status">
-          {pack.status || `Matchday pack: both sides, walk-forward, adaptation${hasComparison ? ', Plan A vs B' : ''}`}
+          {pack.status ||
+            `Matchday pack: both sides, walk-forward, adaptation${hasComparison ? ', Plan A vs B' : ''}${
+              packCalls ? `, ${plural(packCalls, 'call')}` : ''
+            }`}
         </p>
         <ExportPackButton pack={pack} />
       </div>

@@ -5,9 +5,12 @@ import { wilson } from '../format';
 import { buildPresetRoutes, type PresetRoute } from '../presets';
 import type { OperatorSpot, PairedUtilitySync, TeamMapReport, UtilitySpot } from '../types';
 import {
+  CUSTOM_ROUTE_LABEL,
   compareRoutes,
   formatDelta,
   nextAlternate,
+  pickFirstComparison,
+  pickNote,
   routeLabel,
   sameRoute,
   scopedPlan,
@@ -324,5 +327,117 @@ describe('plan scope and alternates', () => {
     expect(tagAnchor(RIGHT, LEFT)[0]).toBeCloseTo(0.8);
     const shared: Route = [[0, 0], [1, 0]];
     expect(tagAnchor(shared, shared)).toEqual([0.5, 0]);
+  });
+});
+
+describe('first-click comparison', () => {
+  const asPlan = ({ label, waypoints, pace }: PresetRoute): RoutePlan => ({ label, waypoints, pace });
+  const safety = (r: TeamMapReport, p: RoutePlan) => evaluateExecutePlanClient(r, p.waypoints, p.pace).safetyScore!;
+  /** Every demo map side with each preset, and a hand-drawn route, as the route on screen. */
+  const STARTS = REPORTS.flatMap((report) => {
+    const presets = buildPresetRoutes(report);
+    const drawn = plan([...presets[0].waypoints, [0.5, 0.5]], 24, CUSTOM_ROUTE_LABEL);
+    return [...presets.map(asPlan), drawn].map((live) => ({ report, presets, live }));
+  });
+
+  it('reads +N safer whenever a strictly safer preset exists, against the route on screen', () => {
+    let saferCases = 0;
+    let safestCases = 0;
+    for (const { report, presets, live } of STARTS) {
+      const others = presets.filter((p) => !sameRoute(p.waypoints, live.waypoints)).map(asPlan);
+      const scores = others.map((p) => safety(report, p));
+      const mine = safety(report, live);
+      const pick = pickFirstComparison(report, presets, live)!;
+      const c = compareRoutes(report, pick.planA, pick.planB);
+      expect([pick.planA, pick.planB]).toContainEqual(live);
+      expect(sameRoute(pick.planA.waypoints, pick.planB.waypoints)).toBe(false);
+      if (Math.max(...scores) > mine) {
+        saferCases += 1;
+        // The lowest-exposure preset, the earliest card among equals.
+        expect(pick).toEqual({ planA: live, planB: others[scores.indexOf(Math.max(...scores))], reason: 'safer_preset' });
+        expect(c).toMatchObject({ delta: Math.max(...scores) - mine, tone: 'safer' });
+      } else if (Math.min(...scores) < mine) {
+        safestCases += 1;
+        expect(pick).toEqual({ planA: others[scores.indexOf(Math.min(...scores))], planB: live, reason: 'live_safest' });
+        expect(c).toMatchObject({ delta: mine - Math.min(...scores), tone: 'safer' });
+      } else {
+        expect(c).toMatchObject({ delta: 0, tone: 'tied' });
+        expect(pick.reason).toBe('all_level');
+      }
+      expect(c.tone).not.toBe('riskier');
+    }
+    expect(saferCases).toBeGreaterThan(50);
+    expect(safestCases).toBeGreaterThan(30);
+  });
+
+  it('reads safer on the first click from the seeded default route on all 54 demo map sides', () => {
+    const tones = REPORTS.map((report) => {
+      const presets = buildPresetRoutes(report);
+      const live = asPlan(presets.find((p) => p.tempo === 'default') ?? presets[0]);
+      const { planA, planB } = pickFirstComparison(report, presets, live)!;
+      return compareRoutes(report, planA, planB).tone;
+    });
+    expect(tones).toHaveLength(54);
+    expect(new Set(tones)).toEqual(new Set(['safer']));
+  });
+
+  it('opens the default demo view on +45 safer: A Main against the default B Main', () => {
+    const report = BUNDLE.reports[reportKey('SYN-AUR', 'lotus', 'defender')];
+    const presets = buildPresetRoutes(report);
+    const live = asPlan(presets.find((p) => p.tempo === 'default')!);
+    const pick = pickFirstComparison(report, presets, live)!;
+    expect([pick.planA.label, pick.planB.label, pick.reason]).toEqual(['A Main', 'B Main', 'live_safest']);
+    expect(compareRoutes(report, pick.planA, pick.planB).deltaLabel).toBe('+45 safer');
+    expect(pickNote(pick)).toBe('Auto-pick: no other preset route is safer than B Main, so Plan A is the most exposed one.');
+  });
+
+  const preset = (id: string, waypoints: Route): PresetRoute => ({ id, label: id, tempo: 'default', pace: 18, waypoints });
+  const CENTRE: Route = [
+    [0.5, 0.9],
+    [0.5, 0.1],
+  ];
+  const LEFT_AGAIN: Route = [
+    [0.2, 0.8],
+    [0.2, 0.3],
+    [0.5, 0.1],
+  ];
+
+  it('breaks ties by card order, the same way every time', () => {
+    const [left, right, centre, again] = [preset('left', LEFT), preset('right', RIGHT), preset('centre', CENTRE), preset('again', LEFT_AGAIN)];
+    // RIGHT and CENTRE both miss the Op zone, so they tie as the safest.
+    expect(pickFirstComparison(ONE_OP, [left, right, centre], asPlan(left))!.planB.label).toBe('right');
+    expect(pickFirstComparison(ONE_OP, [left, centre, right], asPlan(left))!.planB.label).toBe('centre');
+    // LEFT and LEFT_AGAIN both cross it, so they tie as the most exposed.
+    expect(pickFirstComparison(ONE_OP, [left, again, right], asPlan(right))!.planA.label).toBe('left');
+    expect(pickFirstComparison(ONE_OP, [again, left, right], asPlan(right))!.planA.label).toBe('again');
+    const presets = [left, right, centre];
+    expect(pickFirstComparison(ONE_OP, presets, asPlan(left))).toEqual(pickFirstComparison(ONE_OP, presets, asPlan(left)));
+  });
+
+  it('falls back to the next preset when nothing differs or nothing can be scored', () => {
+    const [right, centre] = [preset('right', RIGHT), preset('centre', CENTRE)];
+    const level = pickFirstComparison(ONE_OP, [right, centre], asPlan(right))!;
+    expect([level.planA.label, level.planB.label, level.reason]).toEqual(['right', 'centre', 'all_level']);
+    expect(pickNote(level)).toBe('Auto-pick: the other preset routes score the same as right.');
+
+    const thin = fixture({ operatorSpots: [spot('A Long', 0.2, 0.3)] }, 2);
+    const unscored = pickFirstComparison(thin, [preset('left', LEFT), right], asPlan(right))!;
+    expect([unscored.planA.label, unscored.planB.label, unscored.reason]).toEqual(['right', 'left', 'unscored']);
+    expect(pickNote(unscored)).toBeNull();
+
+    expect(pickFirstComparison(ONE_OP, [right], asPlan(right))).toBeNull();
+    expect(pickFirstComparison(ONE_OP, [], asPlan(right))).toBeNull();
+  });
+
+  it('names the safest preset when one beats the route on screen', () => {
+    const pick = pickFirstComparison(ONE_OP, [preset('left', LEFT), preset('right', RIGHT)], asPlan(preset('left', LEFT)))!;
+    expect(pickNote(pick)).toBe('Auto-pick: right is the safest of the other preset routes.');
+  });
+
+  it('names a hand-drawn route as yours', () => {
+    const drawn = plan(CENTRE, 18, CUSTOM_ROUTE_LABEL);
+    const pick = pickFirstComparison(ONE_OP, [preset('left', LEFT)], drawn)!;
+    expect(pick.planB).toBe(drawn);
+    expect(pickNote(pick)).toBe('Auto-pick: no other preset route is safer than your custom route, so Plan A is the most exposed one.');
   });
 });

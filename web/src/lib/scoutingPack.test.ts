@@ -7,7 +7,10 @@ import { composeDossier, SYNTHETIC_WATERMARK } from '../dossier';
 import { ciText } from '../format';
 import { buildPresetRoutes } from '../presets';
 import type { LeagueBenchmark, TeamMapReport } from '../types';
+import { callRecord, toggleCalled, type CalledCallout, type CalloutLog } from './calloutLog';
 import { compareRoutes } from './routeCompare';
+import { buildCadence } from './timeoutCadence';
+import { clockView, initialClock, startClock } from './timeoutClock';
 import { buildScoutingPack, escapeMd, packFilename, type PinnedComparison, type ScoutingPackInput } from './scoutingPack';
 
 const BUNDLE = syntheticBundle as unknown as SyntheticBundle;
@@ -34,6 +37,15 @@ function pinned(r: TeamMapReport, teamId = r.team.teamId, mapKey = r.map.key): P
   const standard = presets.find((p) => p.tempo === 'default') ?? presets[0];
   return { teamId, mapKey, side: r.side as 'defender' | 'attacker', result: compareRoutes(r, probe, standard) };
 }
+
+/** All three clock callouts of a report, ticked 8, 18 and 40 seconds into the timeout. */
+function said(r: TeamMapReport, bucket = 'full_buy'): CalledCallout[] {
+  const cadence = buildCadence(r, bucket, buildPresetRoutes(r), 18);
+  const at = [8, 18, 40].map((s) => clockView(startClock(initialClock(), 0), s * 1000));
+  return [cadence.op_alert, cadence.utility_counter, cadence.execute_call].map((line, i) => callRecord(line, 'Full buy', at[i]));
+}
+const logOf = (entries: [string, CalledCallout][]) =>
+  entries.reduce<CalloutLog>((log, [scope, call]) => toggleCalled(log, scope, call), {});
 
 const section = (md: string, title: string) => {
   const start = md.indexOf(`## ${title}`);
@@ -146,6 +158,65 @@ describe('scouting pack structure', () => {
   });
 });
 
+describe('timeout calls in the pack', () => {
+  const [def, atk] = [said(AUR.defense!), said(AUR.attack!)];
+  const scope = (side: string, map = 'lotus', id = 'SYN-AUR') => reportKey(id, map, side);
+  const elsewhere = { ...def[0], headline: 'Said on another map' };
+  const calloutLog = logOf([
+    [scope('defender'), def[1]],
+    [scope('defender'), def[0]],
+    [scope('attacker'), atk[2]],
+    [scope('defender', 'haven'), elsewhere],
+    [scope('defender', 'lotus', 'SYN-KRN'), elsewhere],
+  ]);
+  const { markdown } = buildScoutingPack({ ...AUR, calloutLog, comparison: pinned(AUR.defense!) });
+  const calls = section(markdown, 'Called in the 60s timeout');
+
+  it('sits between the counter-calls and the route comparison', () => {
+    expect([...markdown.matchAll(/^## (.+)$/gm)].map((m) => m[1]).slice(-3)).toEqual([
+      'Timeout counter-calls',
+      'Called in the 60s timeout',
+      'Execute Plan A vs Plan B (scored against their DEF habits)',
+    ]);
+  });
+
+  it('records what was said on each side, in the order called, with clock stamp and evidence', () => {
+    const rows = (title: string) => {
+      const from = calls.slice(calls.indexOf(title));
+      return from.split('\n**')[0].split('\n').filter((l) => l.startsWith('| called'));
+    };
+    expect(rows('**DEF · their defense**')).toEqual([
+      `| called at 0:42 left | UTILITY COUNTER | Full buy | ${escapeMd(def[1].headline)} | ${escapeMd(def[1].evidence)} |`,
+      `| called at 0:52 left | OP ALERT | Full buy | ${escapeMd(def[0].headline)} | ${escapeMd(def[0].evidence)} |`,
+    ]);
+    expect(rows('**ATK · their attack**')).toEqual([
+      `| called at 0:20 left | EXECUTE CALL | Full buy | ${escapeMd(atk[2].headline)} | ${escapeMd(atk[2].evidence)} |`,
+    ]);
+    expect(calls).toContain('| Clock | Cue | Round state | Call | Evidence |');
+    expect(markdown).not.toContain('Said on another map');
+  });
+
+  it('carries a sample size and Wilson 95% CI with every recorded call', () => {
+    for (const c of [...def, ...atk]) {
+      expect(c.evidence).toMatch(/n=\d+|\d+\/\d+ /);
+      expect(c.evidence).toContain('CI ');
+    }
+  });
+
+  it('leaves the section out when nothing is ticked on this team and map', () => {
+    for (const log of [undefined, {}, logOf([[scope('defender', 'haven'), def[0]]]), logOf([[scope('defender'), def[0]], [scope('defender'), def[0]]])]) {
+      expect(buildScoutingPack({ ...AUR, calloutLog: log }).markdown).not.toContain('Called in the 60s timeout');
+    }
+  });
+
+  it('lists only the sides that have a call', () => {
+    const md = buildScoutingPack({ ...AUR, calloutLog: logOf([[scope('attacker'), atk[0]]]) }).markdown;
+    const only = section(md, 'Called in the 60s timeout');
+    expect(only).toContain('**ATK · their attack**');
+    expect(only).not.toContain('**DEF · their defense**');
+  });
+});
+
 describe('Markdown, mention and table escaping', () => {
   it('makes a hostile value inert', () => {
     expect(escapeMd('a|b')).toBe('a\\|b');
@@ -173,12 +244,20 @@ describe('Markdown, mention and table escaping', () => {
     pairedUtilitySyncs: source.pairedUtilitySyncs.map((p) => ({ ...p, callout: HOSTILE, linkedOpCallout: HOSTILE })),
     counterCards: source.counterCards.map((c) => ({ ...c, headline: HOSTILE, action: HOSTILE, evidence: HOSTILE })),
   };
+  const hostileCall: CalledCallout = { phase: 'op_alert', headline: HOSTILE, evidence: HOSTILE, situation: HOSTILE, remainingMs: 42_000 };
   const { markdown, filename } = buildScoutingPack({
     ...AUR,
     team: { teamId: 'SYN-AUR', name: HOSTILE },
     vsTeam: { teamId: 'SYN-C9', name: HOSTILE },
     defense: poisoned,
     comparison: pinned(poisoned),
+    calloutLog: logOf([[reportKey('SYN-AUR', 'lotus', 'defender'), hostileCall]]),
+  });
+
+  it('neutralizes a checked-off call in all three of its data cells', () => {
+    const line = markdown.split('\n').find((l) => l.startsWith('| called at 0:42 left |'))!;
+    expect(line).toBe(`| called at 0:42 left | OP ALERT | ${escapeMd(HOSTILE)} | ${escapeMd(HOSTILE)} | ${escapeMd(HOSTILE)} |`);
+    expect(cells(line)).toBe(5);
   });
 
   it('leaves no live mention, link, HTML or extra line anywhere in the pack', () => {
@@ -239,6 +318,11 @@ describe('GRID license boundary', () => {
           benchmark: BENCHMARK,
           isSynthetic: true,
           comparison: defense ? pinned(defense) : null,
+          calloutLog: logOf(
+            [defense, attack].flatMap((r) =>
+              r ? said(r).map((c): [string, CalledCallout] => [reportKey(t.teamId, map, r.side), c]) : []
+            )
+          ),
         });
         for (const token of FORBIDDEN) expect(`${filename}\n${markdown}`, `${t.teamId} ${map}`).not.toContain(token);
         expect(markdown).toContain(SYNTHETIC_WATERMARK);

@@ -23,6 +23,7 @@ import {
   type PerchCall,
 } from '../lib/adaptation';
 import { rowDetail, type WfRow } from '../lib/calibration';
+import type { CalloutLog } from '../lib/calloutLog';
 import { buildScoutingPack, type PinnedComparison } from '../lib/scoutingPack';
 import { ExportPackButton, usePackExport } from './ExportPack';
 import { TacticalMap } from './TacticalMap';
@@ -34,6 +35,8 @@ interface Props {
   isDemo: boolean;
   /** Plan A vs Plan B from the Execute Lab, added to the pack of the map it was pinned on. */
   comparison: PinnedComparison | null;
+  /** Callouts checked off in the 60s timeout, added to the pack of their map. */
+  calloutLog: CalloutLog;
   onBack: () => void;
 }
 
@@ -434,7 +437,7 @@ const Sheet: React.FC<{ dossier: Dossier; page: DossierPage; index: number }> = 
   );
 };
 
-export const DossierView: React.FC<Props> = ({ params, teams, benchmark, isDemo, comparison, onBack }) => {
+export const DossierView: React.FC<Props> = ({ params, teams, benchmark, isDemo, comparison, calloutLog, onBack }) => {
   const [dossier, setDossier] = useState<Dossier | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [briefState, copyBrief] = useCopyState();
@@ -455,6 +458,7 @@ export const DossierView: React.FC<Props> = ({ params, teams, benchmark, isDemo,
       benchmark,
       isSynthetic: dossier.isSynthetic,
       comparison,
+      calloutLog,
     });
   });
 

@@ -89,3 +89,15 @@ v1.1 was also written by Kiro CLI in a terminal. No JetBrains IDE session was ru
 | **Real UI, not only units** | A scripted headless Chrome run at 1280×800 against the built `docs/`: pin, swap, clear, team/map/side resets and both exports, with no console or HTTP errors |
 
 The same command chain gates the change (47 pytest and 160 Vitest tests at v1.1).
+
+## v1.2 session notes
+
+v1.2 was also written by Kiro CLI in a terminal. No JetBrains IDE session was run.
+
+| Change or finding | How it was checked |
+|---|---|
+| **The first compare click usually read riskier.** v1.1 loaded the next preset card as Plan B, which read riskier on 34 of 54 demo map-sides and tied on 8 | A Vitest test runs the new pick from every preset, and a hand-drawn route, on all 54 map-sides: it is never riskier, and reads safer whenever a score differs |
+| **A check-off must record the words said.** A tick is keyed to the phase and its headline, so changing the round state or pace cannot mark an unsaid line as called | Vitest covers ticking, team/map/side scope, clock stamps, and the pack and brief with hostile values |
+| **Real UI on the built `docs/`** | A scripted headless Chrome run at 1280×800: first click, swap, the list across side, map and tab switches, both exports, Scout and Dossier, with no console or HTTP errors |
+
+The same command chain gates the change (47 pytest and 188 Vitest tests at v1.2).

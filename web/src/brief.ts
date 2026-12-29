@@ -1,5 +1,8 @@
 import type { CounterCard, StressTestResult, TeamMapReport, TimeoutBucket, WalkForwardResult } from './types';
+import { reportKey } from './api';
 import { ciRange, ciText, dropsBelow, liftsAbove, money, pct, plural, secs, shortTeam, sideShort, timingWindow, titleCase } from './format';
+import { calledIn, calledStamp, phaseLabel, type CalloutLog } from './lib/calloutLog';
+import { escapeMd } from './lib/markdown';
 
 export interface Situation {
   key: string;
@@ -132,6 +135,8 @@ export interface BriefContext {
   timeoutKey?: string;
   stress?: StressTestResult | null;
   synthetic?: boolean;
+  /** Callouts checked off in the 60s timeout. Only this report's team, map and side are listed. */
+  calloutLog?: CalloutLog;
 }
 
 /** Discord / coach-channel markdown card. Every number carries its sample size and Wilson 95% CI. */
@@ -148,6 +153,17 @@ export function coachBriefMarkdown(report: TeamMapReport, ctx: BriefContext): st
   );
   const buy = op.operatorRounds > 0 ? money(op.medianTeamLoadoutOnOp) : null;
   if (buy) lines.push(`**Median Op buy** ${buy} team loadout`);
+
+  const called = calledIn(ctx.calloutLog ?? {}, reportKey(report.team.teamId, report.map.key, report.side));
+  if (called.length) {
+    lines.push('', '### Called in the 60s timeout');
+    for (const c of called) {
+      lines.push(
+        `- ✓ **${phaseLabel(c.phase)}** ${calledStamp(c.remainingMs)} · ${escapeMd(c.situation)}: ${escapeMd(c.headline)}`,
+        `  _${escapeMd(c.evidence)}_`
+      );
+    }
+  }
 
   lines.push('', '### Top counter-calls');
   const cards = report.counterCards.slice(0, 3);

@@ -1,8 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { evaluateExecutePlanClient, type SyntheticBundle } from './api';
+import { evaluateExecutePlanClient, reportKey, type SyntheticBundle } from './api';
 import { COPY_CONFIRM_MS, COPY_LABELS, cardDetails, coachBriefMarkdown, createCopyFeedback, wfScore, type CopyState } from './brief';
 import { ciText, money, plural, timingWindow } from './format';
 import syntheticBundle from './data/synthetic-bundle.json';
+import { callRecord, toggleCalled, type CalledCallout, type CalloutLog } from './lib/calloutLog';
+import { escapeMd } from './lib/markdown';
+import { buildCadence } from './lib/timeoutCadence';
+import { clockView, initialClock, startClock } from './lib/timeoutClock';
+import { buildPresetRoutes } from './presets';
 import type { TeamMapReport } from './types';
 
 const BUNDLE = syntheticBundle as unknown as SyntheticBundle;
@@ -79,6 +84,58 @@ describe('coach brief markdown', () => {
       status: 'VALIDATED',
     };
     expect(wfScore(wf)).toBe('Walk-forward top-2 4/5 next series (95% CI 38–96%) · validated');
+  });
+});
+
+describe('timeout calls in the brief', () => {
+  const cadence = buildCadence(REPORT, 'full_buy', buildPresetRoutes(REPORT), 18);
+  const view = (elapsedSec: number) => clockView(startClock(initialClock(), 0), elapsedSec * 1000);
+  const opAlert = callRecord(cadence.op_alert, 'Full buy', view(8));
+  const utility = callRecord(cadence.utility_counter, 'Full buy', view(18));
+  const scope = reportKey(REPORT.team.teamId, REPORT.map.key, REPORT.side);
+  const logOf = (key: string, ...calls: CalledCallout[]) => calls.reduce<CalloutLog>((log, c) => toggleCalled(log, key, c), {});
+
+  it('records what was said, ahead of the counter-calls, in any mode', () => {
+    for (const mode of ['scout', 'timeout', 'execute'] as const) {
+      const md = coachBriefMarkdown(REPORT, { mode, timeoutKey: 'full_buy', calloutLog: logOf(scope, opAlert, utility) });
+      const lines = md.split('\n');
+      const at = lines.indexOf('### Called in the 60s timeout');
+      expect(at).toBeGreaterThan(-1);
+      expect(at).toBeLessThan(lines.indexOf('### Top counter-calls'));
+      expect(lines.slice(at + 1, at + 5)).toEqual([
+        `- ✓ **OP ALERT** called at 0:52 left · Full buy: ${escapeMd(opAlert.headline)}`,
+        `  _${escapeMd(opAlert.evidence)}_`,
+        `- ✓ **UTILITY COUNTER** called at 0:42 left · Full buy: ${escapeMd(utility.headline)}`,
+        `  _${escapeMd(utility.evidence)}_`,
+      ]);
+      expect(md).not.toMatch(/undefined|NaN|\bnull\b/);
+    }
+  });
+
+  it('lists only calls ticked on the same team, map and side', () => {
+    const otherSide = REPORT.side === 'defender' ? 'attacker' : 'defender';
+    for (const key of [
+      reportKey(REPORT.team.teamId, REPORT.map.key, otherSide),
+      reportKey(REPORT.team.teamId, 'another-map', REPORT.side),
+      reportKey('ANOTHER', REPORT.map.key, REPORT.side),
+    ]) {
+      expect(coachBriefMarkdown(REPORT, { mode: 'timeout', calloutLog: logOf(key, opAlert) })).not.toContain('Called in the 60s timeout');
+    }
+    expect(coachBriefMarkdown(REPORT, { mode: 'timeout', calloutLog: {} })).not.toContain('Called in the 60s timeout');
+  });
+
+  it('makes a hostile call inert', () => {
+    const HOSTILE = 'x | y @everyone\n## @here <@123> [a](http://evil.example) **b** `c` #1';
+    const call: CalledCallout = { phase: 'op_alert', headline: HOSTILE, evidence: HOSTILE, situation: HOSTILE, remainingMs: null };
+    const md = coachBriefMarkdown(REPORT, { mode: 'scout', calloutLog: logOf(scope, call) });
+    const [head, note] = md.split('\n').slice(md.split('\n').indexOf('### Called in the 60s timeout') + 1);
+    expect(head).toBe(`- ✓ **OP ALERT** called before start · ${escapeMd(HOSTILE)}: ${escapeMd(HOSTILE)}`);
+    expect(note).toBe(`  _${escapeMd(HOSTILE)}_`);
+    for (const line of [head, note]) {
+      for (const live of [/@(?!\u200B)/, /<[@#][!&]?\d/, /(?<!\\)</, /(?<!\\)\]\(/, /https?:\/\//, /(?<!\\)`/]) {
+        expect(line, String(live)).not.toMatch(live);
+      }
+    }
   });
 });
 

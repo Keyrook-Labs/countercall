@@ -27,10 +27,20 @@ const map = (waypoints: Route, ghostRoute: Route | null, executeMode = true) =>
     />
   );
 
-const card = (planA: PinnedPlan | null, comparison: RouteComparison | null) => {
+const card = (planA: PinnedPlan | null, comparison: RouteComparison | null, pickNote?: string) => {
   const noop = () => undefined;
   return renderToStaticMarkup(
-    <RouteCompare planA={planA} comparison={comparison} canPin canAlternate onPin={noop} onAlternate={noop} onSwap={noop} onClear={noop} />
+    <RouteCompare
+      planA={planA}
+      comparison={comparison}
+      canPin
+      canAlternate
+      pickNote={pickNote}
+      onPin={noop}
+      onAlternate={noop}
+      onSwap={noop}
+      onClear={noop}
+    />
   );
 };
 
@@ -75,5 +85,11 @@ describe('compare card', () => {
     expect(html).toContain(`aria-label="${result.deltaLabel}"`);
     for (const text of ['Plan A', 'Plan B', 'Swap A ↔ B', 'Compare Alternate', 'Clear Plan A']) expect(html).toContain(text);
     expect(html).not.toContain('Pin as Plan A');
+  });
+
+  it('says why the one-click pick chose its routes, only when given a reason', () => {
+    const result = compareRoutes(REPORT, probe, standard);
+    expect(card({ ...probe, scope: 'x' }, result, 'Auto-pick: reason.')).toContain('abx-pick">Auto-pick: reason.</p>');
+    expect(card({ ...probe, scope: 'x' }, result)).not.toContain('abx-pick');
   });
 });

@@ -3,20 +3,26 @@
  * field (with its n and Wilson CI); when a field is missing the phase says so instead of guessing.
  */
 import { evaluateExecutePlanClient } from '../api';
-import { TIMEOUT_SITUATIONS, timeoutCall } from '../brief';
-import { ciText, money, pct, secs, titleCase } from '../format';
+import { TIMEOUT_SITUATIONS, timeoutCall, wfScore } from '../brief';
+import { sniperShare } from '../dossier';
+import { ciText, money, pct, plural, secs, titleCase } from '../format';
 import type { PresetRoute } from '../presets';
-import type { TeamMapReport } from '../types';
+import type { TeamMapReport, WalkForwardResult } from '../types';
+import { describeHazard } from './routeCompare';
 import type { TimeoutPhaseKey } from './timeoutClock';
 
 export interface CadenceLine {
   phase: TimeoutPhaseKey;
   headline: string;
   detail: string;
+  /** Sample, Wilson 95% CI and walk-forward for the post-timeout notes; empty when there is no call. */
+  evidence: string;
   /** Map callout to spotlight while this phase is live, if any. */
   callout: string | null;
   empty: boolean;
 }
+
+const repeatability = (habit: string, wf: WalkForwardResult) => `${habit} ${wfScore(wf).replace(/^W/, 'w')}`;
 
 export function buildCadence(
   report: TeamMapReport,
@@ -42,6 +48,10 @@ export function buildCadence(
           .filter(Boolean)
           .join(' · ')
       : `No ${label.toLowerCase()} bucket for this map side`,
+    evidence:
+      bucket && bucket.rounds
+        ? `Op ${ciText(bucket.opProbCI)} · ${plural(bucket.seriesCount, 'series', 'series')} · ${repeatability('Op spot', report.validation.operatorWalkForward)}`
+        : '',
     callout: topOp?.callout ?? null,
     empty: !bucket || bucket.rounds === 0,
   };
@@ -57,6 +67,7 @@ export function buildCadence(
         detail: `Paired with ${pct(sync.shareOfOpRounds)} of Op rounds · n=${sync.count}${
           sync.linkedOpCallout ? ` · covers Op at ${sync.linkedOpCallout}` : ''
         }`,
+        evidence: `paired ${sniperShare(sync.count, op)} · ${repeatability('utility', report.validation.utilityWalkForward)}`,
         callout: sync.callout,
         empty: false,
       }
@@ -64,6 +75,7 @@ export function buildCadence(
         phase: 'utility_counter',
         headline: 'No paired teammate cast clears the evidence bar',
         detail: 'Play off the Op anchor read instead',
+        evidence: '',
         callout: null,
         empty: true,
       };
@@ -74,11 +86,19 @@ export function buildCadence(
     .filter((x) => x.r.safetyScore !== null)
     .sort((a, b) => (b.r.safetyScore ?? 0) - (a.r.safetyScore ?? 0) || a.p.label.localeCompare(b.p.label));
   const best = scored[0] ?? null;
+  const first = best?.r.hazards[0] ? describeHazard(report, best.r.hazards[0]) : null;
   const execute: CadenceLine = best
     ? {
         phase: 'execute_call',
         headline: `“${best.p.label} on ${pace}s${best.r.hazards[0] ? `, clear ${best.r.hazards[0].callout} first` : ''}”`,
         detail: `Exposure ${best.r.exposureIndex}/100 (heuristic) · ${best.r.verdictLabel} · safest of ${scored.length} routes`,
+        evidence: [
+          first ? [first.name, first.evidence].filter(Boolean).join(': ') : null,
+          `exposure ${best.r.exposureIndex}/100 (heuristic) on n=${report.sample.roundsCount} rds, ${plural(report.sample.seriesCount, 'series', 'series')}`,
+          'route scores have no walk-forward test',
+        ]
+          .filter(Boolean)
+          .join(' · '),
         callout: best.r.hazards[0]?.callout ?? null,
         empty: false,
       }
@@ -86,6 +106,7 @@ export function buildCadence(
         phase: 'execute_call',
         headline: 'No route can be scored on this sample',
         detail: 'Default and play for picks',
+        evidence: '',
         callout: null,
         empty: true,
       };

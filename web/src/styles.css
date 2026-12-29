@@ -1495,9 +1495,101 @@ kbd {
   overflow-wrap: anywhere;
 }
 
+/* In-timeout check-off list: tick a callout once it has been said. */
+.tcheck-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: -6px;
+  font-size: var(--t11);
+  color: var(--ink-3);
+}
+
+.tcheck-head b {
+  color: var(--ink);
+}
+
+.tclock-cadence li {
+  display: flex;
+  align-items: stretch;
+}
+
+.tcheck {
+  flex: none;
+  display: flex;
+  justify-content: center;
+  width: 30px;
+  padding: 6px 0 0;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  color: #03131c;
+  cursor: pointer;
+}
+
+.tcheck-box {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid var(--ink-3);
+  border-radius: 4px;
+  background: var(--well);
+  box-shadow: var(--well-shade);
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+}
+
+.tcheck:hover:not(:disabled) .tcheck-box {
+  border-color: var(--ink);
+}
+
+.tcheck:active:not(:disabled) .tcheck-box {
+  transform: scale(0.88);
+}
+
+.tcheck[aria-checked='true'] .tcheck-box {
+  border-color: var(--c9);
+  background: var(--c9);
+  box-shadow: none;
+}
+
+.tcheck:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.tclock-cadence .tcue {
+  flex: 1;
+  min-width: 0;
+  grid-template-columns: 120px minmax(0, 1fr);
+}
+
+/* A ticked call stays readable after its phase has passed. */
+.tclock-cadence li.is-called .tcue {
+  opacity: 1;
+}
+
+.tcue-stamp {
+  display: block;
+  white-space: normal;
+  margin-top: 4px;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--c9);
+}
+
+.tcue-stamp b {
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .tseg-bar i,
   .tcue,
+  .tcheck-box,
   .tclock {
     transition: none;
   }

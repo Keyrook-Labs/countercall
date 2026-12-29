@@ -23,6 +23,8 @@ interface Props {
   canPin: boolean;
   /** A preset differs from both routes. */
   canAlternate: boolean;
+  /** Why the one-click comparison chose these two routes; null once either one changes. */
+  pickNote?: string | null;
   onPin: () => void;
   onAlternate: () => void;
   onSwap: () => void;
@@ -47,7 +49,7 @@ const PlanCell: React.FC<{ name: string; tone: 'a' | 'b'; s: RouteScore }> = ({ 
   </div>
 );
 
-export const RouteCompare: React.FC<Props> = ({ planA, comparison, canPin, canAlternate, onPin, onAlternate, onSwap, onClear }) => {
+export const RouteCompare: React.FC<Props> = ({ planA, comparison, canPin, canAlternate, pickNote, onPin, onAlternate, onSwap, onClear }) => {
   const [allChanges, setAllChanges] = useState(false);
 
   if (!planA) {
@@ -61,7 +63,7 @@ export const RouteCompare: React.FC<Props> = ({ planA, comparison, canPin, canAl
           className="btn abx-quick"
           onClick={onAlternate}
           disabled={!canPin || !canAlternate}
-          title="Pin this route as Plan A and load the next preset as Plan B"
+          title="Compare this route with the safest preset, or with the most exposed one if none is safer"
         >
           <ArrowLeftRight size={13} /> Compare Default vs Alternate
         </button>
@@ -127,6 +129,7 @@ export const RouteCompare: React.FC<Props> = ({ planA, comparison, canPin, canAl
           <p className="abx-stats abx-basis">
             {basis && `${basis} · `}both routes scored on n={sample.rounds} rds, {plural(sample.series, 'series', 'series')}
           </p>
+          {pickNote && <p className="abx-stats abx-pick">{pickNote}</p>}
         </div>
       </div>
       <div className="abx-plans">

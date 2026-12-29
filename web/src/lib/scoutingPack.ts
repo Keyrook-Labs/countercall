@@ -3,13 +3,18 @@
  * GitHub. Built from the same composition as the A4 dossier, so the two never disagree. Pure: no
  * fetching and no DOM. Every value read from data goes through escapeMd.
  */
+import { reportKey } from '../api';
 import { wfForTag, wfScore, type TimeoutLevel } from '../brief';
 import { composeDossier, contactWindow, roundsSeen, sniperShare, type DossierPage, type DossierSide } from '../dossier';
 import { ciRange, ciText, money, pct, plural, shortTeam, sideShort, titleCase, wilson } from '../format';
 import type { CounterCard, LeagueBenchmark, TeamMapReport } from '../types';
 import { NEEDS_SERIES, oneSeriesNote, perchShare, trendLabel, type HalfRead, type PerchCall } from './adaptation';
+import { calledIn, calledStamp, phaseLabel, type CalloutLog } from './calloutLog';
 import type { WfRow } from './calibration';
+import { escapeMd } from './markdown';
 import type { HazardChange, RouteComparison, RouteScore } from './routeCompare';
+
+export { escapeMd };
 
 type Side = 'defender' | 'attacker';
 
@@ -30,31 +35,13 @@ export interface ScoutingPackInput {
   isSynthetic: boolean;
   /** Included only when it belongs to this team and map. */
   comparison?: PinnedComparison | null;
+  /** Callouts checked off in the 60s timeout. Only this team and map's entries are listed. */
+  calloutLog?: CalloutLog;
 }
 
 export interface ScoutingPack {
   filename: string;
   markdown: string;
-}
-
-const ZWSP = '\u200B';
-
-/**
- * Make a data value inert in Markdown, Discord and GitHub: one line, no formatting, links, HTML or
- * table breaks, and no live @mention, #issue reference or auto-link.
- */
-export function escapeMd(value: unknown): string {
-  return String(value ?? '')
-    .replace(/[\t\n\v\f\r\u0085\u2028\u2029]+/g, ' ')
-    .replace(/[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g, '')
-    .replace(/ {2,}/g, ' ')
-    .trim()
-    .replace(/[\\`*_~|[\]<>]/g, '\\$&')
-    .replace(/&(?=#?\w+;)/g, `&${ZWSP}`)
-    .replace(/@/g, `@${ZWSP}`)
-    .replace(/#(?=\d)/g, `#${ZWSP}`)
-    .replace(/:\/\//g, `:${ZWSP}//`)
-    .replace(/www\./gi, (m) => `${m.slice(0, 3)}${ZWSP}.`);
 }
 
 /** Template tag: the literal parts are our Markdown, every interpolated value is escaped. */
@@ -303,6 +290,27 @@ function counterCalls(page: DossierPage): string[] {
   ];
 }
 
+/** What was checked off during the timeout, per side, in the order it was called. */
+function calledInTimeout(input: ScoutingPackInput): string[] {
+  const sides = (['defender', 'attacker'] as const)
+    .map((side) => ({ side, calls: calledIn(input.calloutLog ?? {}, reportKey(input.team.teamId, input.mapKey, side)) }))
+    .filter((x) => x.calls.length > 0);
+  if (!sides.length) return [];
+  return [
+    '## Called in the 60s timeout',
+    'Checked off on the timeout panel, in the order called. Evidence is as it read at that moment.',
+    ...sides.flatMap(({ side, calls }) => [
+      '',
+      `**${SIDE_TITLE[side]}**`,
+      '',
+      ...table(
+        ['Clock', 'Cue', 'Round state', 'Call', 'Evidence'],
+        calls.map((c) => [calledStamp(c.remainingMs), phaseLabel(c.phase), c.situation, c.headline, c.evidence])
+      ),
+    ]),
+  ];
+}
+
 const CHANGE_LABEL: Record<HazardChange, string> = {
   avoided: 'avoided by B',
   added: 'added by B',
@@ -378,6 +386,8 @@ export function buildScoutingPack(input: ScoutingPackInput): ScoutingPack {
   const comparison =
     pinned && pinned.teamId === team.teamId && pinned.mapKey.toLowerCase() === mapKey.toLowerCase() ? pinned : null;
 
+  const called = calledInTimeout(input);
+
   const sections: string[][] = [
     [
       md`# CounterCall scouting pack · ${shortTeam(team.name)} · ${page.mapName}`,
@@ -390,6 +400,7 @@ export function buildScoutingPack(input: ScoutingPackInput): ScoutingPack {
     operatorHazards(page),
     utilityHazards(page),
     counterCalls(page),
+    ...(called.length ? [called] : []),
     ...(comparison ? [executeComparison(comparison, page)] : []),
     [
       '---',

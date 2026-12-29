@@ -5,7 +5,7 @@
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-Zero--Login%20Preview-00AEEF?style=flat-square)](https://keyrook-labs.github.io/countercall/)
 [![Category 1](https://img.shields.io/badge/Cloud9%20x%20JetBrains-Category%201%20VAL%2FGC-FF4655?style=flat-square)](https://cloud9.devpost.com/)
 [![JetBrains Tools](https://img.shields.io/badge/Built%20with-JetBrains%20Air%20%26%20IDE-6B57FF?style=flat-square)](docs_dev/JETBRAINS_AI_WORKFLOW.md)
-[![Tests](https://img.shields.io/badge/Tests-207%20Passing-2DD4A8?style=flat-square)](#run-tests)
+[![Tests](https://img.shields.io/badge/Tests-235%20Passing-2DD4A8?style=flat-square)](#run-tests)
 [![Spatial Honesty](https://img.shields.io/badge/Spatial-Cast%20Origin%20%2B%20Aim%20Ray-E5A93C?style=flat-square)](docs_dev/METHODOLOGY.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](LICENSE)
 
@@ -15,7 +15,7 @@
 
 ![CounterCall Scout workbench on the synthetic demo, Aurora Red GC on Lotus defense: walk-forward scores with Wilson intervals, the early-versus-recent adaptation strip (Op rate steady at 35% to 30%, #1 perch shifted from A Door to A Stairs), and replay S2 · R16 paused on an Operator first contact](docs_dev/screenshot-scout.png)
 
-![CounterCall 60s Tactical Timeout Clock in the final 10s: OP ALERT, UTILITY COUNTER and EXECUTE CALL cadence strip with sample sizes and Wilson CIs](docs_dev/screenshot-timeout.png)
+![CounterCall 60s Tactical Timeout on synthetic Lotus defense in the final 10s: the OP ALERT and UTILITY COUNTER callouts are ticked and stamped with the time left, EXECUTE CALL is still open, and the Export Pack (.md) button sits below the clock](docs_dev/screenshot-timeout.png)
 
 ![Execute Lab on synthetic Haven defense: the pinned Plan A route (dashed) crosses the recorded Operator sightline wedge at C Garage while Plan B goes around it, and the card reads +19 safer with penalty points, sample sizes, a Wilson CI and the hazards avoided and added](docs_dev/screenshot-execute.png)
 
@@ -24,6 +24,11 @@
 **Shareable coach view:** every view syncs to the URL (`?team=SYN-AUR&map=split&side=defender&bucket=eco`), and **Copy view link** next to **Copy brief** puts that permalink on the clipboard for Discord. Unknown teams, maps, sides or buckets fall back to the defaults, and the `#/dossier` hash route is left untouched.
 
 ---
+
+## New in v1.2
+
+- **The first compare click reads safer.** **Compare Default vs Alternate** now scores every preset at its own pace and puts the safer route in Plan B. If another preset route beats the open one, the lowest-exposure preset becomes Plan B. If the open route is already safest, the most exposed preset becomes Plan A. Ties go to the earlier preset card, and a line on the card says which case applied. From the default route, v1.1 read *riskier* on 34 of the demo's 54 map-sides and *tied* on 8; all 54 now read *safer*, and the default view reads **+45 safer** (A Main → B Main). **Compare Alternate**, **Swap A ↔ B** and manual pinning work as before.
+- **Timeout check-off list.** Tick each of the three clock callouts once you have said it, and it is stamped with the time left (`called at 0:42 left`). Ticks are kept per team, map and side, and a line that changes (another round state or hit pace) starts unticked. **Export Pack (.md)** and **Copy brief** list what was called, with the evidence behind each line at that moment. **Clear checks** empties the list; resetting the clock does not. The list is held in the browser tab and is lost on reload.
 
 ## New in v1.1
 
@@ -61,7 +66,7 @@ During a 60-second tactical timeout or pre-match prep, coaches cannot read 40 di
    Uses GRID's `val-ability-supplements` (3D caster position and aim direction at cast time) to find recurring teammate casts within `±6.5s` of the sniper's first contact. When first contact occurs by `22s`, the `0–15s` opening casts also qualify.
 3. **What is the exact 15-second Tactical Timeout voice call for *this* round state?**
    Switches across 9 economy & momentum buckets (`Full Buy`, `Half / Force`, `Eco`, `Pistol`, `After Loss`, `After Win`, `Late / Clutch`, `Op Saved Prev`, `All Rounds`) with inline Wilson CI whiskers, firing a High-Op Alert only when the 95% CI lower bound strictly clears the map baseline (never over-reacting to thin samples).
-   A **60s Tactical Timeout Clock** (`Start 60s Timeout` / `Pause` / `Reset`, keys `T` / `R`) paces the talk in three phases: **`00–15s · OP ALERT`** (Op read for the bucket with `n` and Wilson CI, plus the median Op-buy loadout), **`15–35s · UTILITY COUNTER`** (the most frequent paired teammate cast to bait or break, with its share of Op rounds and `n`), and **`35–55s · EXECUTE CALL`** (the lowest-exposure preset route at the current hit pace, scored by the same heuristic as the stress-test). The clock turns amber in the final 10s, and the live phase's callout is spotlighted on the map.
+   A **60s Tactical Timeout Clock** (`Start 60s Timeout` / `Pause` / `Reset`, keys `T` / `R`) paces the talk in three phases: **`00–15s · OP ALERT`** (Op read for the bucket with `n` and Wilson CI, plus the median Op-buy loadout), **`15–35s · UTILITY COUNTER`** (the most frequent paired teammate cast to bait or break, with its share of Op rounds and `n`), and **`35–55s · EXECUTE CALL`** (the lowest-exposure preset route at the current hit pace, scored by the same heuristic as the stress-test). The clock turns amber in the final 10s, the live phase's callout is spotlighted on the map, and each callout can be ticked off as it is said.
 4. **Will our planned site execute run straight into their sniper or sentinel traps (`Execute Stress-Test`)?**
    Click directly on the minimap (2–8 draggable waypoints) or fire a 1-click preset execute at any hit pace (`T+3s..T+90s`) on the unified **Round Clock (`0–100s`)** to compute a deterministic integer **Exposure Index (heuristic)** with exact transparent penalty arithmetic (`100 − 24 − 11 − 8 = 57`), per-segment exposure coloring, and bit-for-bit Python ↔ TypeScript parity verified by shared golden fixtures.
    **Simulate Execute** moves a squad marker along the route in step with the Round Clock; each hazard pulses on the map and lights its penalty row as the squad meets it. **Operator sightline wedges** show where the holder actually aimed from each perch (Op kill lines and cast views, `n/total` on every wedge, direction only).
@@ -148,7 +153,7 @@ cd web && npm install && npm run build && cd ..
 # Backend ingest, statistics, map-pool, API, timeout, stress-test, sightline, series timeline, synthetic walk-forward & license tests (47 tests)
 .venv/bin/pytest -v
 
-# Frontend typecheck, golden parity, execute playback, route A/B comparison, scouting pack and escaping, replay labels, event seek and marker lanes, walk-forward, adaptation delta, dossier, map-pool, timeout clock, permalink & license boundary tests (160 tests)
+# Frontend typecheck, golden parity, execute playback, route A/B comparison and first-click pick, timeout check-off list, scouting pack and escaping, replay labels, event seek and marker lanes, walk-forward, adaptation delta, dossier, map-pool, timeout clock, permalink & license boundary tests (188 tests)
 cd web && npm run typecheck && npm test
 ```
 
