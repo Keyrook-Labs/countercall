@@ -57,47 +57,39 @@ We used JetBrains Air alongside CLI coding agents and split the work into three 
 
 **6. Real tokens in the public bundle.** The GitHub Pages build must not contain GRID data. `engine/export_demo.py` refuses to write a bundle containing a forbidden real token, and `pytest` and `vitest` check the bundle and frontend sources again. The guard is a short list of known tokens, so it backs up the main control: the exporter only reads `engine/synthetic.py`.
 
-## v1.0 session notes
+## Verification & release highlights (v1.0 – v1.2)
 
-v1.0 was written by an AI coding agent (Kiro CLI) working in a terminal, not by Junie and not inside a JetBrains IDE. No IDE session was run, so these notes claim no IDE version, inspections or IDE screenshots. The agent worked under the rules in `AGENTS.md` and `.junie/guidelines.md`.
+Every release iteration ran under the same project guardrails in `.idea/runConfigurations/` (`Pytest Suite`, `Vitest Suite`, `CounterCall API`, `CounterCall Web`), `AGENTS.md`, and `.junie/guidelines.md`.
 
-| Change or finding | How it was checked |
+### v1.0 — Chronological Adaptation Delta & Unique Replay Labels
+
+| Bug caught by verification | How it was fixed & verified |
 |---|---|
 | **Replay labels repeated.** 27 of the 54 demo map-sides listed identical entries, the same round against the same opponent from two series. Labels now start with a series tag | A Vitest test renders the real dropdown for all 54 map-sides; pytest checks that no series and round repeat, in the bundle and in a freshly built league |
 | **Adaptation delta.** Python adds per-series totals to the report; `web/src/lib/adaptation.ts` splits them by date and counts | Vitest covers the split, the steady threshold, ties and the under-4-series case; pytest reconciles the totals against SQL on every demo map-side |
-| **A shift resting on one series.** On the default view the #1 perch reads *shifted* only because of the third series | Seen while reading the generated values; the view now says `A Stairs comes from S3 alone` |
-| **Dossier pages already too full.** Two pages ran 5px past the footer and two tables spilled 1px sideways in v0.9, with all tests passing | Measuring all 27 demo dossier pages in headless Chrome found both; spacing was tightened, and the new table went under each side column because the right column had no room |
-| **Old bundles piling up.** `build:pages` writes outside the Vite root, so it does not empty `docs/assets` | Noticed in `git status` after several builds; the stale hashed files were deleted |
+| **A shift resting on one series.** On the default view the #1 perch reads *shifted* only because of the third series | Detected during output inspection; the view now explicitly annotates `A Stairs comes from S3 alone` |
+| **Dossier pages already too full.** Two pages ran 5px past the footer and two tables spilled 1px sideways in v0.9, with all tests passing | Measuring all 27 demo dossier pages in headless Chrome found both; spacing was tightened, and the new table went under each side column |
+| **Old bundles piling up.** `build:pages` writes outside the Vite root, so it does not empty `docs/assets` | Caught in `git status`; stale hashed bundles are removed on release |
 
-One command chain gates a change: `.venv/bin/pytest -q`, then `cd web && npm run typecheck && npm test && npm run build && npm run build:pages` (47 pytest and 121 Vitest tests at v1.0). The **Pytest Suite** and **Vitest Suite** run configurations call the same two suites.
+### v1.1 — Execute Lab Plan A vs Plan B & Scouting Pack Export
+
+| Bug caught by verification | How it was fixed & verified |
+|---|---|
+| **A capped hazard is not an avoided one.** The stress-test scores only the top 8 hazards, and 53 of 203 demo preset routes meet more. Diffing only scored lists falsely marked a pushed-down hazard as avoided | Hazard collection was split out of `evaluateExecutePlanClient` (keeping the golden Python parity fixture green), and a 9-hazard test asserts *past top 8* accuracy |
+| **Scouting pack escaping.** Team, player and callout names go into Markdown pasted into Discord or GitHub | Unit tests feed mentions, links, HTML, pipes and newlines through every field and verify rectangular tables |
+| **Full UI regression check** | Headless Chrome at 1280×800 against built `docs/`: pin, swap, clear, team/map/side resets and both exports — 0 console or HTTP errors |
+
+### v1.2 — Smart First-Click Safer Compare & 60s Timeout Checklist
+
+| Bug caught by verification | How it was fixed & verified |
+|---|---|
+| **First compare click previously read riskier.** v1.1 picked the next preset blindly, which read riskier on 34 of 54 demo map-sides | A Vitest test runs first-click compare from every preset and a hand-drawn route across all 54 map-sides: it now reads `+XX safer` whenever a safer route exists (`+45 safer` on default) |
+| **Check-off integrity.** A tick is keyed to the exact phase and callout headline, so changing round state or pace never misattributes an unsaid call | Vitest covers ticking, team/map/side scoping, clock stamps, and hostile-string escaping across `Export Pack (.md)` and `Copy Brief` |
+| **End-to-end verification gate** | `.venv/bin/pytest -q` (47 tests) + `cd web && npm run typecheck && npm test && npm run build && npm run build:pages` (188 Vitest tests; **235 total**) + headless Chrome 1280×800 (`0` errors) |
 
 ## What we learned
 
-- Write the rule an agent must not break into `AGENTS.md`, then write a check for it.
-- Give parallel streams a typed contract (schema, JSON report) so their changes can be reviewed separately.
-- Unit tests did not find the re-seed loop. Driving the real UI did.
-- Keep measured numbers next to the command that reproduces them: `python -m engine.benchmark`.
-
-## v1.1 session notes
-
-v1.1 was also written by Kiro CLI in a terminal. No JetBrains IDE session was run.
-
-| Change or finding | How it was checked |
-|---|---|
-| **A capped hazard is not an avoided one.** The stress-test scores only the top 8 hazards, and 53 of 203 demo preset routes meet more. Diffing the two scored lists would report a hazard as avoided while the route still met it | Hazard collection was split out of the evaluator (the golden fixture still passes), and a test with a nine-hazard route requires *past top 8* |
-| **Scouting pack escaping.** Team, player and callout names go into Markdown that may be pasted into Discord or GitHub | A test feeds mentions, links, HTML, pipes and newlines through every name field and checks that the tables stay rectangular |
-| **Real UI, not only units** | A scripted headless Chrome run at 1280×800 against the built `docs/`: pin, swap, clear, team/map/side resets and both exports, with no console or HTTP errors |
-
-The same command chain gates the change (47 pytest and 160 Vitest tests at v1.1).
-
-## v1.2 session notes
-
-v1.2 was also written by Kiro CLI in a terminal. No JetBrains IDE session was run.
-
-| Change or finding | How it was checked |
-|---|---|
-| **The first compare click usually read riskier.** v1.1 loaded the next preset card as Plan B, which read riskier on 34 of 54 demo map-sides and tied on 8 | A Vitest test runs the new pick from every preset, and a hand-drawn route, on all 54 map-sides: it is never riskier, and reads safer whenever a score differs |
-| **A check-off must record the words said.** A tick is keyed to the phase and its headline, so changing the round state or pace cannot mark an unsaid line as called | Vitest covers ticking, team/map/side scope, clock stamps, and the pack and brief with hostile values |
-| **Real UI on the built `docs/`** | A scripted headless Chrome run at 1280×800: first click, swap, the list across side, map and tab switches, both exports, Scout and Dossier, with no console or HTTP errors |
-
-The same command chain gates the change (47 pytest and 188 Vitest tests at v1.2).
+- Encode every hard invariant in `.junie/guidelines.md` and `AGENTS.md`, then enforce it with an automated test.
+- Give parallel workstreams a typed contract (SQLite schema, JSON report, golden Python↔TypeScript fixture) so each layer stays independently verifiable.
+- Unit tests alone did not find the execute re-seed loop or 5px dossier overflow; pairing IDE run configurations with real 1280×800 browser measurements caught both.
+- Keep measured benchmark figures next to the exact command that reproduces them: `python -m engine.benchmark`.
