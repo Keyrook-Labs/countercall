@@ -381,13 +381,13 @@ describe('first-click comparison', () => {
     expect(new Set(tones)).toEqual(new Set(['safer']));
   });
 
-  it('opens the default demo view on +45 safer: A Main against the default B Main', () => {
+  it('opens the default demo view on +39 safer: A Main against the default B Main', () => {
     const report = BUNDLE.reports[reportKey('SYN-AUR', 'lotus', 'defender')];
     const presets = buildPresetRoutes(report);
     const live = asPlan(presets.find((p) => p.tempo === 'default')!);
     const pick = pickFirstComparison(report, presets, live)!;
     expect([pick.planA.label, pick.planB.label, pick.reason]).toEqual(['A Main', 'B Main', 'live_safest']);
-    expect(compareRoutes(report, pick.planA, pick.planB).deltaLabel).toBe('+45 safer');
+    expect(compareRoutes(report, pick.planA, pick.planB).deltaLabel).toBe('+39 safer');
     expect(pickNote(pick)).toBe('Auto-pick: no other preset route is safer than B Main, so Plan A is the most exposed one.');
   });
 

@@ -5,7 +5,7 @@
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-Zero--Login%20Preview-00AEEF?style=flat-square)](https://keyrook-labs.github.io/countercall/)
 [![Category 1](https://img.shields.io/badge/Cloud9%20x%20JetBrains-Category%201%20VAL%2FGC-FF4655?style=flat-square)](https://cloud9.devpost.com/)
 [![JetBrains Tools](https://img.shields.io/badge/Built%20with-JetBrains%20Air%20%26%20IDE-6B57FF?style=flat-square)](docs_dev/JETBRAINS_AI_WORKFLOW.md)
-[![Tests](https://img.shields.io/badge/Tests-252%20Passing-2DD4A8?style=flat-square)](#run-tests)
+[![Tests](https://img.shields.io/badge/Tests-265%20Passing-2DD4A8?style=flat-square)](#run-tests)
 [![Spatial Honesty](https://img.shields.io/badge/Spatial-Cast%20Origin%20%2B%20Aim%20Ray-E5A93C?style=flat-square)](docs_dev/METHODOLOGY.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](LICENSE)
 
@@ -13,29 +13,36 @@
 >
 > **Built for Cloud9 × JetBrains: Sky's The Limit 2026 (Category 1: VALORANT / Game Changers)** — unifying both featured blueprints (*Utility Placement & Ability Analysis Engine* + *Operator Tendency & Sniper Profiler*) with **Tactical Timeout Mode**, **Interactive Execute Stress-Testing**, **2D Round Replay**, and strict **out-of-sample walk-forward validation**.
 
-![CounterCall Scout workbench on the synthetic demo, Aurora Red GC on Lotus defense: walk-forward scores with Wilson intervals, the early-versus-recent adaptation strip (Op rate steady at 35% to 30%, #1 perch shifted from A Door to A Stairs), an Operator card flagged mixed timing (3/4 contact-timed), and replay S2 · R16 paused on an Operator first contact](docs_dev/screenshot-scout.png)
+![CounterCall Scout workbench on the synthetic demo, Aurora Red GC on Lotus defense: the walk-forward card scores chance, team history, league map meta and their blend on the same held-out series, with the blend's Wilson interval, above the early-versus-recent adaptation strip (Op rate steady at 35% to 30%, #1 perch shifted from A Door to A Stairs), an Operator card flagged mixed timing (3/4 contact-timed), and replay S2 · R16 paused on an Operator first contact](docs_dev/screenshot-scout.png)
 
 ![CounterCall 60s Tactical Timeout on synthetic Lotus defense in the final 10s: the OP ALERT and UTILITY COUNTER callouts are ticked and stamped with the time left, EXECUTE CALL is still open, and the Export Pack (.md) button sits below the clock](docs_dev/screenshot-timeout.png)
 
-![Execute Lab on synthetic Haven defense: the pinned Plan A route (dashed) crosses the recorded Operator sightline wedge at C Garage while Plan B goes around it, and the card reads +19 safer with each plan's score arithmetic (100 − 39 = 61, 100 − 20 = 80), sample sizes, a Wilson CI, the hazards avoided and added, and a note that crossed wedges add no points](docs_dev/screenshot-execute.png)
+![Execute Lab on synthetic Haven defense: the pinned Plan A route (dashed) crosses the recorded Operator sightline wedge at C Garage while Plan B goes around it, and the card reads +25 safer with each plan's score arithmetic (100 − 45 = 55, 100 − 20 = 80), aim-wedge points 6 → 0, sample sizes, a Wilson CI and every hazard avoided or added, the C Garage aim wedge (+6) among them](docs_dev/screenshot-execute.png)
 
-![A4 landscape Coach Binder page for synthetic Aurora Red GC on Lotus: defense and attack minimaps with Operator aim wedges and lettered paired setups, three voice callouts with sample sizes and Wilson CIs, timeout Op probabilities, walk-forward scores for both sides, Op holders, and an early S1–S2 versus recent S3–S4 table under each side](docs_dev/screenshot-dossier.png)
+![A4 landscape Coach Binder page for synthetic Aurora Red GC on Lotus: defense and attack minimaps with Operator aim wedges and lettered paired setups, three voice callouts with sample sizes and Wilson CIs, timeout Op probabilities, walk-forward for both sides (chance, team, map meta, blend), Op holders, and an early S1–S2 versus recent S3–S4 table under each side](docs_dev/screenshot-dossier.png)
 
 **Shareable coach view:** every view syncs to the URL (`?team=SYN-AUR&map=split&side=defender&bucket=eco`), and **Copy view link** next to **Copy brief** puts that permalink on the clipboard for Discord. Unknown teams, maps, sides or buckets fall back to the defaults, and the `#/dossier` hash route is left untouched.
 
 ---
 
+## New in v1.4
+
+- **Team history blended with map meta (Empirical Bayes).** Each prediction now shrinks the team's earlier picks toward the league's on that map-side: `w × team share + (1 − w) × league share`, with `w = n / (n + K)` for `n` earlier picks. `K` is the Bühlmann–Straub ratio of a team's series-to-series variance to the variance between teams, re-estimated from strictly earlier series for every prediction. On the corpus the blend matches map meta on Operator spots (60.0% vs 59.9%, team history 52.8%) and beats both on opening utility (89.7% vs 87.5% team history and 86.7% map meta). Scout, Methodology, the Coach Binder and the scouting pack show chance, team, meta and blend on the same held-out series.
+- **Operator aim wedges are scored.** A route that walks into a perch's recorded aim wedge now carries its own penalty: 10 with three or more agreeing recorded aims, 6 with two, ×0.7 outside the perch's timing window, on top of any distance penalty. It is itemized like every other hazard, so the score still adds up (`100 − 47 = 53`). Python and TypeScript clip each route segment against the drawn sector with the same arithmetic.
+- **Parity on whole results.** The shared golden fixtures now assert every field of a result, strings included. During development a randomized cross-check of demo routes caught `hypot` differing in the last bit between Python and JavaScript; with `sqrt` in both, 21,803 routes agreed on every field.
+- **Default view.** With wedges scored, the first compare click reads **+39 safer**, and all 54 demo map-sides still read *safer*.
+
 ## New in v1.3
 
 - **Chance is weighted like the hits.** The corpus benchmark averaged chance once per team-map cohort and hits once per held-out series. Both now use the same held-out series. Chance moves from 39.2% to 40.1% for Operator spots and from 43.5% to 39.8% for opening utility.
 - **Op-sync timing says where it came from.** A teammate cast pairs around the sniper round's anchor time, which is not always contact: it is the sniper's own ability cast for 27.9% of cast–sniper pairings in the local corpus, and a 12s fallback for 4.9%. Scout cards, the map hover card, the scouting pack and the brief show how many rounds are contact-timed, and the dossier marks mixed setups †.
-- **Score arithmetic that holds on the floor.** The Execute Lab prints `100 − 42 = 58`, or `max(5, 100 − 104) = 5 (floor 5)` when the floor applies, with the penalties behind the total. Plan A and Plan B each show theirs. Crossed Op aim wedges add no points, and the note says which of those perches also cost a distance penalty.
+- **Score arithmetic that holds on the floor.** The Execute Lab prints `100 − 42 = 58`, or `max(5, 100 − 104) = 5 (floor 5)` when the floor applies, with the penalties behind the total. Plan A and Plan B each show theirs.
 - **The 60s Timeout tab opens on the live map.** A running replay closes, as it does for the Execute Lab, and changing map or side resets the hit pace to 18s.
 - **Copy brief fits one Discord message.** Above 2,000 characters it drops the timing detail lines first, then whole lower-priority items, and notes any calls or counter-calls it left out. The dossier's Discord brief has the same limit.
 
 ## New in v1.2
 
-- **The first compare click reads safer.** **Compare Default vs Alternate** now scores every preset at its own pace and puts the safer route in Plan B. If another preset route beats the open one, the lowest-exposure preset becomes Plan B. If the open route is already safest, the most exposed preset becomes Plan A. Ties go to the earlier preset card, and a line on the card says which case applied. From the default route, v1.1 read *riskier* on 34 of the demo's 54 map-sides and *tied* on 8; all 54 now read *safer*, and the default view reads **+45 safer** (A Main → B Main). **Compare Alternate**, **Swap A ↔ B** and manual pinning work as before.
+- **The first compare click reads safer.** **Compare Default vs Alternate** now scores every preset at its own pace and puts the safer route in Plan B. If another preset route beats the open one, the lowest-exposure preset becomes Plan B. If the open route is already safest, the most exposed preset becomes Plan A. Ties go to the earlier preset card, and a line on the card says which case applied. From the default route, v1.1 read *riskier* on 34 of the demo's 54 map-sides and *tied* on 8; with v1.2 all 54 read *safer*, and the default view read **+45 safer** (A Main → B Main). **Compare Alternate**, **Swap A ↔ B** and manual pinning work as before.
 - **Timeout check-off list.** Tick each of the three clock callouts once you have said it, and it is stamped with the time left (`called at 0:42 left`). Ticks are kept per team, map and side, and a line that changes (another round state or hit pace) starts unticked. **Export Pack (.md)** and **Copy brief** list what was called, with the evidence behind each line at that moment. **Clear checks** empties the list; resetting the clock does not. The list is held in the browser tab and is lost on reload.
 
 ## New in v1.1
@@ -76,12 +83,12 @@ During a 60-second tactical timeout or pre-match prep, coaches cannot read 40 di
    Switches across 9 economy & momentum buckets (`Full Buy`, `Half / Force`, `Eco`, `Pistol`, `After Loss`, `After Win`, `Late / Clutch`, `Op Saved Prev`, `All Rounds`) with inline Wilson CI whiskers, firing a High-Op Alert only when the 95% CI lower bound strictly clears the map baseline (never over-reacting to thin samples).
    A **60s Tactical Timeout Clock** (`Start 60s Timeout` / `Pause` / `Reset`, keys `T` / `R`) paces the talk in three phases: **`00–15s · OP ALERT`** (Op read for the bucket with `n` and Wilson CI, plus the median Op-buy loadout), **`15–35s · UTILITY COUNTER`** (the most frequent paired teammate cast to bait or break, with its share of Op rounds and `n`), and **`35–55s · EXECUTE CALL`** (the lowest-exposure preset route at the current hit pace, scored by the same heuristic as the stress-test). The clock turns amber in the final 10s, the live phase's callout is spotlighted on the map, and each callout can be ticked off as it is said.
 4. **Will our planned site execute run straight into their sniper or sentinel traps (`Execute Stress-Test`)?**
-   Click directly on the minimap (2–8 draggable waypoints) or fire a 1-click preset execute at any hit pace (`T+3s..T+90s`) on the unified **Round Clock (`0–100s`)** to compute a deterministic integer **Exposure Index (heuristic)** with hand-checkable arithmetic (`100 − 43 = 57`, or `max(5, 100 − 104) = 5 (floor 5)`), per-segment exposure coloring, and bit-for-bit Python ↔ TypeScript parity verified by shared golden fixtures.
-   **Simulate Execute** moves a squad marker along the route in step with the Round Clock; each hazard pulses on the map and lights its penalty row as the squad meets it. **Operator sightline wedges** show where the holder actually aimed from each perch (Op kill lines and cast views, `n/total` on every wedge, direction only).
+   Click directly on the minimap (2–8 draggable waypoints) or fire a 1-click preset execute at any hit pace (`T+3s..T+90s`) on the unified **Round Clock (`0–100s`)** to compute a deterministic integer **Exposure Index (heuristic)** with hand-checkable arithmetic (`100 − 47 = 53`, or `max(5, 100 − 104) = 5 (floor 5)`), per-segment exposure coloring, and bit-for-bit Python ↔ TypeScript parity verified by shared golden fixtures.
+   **Simulate Execute** moves a squad marker along the route in step with the Round Clock; each hazard pulses on the map and lights its penalty row as the squad meets it. **Operator sightline wedges** show where the holder actually aimed from each perch (Op kill lines and cast views, `n/total` on every wedge, direction only), and walking into one is scored.
 5. **Where across their entire map pool is their Operator most dangerous — and can we print it for matchday?**
    Includes the **Map Pool Op-Threat Board** (`GET /api/map-pool`, `⇧P` sortable matrix with Newcombe 95% difference CIs and explicit *"Maps played, not veto picks"* honesty) plus the **Printable A4 Landscape Coach Binder (`#/dossier`)** with dual-side minimaps, timeout CI tables, Discord brief and view-link copy, and an automatic synthetic-demo watermark in 0-login mode.
 6. **Will that habit actually repeat in the next series?**
-   Every team-map view and corpus-wide benchmark runs **chronological walk-forward validation**: predicting the next unseen series strictly from prior series against both prior-only hypergeometric chance (averaged over the same held-out series) and league map-meta baselines.
+   Every team-map view and corpus-wide benchmark runs **chronological walk-forward validation**: predicting the next unseen series strictly from earlier series, and scoring team history, league map meta and their Empirical-Bayes blend against series-weighted chance on the same held-out series.
 7. **Have they changed lately?**
    With four or more series on a map-side, the **Adaptation delta** compares early and recent series: Op buy rate and #1 sniper perch, with sample sizes and intervals for both halves ([method](docs_dev/METHODOLOGY.md#7-adaptation-delta-early-vs-recent-series)).
 
@@ -95,17 +102,26 @@ During a 60-second tactical timeout or pre-match prep, coaches cannot read 40 di
 
 ## Measured Corpus Benchmark (All 817 Valid GRID VALORANT Series)
 
-Reproducible on your local clone of `cloud9esports/stl-hackathon-2026-grid-starter` with `python -m engine.ingest && python -m engine.benchmark`:
+Reproducible on your local clone of `cloud9esports/stl-hackathon-2026-grid-starter` with `python -m engine.ingest && python -m engine.benchmark`.
+
+**Walk-forward: did one of the top-2 picks show up in the team's next series?** Every column scores the same held-out series, and every pick uses strictly earlier series only.
+
+| Held-out next series | Series-weighted chance | Team history only | League map meta only | **CounterCall blend** |
+|---|---|---|---|---|
+| **Operator spot** (1,262 series, 470 cohorts) | 40.1% | 52.8% (666) · CI 50.0–55.5% | 59.9% (756) · CI 57.2–62.6% | **60.0% (757)** · CI 57.3–62.7% |
+| **Opening utility** (4,165 series, 1,146 cohorts) | 39.8% | 87.5% (3,645) · CI 86.5–88.5% | 86.7% (3,612) · CI 85.7–87.7% | **89.7% (3,737)** · CI 88.8–90.6% |
+
+- **Operator spots:** team history alone trails map meta by 7.1 pp. The blend learns that team habits add little beyond the map (median team weight 8%) and closes the gap: 194 series that only the blend hit against 103 that only team history hit, and 36 against 35 versus map meta.
+- **Opening utility:** team habits matter more (median team weight 61%), and the blend beats both sources: 143 against 51 versus team history, 315 against 190 versus map meta.
+- **The prior strength is not tuned.** `K` is estimated before each series (median 105 earlier picks for Operator spots, 144 for utility). As a cross-check only, pinning `K` to 2, 8, 32, 128 or 512 beats team history alone on both habits (Operator 55.8–60.1%, utility 88.0–89.7%); `python -m engine.benchmark` prints it as `blendPriorStrengthSensitivity`.
 
 | Metric | Measured Result | Notes |
 |---|---|---|
 | **Corpus Coverage** | **817 valid series** · **160 teams** · **81,270 team-rounds** | VCT Americas, Masters Toronto, & all Game Changers splits (2025–2026) |
 | **Spatial Ability Casts Joined** | **1,012,110** casts | Exact `grid_event_id` join to `val-ability-supplements` (cast origin + aim ray) |
 | **Sniper Rounds Profiled** | **19,352** sniper rounds (Operator / Outlaw / Marshal) | Plus **14,090** indexed 2D round replays |
-| **Next-Series Operator Spot Repeatability (Top-2)** | **52.8%** (`666/1,262` next-series across 470 cohorts) | 95% Wilson CI `50.0%–55.5%` · **+12.7 pp lift** vs prior-only hypergeometric chance (`40.1%`, same 1,262 series), **−7.1 pp** vs league map meta (`59.9%`) on thin team samples — directly motivating CounterCall's inline WF chips & CI whiskers |
-| **Next-Series Opening Utility Repeatability (Top-2)** | **87.5%** (`3,645/4,165` next-series across 1,146 cohorts) | 95% Wilson CI `86.5%–88.5%` · **+47.7 pp lift** vs prior-only hypergeometric chance (`39.8%`, same 4,165 series) & **+0.8 pp lift** over league map meta (`86.7%`) |
 | **Op-Sync Timing Source** | **67.2%** of 48,639 cast–sniper pairings are contact-timed | 27.9% are timed on the sniper's own ability cast and 4.9% on the 12s fallback · 22.6% pair only through the opening window |
-| **Interactive Query Latency** | **13.0 ms median** report · **1.82 ms median** map pool | Live SQLite-backed FastAPI generation across 320 repeated map-pool queries on Apple Silicon |
+| **Interactive Query Latency** | **~15 ms median** repeat report · **0.1–0.2 s median** first view of a map-side, which reads the league once for the blend · **1.82 ms median** map pool | Live SQLite-backed FastAPI generation on Apple Silicon |
 | **Full Corpus Ingest** | **262.6s** · **~3.8× speedup** | Compared with ~16.5 min extrapolated from the previous ingest rate |
 
 ### Real Cloud9 & Cloud9 GC Findings (Measured Locally)
@@ -159,10 +175,10 @@ cd web && npm install && npm run build && cd ..
 ## Run Tests
 
 ```bash
-# Backend ingest, statistics, map-pool, API, timeout, stress-test, sightline, series timeline, synthetic walk-forward, chance weighting, anchor timing & license tests (52 tests)
+# Backend ingest, statistics, map-pool, API, timeout, stress-test, sightline wedges, series timeline, synthetic walk-forward, blend leakage and matched denominators, chance weighting, anchor timing & license tests (61 tests)
 .venv/bin/pytest -v
 
-# Frontend typecheck, golden parity, execute arithmetic and playback, tab switching, route A/B comparison and first-click pick, timeout check-off list, Discord 2,000-character limit, scouting pack and escaping, replay labels, event seek and marker lanes, walk-forward, adaptation delta, dossier, map-pool, timeout clock, permalink & license boundary tests (200 tests)
+# Frontend typecheck, golden parity, execute arithmetic and playback, tab switching, route A/B comparison and first-click pick, timeout check-off list, Discord 2,000-character limit, scouting pack and escaping, replay labels, event seek and marker lanes, walk-forward, adaptation delta, dossier, map-pool, timeout clock, permalink & license boundary tests (204 tests)
 cd web && npm run typecheck && npm test
 ```
 

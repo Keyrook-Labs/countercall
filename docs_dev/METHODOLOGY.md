@@ -57,9 +57,19 @@ A pairing is one teammate cast with one sniper round. Of the 48,639 pairings, 22
 ## 5. Tactical Timeout Mode & Interactive Execute Stress-Test
 
 - **Situational Timeout Buckets (`/api/timeout` & embedded in `/api/report`):** Rounds are partitioned across 8 matchday states (`all`, `full_buy`, `half_force`, `eco`, `pistol`, `post_loss`, `post_win`, `late_clutch` for rounds 9–12 and 20+) using previous-round state tracked strictly per game. Each bucket reports exact Wilson 95% intervals for round win rate, Operator probability, Outlaw probability, and first-kill rate, plus median first-kill timestamp, top Operator callouts, and top ≤20s opening tells. Thin buckets (`n < 4`) explicitly warn coaches to rely on the full-map brief instead of over-reacting to noise.
-- **Interactive Execute Stress-Test (`POST /api/stress-test` + client parity in `web/src/api.ts`):** Given a planned execute polyline in normalized map UV coordinates (`2–8` waypoints) and target hit pace (`T+3s..T+90s`), CounterCall computes exact point-to-polyline distances and cast aim-ray intersections against four historical threat classes: `OPERATOR_ZONE`, `OP_SYNC_UTILITY`, `PLACEABLE_SETUP`, and `UTILITY_RAY`. The safety score is `100 −` the total of the top eight integer penalties, floored at 5, and the printed arithmetic names the floor when it applies (`max(5, 100 − 104) = 5 (floor 5)`). Penalties produce a transparent `5–100` lane safety score, verdict (`GREEN_LOW_EXPOSURE`, `AMBER_CONTESTED`, `RED_HIGH_EXPOSURE`), and ordered pre-clear checklist — explicitly stating that it measures historical lane exposure rather than guaranteed round outcomes.
-- **Operator Sightline Wedges (`operatorSpots[].sightline`):** For each Operator perch, CounterCall collects the holder's recorded directions from the opening phase (`≤35s`): the view vector of ability casts made near the perch in Operator rounds, and Operator kill lines (shooter to victim). The densest group within `±20°` (inside one 2.5× scope view) becomes a wedge spanning the observed extremes (minimum `±5°`). A wedge needs at least two agreeing directions, otherwise none is drawn. The map shows `n/total` on each wedge, and the hover card adds the Wilson 95% interval, the kill/cast split and the series count. Only the direction is recorded: the wedge length is a display choice (the same extent as an aim ray), it ignores walls, and it never changes the exposure score. An Operator penalty comes only from distance: the route passes within 14.5% of map width of the perch. The route note and Plan A vs B card say, for each crossed wedge, whether that perch also costs a distance penalty.
-- **Execute Playback:** One squad marker moves along the route at an even pace and reaches the last waypoint at `T+pace`. A hazard is met when the marker first enters the perch's wedge, otherwise at its closest approach to the aim ray or spot. Penalty terms light up in that order and the tally ends on the evaluator's score. Playback does not model defenders, walls, smokes or movement speed.
+- **Interactive Execute Stress-Test (`POST /api/stress-test` + client parity in `web/src/api.ts`):** Given a planned execute polyline in normalized map UV coordinates (`2–8` waypoints) and target hit pace (`T+3s..T+90s`), CounterCall computes exact point-to-polyline distances, aim-wedge crossings and cast aim-ray intersections against five historical threat classes. The safety score is `100 −` the total of the top eight integer penalties, floored at 5, and the printed arithmetic names the floor when it applies (`max(5, 100 − 104) = 5 (floor 5)`). The result carries a verdict (`GREEN_LOW_EXPOSURE`, `AMBER_CONTESTED`, `RED_HIGH_EXPOSURE`) and an ordered pre-clear checklist, and states that it measures historical lane exposure rather than guaranteed round outcomes.
+
+| Hazard | The route… | Penalty |
+|---|---|---|
+| `OPERATOR_ZONE` | passes within 14.5% of map width of an Operator perch | 24 (within 9.5% of a perch with 3+ rounds) or 15; ×0.7, floored, outside the timing window |
+| `OP_SIGHTLINE` | enters the perch's recorded aim wedge | 10 (3+ agreeing recorded aims) or 6 (2); ×0.7, floored, outside the timing window |
+| `OP_SYNC_UTILITY` | passes within 11% of a paired cast's origin, or its aim ray sweeps within 8.5% | 11 (3+ pairings) or 7 |
+| `PLACEABLE_SETUP` | passes within 12.5% of a recurring trap's origin | 12 (5+ casts) or 8 |
+| `UTILITY_RAY` | crosses a 4+ cast aim ray whose median cast is within 15s of the hit pace | 6 |
+
+The timing window is met when the perch's median time is within 18s of the hit pace, or the pace is at most 5s after its 75th percentile. One perch can add one distance penalty and one wedge penalty, so a route that passes close *and* walks into the recorded aim scores higher than one that passes close behind it.
+- **Operator Sightline Wedges (`operatorSpots[].sightline`):** For each Operator perch, CounterCall collects the holder's recorded directions from the opening phase (`≤35s`): the view vector of ability casts made near the perch in Operator rounds, and Operator kill lines (shooter to victim). The densest group within `±20°` (inside one 2.5× scope view) becomes a wedge spanning the observed extremes (minimum `±5°`). A wedge needs at least two agreeing directions, otherwise none is drawn or scored. The map shows `n/total` on each wedge, and the hover card adds the Wilson 95% interval, the kill/cast split and the series count. Only the direction is recorded: the wedge's length is a display choice (the same extent as an aim ray, 1.25 × 1500 cm) and it ignores walls. The crossing test is exact geometry rather than sampling: the half angle is at most 20°, so the sector is convex and each route segment is clipped against its two edges and its arc (`engine/analytics.py:_wedge_entry`, `web/src/lib/sightline.ts:wedgeEntry`). Both engines run the same arithmetic, and `tests/golden_stress_test.json` holds them to identical results field by field.
+- **Execute Playback:** One squad marker moves along the route at an even pace and reaches the last waypoint at `T+pace`. A hazard is met when the marker first enters the perch's wedge (the same crossing test as the score), otherwise at its closest approach to the aim ray or spot. Penalty terms light up in that order and the tally ends on the evaluator's score. Playback does not model defenders, walls, smokes or movement speed.
 
 ---
 
@@ -70,6 +80,33 @@ Every percentage shown to a coach includes:
 - **Exact 95% Wilson score confidence intervals** (`engine/stats.py`) rather than misleading raw percentages on small samples.
 - **Chronological Walk-Forward Repeatability:** For every `(team, map, side)` cohort with ≥3 series ordered strictly by `scheduled_start`, CounterCall predicts the top-2 Operator callouts and top-2 opening utility `(ability @ callout)` patterns using **only strictly prior series** and measures exact out-of-sample hit rate on the next unseen series against a random top-2 baseline.
 - **Chance baseline:** for one held-out series, the chance that two labels drawn at random from the `k` distinct prior labels include at least one of the `m` that reappear is `1 − C(k − m, q) / C(k, q)` with `q = min(2, k)`. The corpus figure is the mean over **the same held-out series as the hit rate**, so a cohort with more tests weighs more in both. (Before v1.3 the chance figure averaged cohorts equally.)
+
+### Empirical-Bayes blend of team history and map meta
+
+Team history is specific but thin; the league map-side meta is large but generic. For each held-out series CounterCall scores a label as
+
+`p = w × (team's share of it) + (1 − w) × (league map-side share of it)`, with `w = n / (n + K)`
+
+where `n` is the team's earlier recorded picks on that map-side, and picks the two highest. This is the posterior mean under a Dirichlet prior worth `K` picks centred on the league's distribution.
+
+`K` comes from the Bühlmann–Straub credibility model (one `K` across labels), with each series as one replicate of its team's habit, because picks within a series are not independent. Over teams `i`, their earlier series `j` with `m_ij` picks and label shares `x_ij`:
+
+- within-team variance `s² = Σᵢⱼ m_ij ‖x_ij − x̄ᵢ‖² / Σᵢ (nᵢ − 1)`
+- between-team variance `a = [Σᵢ m_i ‖x̄ᵢ − x̄‖² − (I − 1) s²] / (m − Σᵢ m_i² / m)`
+- `K = s² / a`; when `a ≤ 0` the teams cannot be told apart and the league is used alone (`K = ∞`), and when `s² = 0` the team is used alone.
+
+**No leakage.** Series are replayed by scheduled start. All series that share a start time are predicted before any of them is learned, so team counts, league counts and `K` come from strictly earlier series only. The tests delete every later or simultaneous series and require the identical prediction, and were checked to fail when a leak is introduced on purpose.
+
+**One denominator.** Chance, team history, map meta and the blend are scored on the same held-out series (those whose team already has two earlier series on that map-side). The Scout card applies the same method to one team's map-side, against every other team's series on it.
+
+| Held-out next series (817-series corpus) | Chance | Team history | Map meta | Blend (95% CI) |
+|---|---|---|---|---|
+| Operator spot (1,262) | 40.1% | 52.8% | 59.9% | 60.0% (57.3–62.7%) |
+| Opening utility (4,165) | 39.8% | 87.5% | 86.7% | 89.7% (88.8–90.6%) |
+
+The median team weight is 8% for Operator spots and 61% for opening utility. Pinning `K` to any of 2, 8, 32, 128 or 512 still beats team history alone on both.
+
+---
 
 On Haven defense, Cloud9's observed round win rate was **47% with an Operator** (95% Wilson CI **30%–64%**) and **39% on non-Op full buys** (95% Wilson CI **19%–64%**). The overlap illustrates why CounterCall displays the intervals alongside the point estimates.
 

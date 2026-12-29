@@ -3,9 +3,9 @@
  * Pure functions only. The squad moves at an even pace and reaches the last waypoint at T+pace.
  * Nothing here changes the exposure score: hazards and penalties come from the evaluator.
  */
-import { SAFETY_FLOOR } from '../api';
-import type { ExecuteHazard, TeamMapReport } from '../types';
-import { pointInWedge, SIGHTLINE_REACH, sightlineWedge, type Pt } from './sightline';
+import { isOpHazard, SAFETY_FLOOR } from '../api';
+import type { ExecuteHazard, OperatorSpot, TeamMapReport } from '../types';
+import { SIGHTLINE_REACH, wedgeEntry, type Pt } from './sightline';
 
 /** Route samples used to find when the squad meets a hazard (under 0.2s apart at the slowest pace). */
 const SAMPLES = 600;
@@ -90,9 +90,19 @@ function sameSpot(a: { u: number; v: number; callout: string }, b: { u: number; 
   return a.callout === b.callout && Math.abs(a.u - b.u) < 1e-9 && Math.abs(a.v - b.v) < 1e-9;
 }
 
+/** Route fraction at which the squad first enters a perch's aim wedge, or null. */
+function wedgeFraction(route: Pt[], spot: OperatorSpot): number | null {
+  const entry = wedgeEntry(route, spot);
+  if (!entry) return null;
+  const lengths = segmentLengths(route);
+  const total = lengths.reduce((a, b) => a + b, 0);
+  const before = lengths.slice(0, entry.segment).reduce((a, b) => a + b, 0);
+  return total > 0 ? clamp01((before + entry.t * lengths[entry.segment]) / total) : 0;
+}
+
 /** Source record behind a hazard. The evaluator copies u/v/callout verbatim from the report. */
 function hazardSource(report: TeamMapReport, h: ExecuteHazard) {
-  if (h.kind === 'OPERATOR_ZONE') return { op: report.operatorSpots.find((o) => sameSpot(o, h)) };
+  if (isOpHazard(h.kind)) return { op: report.operatorSpots.find((o) => sameSpot(o, h)) };
   if (h.kind === 'OP_SYNC_UTILITY') return { sync: report.pairedUtilitySyncs.find((p) => sameSpot(p, h)) };
   return { util: report.utilitySpots.find((u) => sameSpot(u, h)) };
 }
@@ -106,9 +116,8 @@ export function hazardContacts(route: Pt[], hazards: ExecuteHazard[], report: Te
   const samples = routeSamples(route);
   return hazards.map((h, index) => {
     const src = hazardSource(report, h);
-    const wedge = src.op ? sightlineWedge(src.op) : null;
-    const entry = wedge ? samples.find((x) => pointInWedge(x.p, wedge)) : undefined;
-    if (entry) return { index, s: entry.s, t: entry.s * pace, via: 'sightline' as const };
+    const entry = src.op ? wedgeFraction(route, src.op) : null;
+    if (entry !== null) return { index, s: entry, t: entry * pace, via: 'sightline' as const };
 
     const ray = src.sync ?? (src.util && !src.util.isPlaceable ? src.util : undefined);
     const hasRay = !!ray && Math.abs(ray.du) + Math.abs(ray.dv) >= 1e-5;
@@ -124,17 +133,6 @@ export function hazardContacts(route: Pt[], hazards: ExecuteHazard[], report: Te
       }
     }
     return { index, s: best.s, t: best.s * pace, via: hasRay ? ('ray' as const) : ('closest' as const) };
-  });
-}
-
-/** First time the route enters each recorded Op sightline, scored or not. */
-export function sightlineEntries(route: Pt[], report: TeamMapReport, pace: number): { spotIndex: number; t: number }[] {
-  if (route.length < 2) return [];
-  const samples = routeSamples(route);
-  return report.operatorSpots.flatMap((spot, spotIndex) => {
-    const wedge = sightlineWedge(spot);
-    const entry = wedge ? samples.find((x) => pointInWedge(x.p, wedge)) : undefined;
-    return entry ? [{ spotIndex, t: entry.s * pace }] : [];
   });
 }
 

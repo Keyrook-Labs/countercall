@@ -1,4 +1,4 @@
-/** What the Execute Lab prints: the score arithmetic, and distance penalties apart from wedge crossings. */
+/** What the Execute Lab prints: the score arithmetic, with perch distance and aim-wedge crossings itemised. */
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { evaluateExecutePlanClient, reportKey, type SyntheticBundle } from '../api';
@@ -104,16 +104,20 @@ describe('execute score arithmetic', () => {
     expect(compared).toContain('Safety stops at 5, so the delta is smaller than the change in penalty points.');
   });
 
-  it('says which crossed wedge also costs a distance penalty, and that the wedge itself adds nothing', () => {
-    const note = text(panel(WEDGES, ROUTE, 18));
-    expect(note).toContain('Aim wedges crossed add 0 points. An Op penalty comes only from passing within 14.5% of map width');
-    expect(note).toMatch(/Op #1 Far Perch: wedge crossed at T\+[\d.]+s, and its perch is out of range, so no penalty/);
-    expect(note).toMatch(/Op #2 Near Perch: wedge crossed at T\+[\d.]+s, and its perch costs −24 for distance/);
-    expect(note).toContain('Safety score100 − 24 = 76');
+  it('itemises each aim wedge the route crosses as its own penalty, on top of any perch zone', () => {
+    const body = text(panel(WEDGES, ROUTE, 18));
+    expect(body).toContain('Safety score100 − 44 = 56');
+    expect(body).toContain('Penalties 24 + 10 + 10 = 44');
+    expect(body).toContain('Aim wedge crossing: OP #1 at Far Perch (3/3 recorded aims)');
+    expect(body).toContain('30.0% map-width from the perch, outside the 14.5% zone');
+    expect(body).toContain('Aim wedge crossing: OP #2 at Near Perch (3/3 recorded aims)');
+    expect(body).toContain('on top of its perch zone');
+    expect(body).toContain('95% CI 44–100%');
 
     const compared = card(WEDGES, ROUTE, AWAY);
-    expect(text(compared)).toContain('Plan A: Far Perch (wedge only), Near Perch (perch also penalised) · Plan B: none');
-    expect(compared).toContain('safety 100 − 24 = 76');
+    expect(text(compared)).toContain('Penalty points: Op 44 → 0 (aim wedges 20 → 0)');
+    expect(text(compared)).toContain('Far Perch aim wedge avoided +10');
+    expect(compared).toContain('safety 100 − 44 = 56');
     expect(compared).toContain('safety 100 − 0 = 100');
     expect(compared).not.toContain('Safety stops at 5');
   });

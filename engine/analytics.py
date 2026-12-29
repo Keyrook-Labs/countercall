@@ -6,11 +6,13 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import sqlite3
 from collections import Counter, defaultdict
 from datetime import UTC, datetime, timedelta
-from itertools import groupby
-from typing import Any, Optional, Sequence
+from decimal import ROUND_HALF_UP, Decimal
+from functools import lru_cache
+from typing import Any, Iterable, Optional, Sequence
 
 from engine.ingest import ANCHOR_SOURCES, FALLBACK_ANCHOR_S, PAIR_WINDOW_S, anchor_source
 from engine.maps import (
@@ -23,6 +25,8 @@ from engine.maps import (
     world_to_uv,
 )
 from engine.stats import (
+    BlendFold,
+    SeriesLabels,
     SpatialCluster,
     SpatialPoint,
     cluster_spatial_points,
@@ -30,7 +34,8 @@ from engine.stats import (
     median,
     newcombe_diff_interval,
     percentile,
-    walk_forward_folds,
+    summarize_blend,
+    walk_forward_blend,
     walk_forward_repeatability,
     wilson_interval,
 )
@@ -38,6 +43,9 @@ from engine.stats import (
 # Featured team IDs in GRID VALORANT dataset
 CLOUD9_VCT_ID = "79"
 CLOUD9_GC_ID = "3429"
+
+#: Casts up to this many seconds into the round count as opening utility.
+OPENING_UTILITY_S = 20.0
 
 
 def _team_summary(row: sqlite3.Row) -> dict:
@@ -215,6 +223,142 @@ def _connect(db_path: str) -> sqlite3.Connection:
     conn = sqlite3.connect(db_path)
     conn.row_factory = sqlite3.Row
     return conn
+
+
+def _collect_series(entries: Iterable[tuple]) -> list[SeriesLabels]:
+    """Fold (team, map, side, series, scheduled_start, label, count) rows into one record per team
+    series. A series with no readable start time cannot be placed in time, so it is left out."""
+    stamps: dict[tuple, Optional[datetime]] = {}
+    counts: dict[tuple, Counter] = defaultdict(Counter)
+    for team_id, map_key, side, series_id, scheduled_start, label, n in entries:
+        key = (team_id, map_key, side, series_id)
+        if key not in stamps:
+            stamps[key] = _parse_timestamp(scheduled_start)
+        counts[key][label] += n
+    return [
+        SeriesLabels(stamps[key], key[:3], key[1:3], key[3], dict(labels))
+        for key, labels in counts.items()
+        if stamps[key] is not None
+    ]
+
+
+@lru_cache(maxsize=96)
+def _league_series(
+    db_path: str,
+    signature: tuple,
+    habit: str,
+    map_key: str,
+    side: str,
+    cutoff_s: float,
+    operator_only: bool,
+) -> tuple[SeriesLabels, ...]:
+    """Every team's series on one map-side, labelled the way a report labels its own team.
+
+    `habit` is "sniper" (perch callouts) or "utility" (opening `ability@callout`). `signature`
+    identifies the database file's contents, so a rebuilt cache is read again.
+    """
+    sides = ("defender", "attacker") if side == "both" else (side,)
+    marks = ",".join("?" for _ in sides)
+    # Naming the teams lets SQLite use the (team_id, map, side) index instead of scanning the table.
+    where = f"team_id IN (SELECT team_id FROM teams) AND map = ? AND side IN ({marks})"
+    with _connect(db_path) as conn:
+        if habit == "sniper":
+            rows = conn.execute(
+                f"""
+                SELECT team_id, series_id, scheduled_start, weapon, first_action_callout, freeze_callout
+                FROM sniper_rounds WHERE {where}
+                """,
+                (map_key, *sides),
+            )
+            entries = [
+                (r["team_id"], map_key, side, r["series_id"], r["scheduled_start"],
+                 r["first_action_callout"] or r["freeze_callout"] or "Unknown", 1)
+                for r in rows
+                if not operator_only or r["weapon"] == "operator"
+            ]
+        else:
+            rows = conn.execute(
+                f"""
+                SELECT team_id, series_id, scheduled_start, ability, callout, COUNT(*) AS n
+                FROM ability_casts WHERE {where} AND t_round <= ?
+                GROUP BY team_id, series_id, ability, callout
+                """,
+                (map_key, *sides, cutoff_s),
+            )
+            entries = [
+                (r["team_id"], map_key, side, r["series_id"], r["scheduled_start"],
+                 f"{r['ability']}@{r['callout']}", r["n"])
+                for r in rows
+            ]
+    return tuple(_collect_series(entries))
+
+
+def _walk_forward_result(folds: Sequence[BlendFold]) -> dict:
+    """A map-side's walk-forward record: team history as the headline fields, with league map meta
+    and the Empirical-Bayes blend scored on exactly the same held-out series."""
+    s = summarize_blend(folds)
+    n = s["evaluatedSeries"]
+    team = s["team"]
+    result = {
+        "evaluatedSeries": n,
+        "top1Hits": team["top1Hits"],
+        "top2Hits": team["top2Hits"],
+        "top1Rate": round(team["top1Hits"] / n, 4) if n else 0.0,
+        "top2Rate": team["top2Rate"],
+        "top2Wilson": team["top2Wilson"],
+        "randomTop2Baseline": round(s["chance"], 4),
+        "liftVsRandom": round(team["top2Hits"] / n - s["chance"], 4) if n else 0.0,
+        "status": "VALIDATED" if n >= 3 else "LOW_SAMPLE" if n else "INSUFFICIENT_HISTORY",
+    }
+    if n:
+        result["mapMeta"] = s["meta"]
+        result["blend"] = {**s["blend"], "teamWeight": s["medianTeamWeight"]}
+    return result
+
+
+def _team_walk_forward(
+    db_path: str,
+    team_id: str,
+    map_key: str,
+    side: str,
+    habit: str,
+    series_events: Sequence[tuple[str, Sequence[str]]],
+    stamps: dict[str, str],
+    *,
+    cutoff_s: float = OPENING_UTILITY_S,
+    operator_only: bool = False,
+) -> dict:
+    """Score one team's map-side: its own labels as recorded by the report, against the league's."""
+    own = tuple((sid, stamps[sid], tuple(labels)) for sid, labels in series_events)
+    # Two earlier series are needed before anything can be scored, so shorter histories skip the league read.
+    if len(own) <= 2:
+        return _walk_forward_result([])
+    stat = os.stat(db_path)
+    signature = (stat.st_ino, stat.st_mtime_ns, stat.st_size)
+    return _walk_forward_result(
+        _team_folds(db_path, signature, team_id, map_key, side, habit, cutoff_s, operator_only, own)
+    )
+
+
+@lru_cache(maxsize=256)
+def _team_folds(
+    db_path: str,
+    signature: tuple,
+    team_id: str,
+    map_key: str,
+    side: str,
+    habit: str,
+    cutoff_s: float,
+    operator_only: bool,
+    own: tuple,
+) -> tuple[BlendFold, ...]:
+    """The team's held-out series on one map-side. Cached: a report is re-read on every view change."""
+    records = _collect_series(
+        (team_id, map_key, side, sid, start, label, 1) for sid, start, labels in own for label in labels
+    )
+    league = _league_series(db_path, signature, habit, map_key, side, cutoff_s, operator_only)
+    others = [s for s in league if s.cohort[0] != team_id]
+    return tuple(walk_forward_blend(records + others, score=lambda cohort: cohort[0] == team_id))
 
 
 def get_overview(db_path: str) -> dict:
@@ -800,7 +944,7 @@ def build_team_map_report(
     for c in cast_rows:
         casts_by_ab[(c["agent"], c["ability"])].append(c)
         category_counts[c["category"]] += 1
-        if c["t_round"] <= 20.0:
+        if c["t_round"] <= OPENING_UTILITY_S:
             # Listed once, when its first opening cast appears: a repeated series would be scored against itself.
             sid = c["series_id"]
             if sid not in util_series_seq:
@@ -870,11 +1014,17 @@ def build_team_map_report(
     utility_spots = utility_spots[:18]
 
     # Walk-forward temporal repeatability validation (out-of-sample next-series check)
-    op_validation = walk_forward_repeatability(
-        [(sid, sniper_series_seq[sid]) for sid in sniper_series_order], min_prior_series=2
+    op_validation = _team_walk_forward(
+        db_path, team_id, mkey, side_l, "sniper",
+        [(sid, sniper_series_seq[sid]) for sid in sniper_series_order],
+        {s["series_id"]: s["scheduled_start"] for s in sniper_rows},
+        operator_only=len(op_only_snipers) >= 3,
     )
-    util_validation = walk_forward_repeatability(
-        [(sid, util_series_seq[sid]) for sid in util_series_order], min_prior_series=2
+    util_validation = _team_walk_forward(
+        db_path, team_id, mkey, side_l, "utility",
+        [(sid, util_series_seq[sid]) for sid in util_series_order],
+        {c["series_id"]: c["scheduled_start"] for c in cast_rows},
+        cutoff_s=min(OPENING_UTILITY_S, phase_max_t),
     )
 
     op_summary = {
@@ -919,7 +1069,7 @@ def build_team_map_report(
 
     casts_by_round_key: dict[tuple[str, int], list[sqlite3.Row]] = defaultdict(list)
     for c in cast_rows:
-        if float(c["t_round"]) <= 20.0:
+        if float(c["t_round"]) <= OPENING_UTILITY_S:
             casts_by_round_key[(c["game_id"], int(c["round_num"]))].append(c)
 
     def _summarize_bucket(label: str, subset: list[sqlite3.Row]) -> dict:
@@ -1273,8 +1423,8 @@ def build_map_pool(db_path: str, team_id: str, vs_team_id: Optional[str] = None)
     }
 
 
-def compute_league_benchmark(db_path: str) -> dict:
-    """Evaluate next-series predictions and map-meta baselines across team cohorts."""
+def benchmark_series(db_path: str) -> dict[str, list[SeriesLabels]]:
+    """The corpus walk-forward's inputs: each team series' Operator spots and opening utility."""
     with _connect(db_path) as conn:
         op_rows = conn.execute(
             """
@@ -1291,11 +1441,24 @@ def compute_league_benchmark(db_path: str) -> dict:
             SELECT team_id, map, side, series_id, scheduled_start,
                    ability || '@' || callout AS token
             FROM ability_casts
-            WHERE t_round <= 20.0
+            WHERE t_round <= ?
             ORDER BY team_id, map, side, scheduled_start ASC, series_id ASC
-            """
+            """,
+            (OPENING_UTILITY_S,),
         ).fetchall()
 
+    return {
+        habit: _collect_series(
+            (r["team_id"], r["map"], r["side"], r["series_id"], r["scheduled_start"], r[column], 1) for r in rows
+        )
+        for habit, rows, column in (("operator", op_rows, "callout"), ("utility", util_rows, "token"))
+    }
+
+
+def compute_league_benchmark(db_path: str) -> dict:
+    """Evaluate next-series predictions of team history, map meta and their blend across team cohorts."""
+    series = benchmark_series(db_path)
+    with _connect(db_path) as conn:
         map_rows = conn.execute(
             """
             SELECT map, COUNT(*) AS rounds, SUM(has_operator) AS op_rounds
@@ -1305,68 +1468,46 @@ def compute_league_benchmark(db_path: str) -> dict:
             """
         ).fetchall()
 
-    def _agg_wf(rows, col_key: str) -> dict:
-        grouped = defaultdict(lambda: defaultdict(list))
-        timestamp_by_series = {}
-        for r in rows:
-            gkey = (r["team_id"], r["map"], r["side"])
-            sid = r["series_id"]
-            grouped[gkey][sid].append(r[col_key])
-            if sid not in timestamp_by_series:
-                timestamp_by_series[sid] = _parse_timestamp(r["scheduled_start"])
+    def _agg_wf(records: list[SeriesLabels]) -> dict:
+        folds = walk_forward_blend(records)
+        summary = summarize_blend(folds)
+        n = summary["evaluatedSeries"]
+        team, meta, blend = summary["team"], summary["meta"], summary["blend"]
+        # Each held-out series counts once in the chance baseline, exactly as it does in every hit rate.
+        chance = summary["chance"]
 
-        folds = []
-        cohorts = 0
-        map_series = defaultdict(list)
-        for (_, map_key, side), series in grouped.items():
-            ordered = sorted(series, key=lambda sid: (
-                timestamp_by_series[sid] or datetime.max.replace(tzinfo=UTC), sid
-            ))
-            seq = [(sid, series[sid]) for sid in ordered]
-            cohort_folds = walk_forward_folds(seq, min_prior_series=2)
-            if cohort_folds:
-                cohorts += 1
-                folds.extend(cohort_folds)
-            for i, (sid, labels) in enumerate(seq):
-                stamp = timestamp_by_series[sid]
-                if stamp is not None:
-                    map_series[(map_key, side)].append((stamp, labels, i >= 2))
+        def rate(method: dict) -> float:
+            return method["top2Hits"] / n if n else 0.0
 
-        tot_eval = len(folds)
-        tot_top1 = sum(f.top1_hit for f in folds)
-        tot_top2 = sum(f.top2_hit for f in folds)
-        meta_hits = 0
-        for series in map_series.values():
-            prior_counts = Counter()
-            series.sort(key=lambda entry: entry[0])
-            for _, entries in groupby(series, key=lambda entry: entry[0]):
-                batch = list(entries)
-                top2 = set(sorted(prior_counts, key=lambda label: (-prior_counts[label], label))[:2])
-                for _, labels, evaluated in batch:
-                    if evaluated and top2.intersection(labels):
-                        meta_hits += 1
-                for _, labels, _ in batch:
-                    prior_counts.update(labels)
+        def lift(method: dict, baseline: float) -> float:
+            return round(rate(method) - baseline, 4) if n else 0.0
 
-        w1 = wilson_interval(tot_top1, tot_eval)
-        w2 = wilson_interval(tot_top2, tot_eval)
-        # Each held-out series counts once in the chance baseline, exactly as it does in the hit rate.
-        avg_base = sum(f.chance_top2 for f in folds) / tot_eval if tot_eval else 0.0
-        meta_base = meta_hits / tot_eval if tot_eval else 0.0
         return {
-            "teamMapCohorts": cohorts,
-            "evaluatedNextSeries": tot_eval,
-            "top1Wilson": w1.to_dict(),
-            "top2Wilson": w2.to_dict(),
-            "avgRandomTop2Baseline": round(avg_base, 4),
-            "liftVsRandom": round(w2.rate - avg_base, 4) if tot_eval else 0.0,
-            "mapMetaTop2Baseline": round(meta_base, 4),
-            "liftVsMapMeta": round(w2.rate - meta_base, 4) if tot_eval else 0.0,
+            "teamMapCohorts": len({f.cohort for f in folds}),
+            "evaluatedNextSeries": n,
+            "top1Wilson": wilson_interval(team["top1Hits"], n).to_dict(),
+            "top2Wilson": team["top2Wilson"],
+            "avgRandomTop2Baseline": round(chance, 4),
+            "liftVsRandom": lift(team, chance),
+            "mapMetaTop2Baseline": round(rate(meta), 4),
+            "liftVsMapMeta": lift(team, rate(meta)),
+            "mapMetaTop2Wilson": meta["top2Wilson"],
+            "blend": {
+                "top1Wilson": wilson_interval(blend["top1Hits"], n).to_dict(),
+                "top2Wilson": blend["top2Wilson"],
+                "liftVsRandom": lift(blend, chance),
+                "liftVsTeam": lift(blend, rate(team)),
+                "liftVsMapMeta": lift(blend, rate(meta)),
+                "medianTeamWeight": summary["medianTeamWeight"],
+                "medianPriorStrength": summary["medianPriorStrength"],
+                "pairedVsTeam": summary["pairedVsTeam"],
+                "pairedVsMapMeta": summary["pairedVsMapMeta"],
+            },
         }
 
     return {
-        "operatorSpotRepeatability": _agg_wf(op_rows, "callout"),
-        "openingUtilityRepeatability": _agg_wf(util_rows, "token"),
+        "operatorSpotRepeatability": _agg_wf(series["operator"]),
+        "openingUtilityRepeatability": _agg_wf(series["utility"]),
         "mapMeta": [
             {
                 "map": r["map"],
@@ -1394,13 +1535,38 @@ def compute_sync_anchor_mix(db_path: str) -> dict:
     return {"pairings": total, **_anchor_mix(casts), "openingWindowOnly": opening_only}
 
 
+def _js_round(x: float) -> int:
+    """JavaScript's Math.round (halves round up) for the non-negative values the evaluator prints."""
+    return math.floor(x + 0.5)
+
+
+def _js_fixed(x: float, places: int) -> str:
+    """JavaScript's Number.prototype.toFixed: rounds the exact binary value, ties upward."""
+    return str(Decimal(x).quantize(Decimal(1).scaleb(-places), rounding=ROUND_HALF_UP))
+
+
+def _js_number(x: float) -> str:
+    """A number as JavaScript prints it in a template string (12.0 reads "12")."""
+    return str(int(x)) if float(x).is_integer() else repr(float(x))
+
+
+def _cap(text: str) -> str:
+    return text[:1].upper() + text[1:]
+
+
+def _length(x: float, y: float) -> float:
+    """sqrt of the sum of squares. Unlike hypot, IEEE 754 fixes its last bit, so Python and TypeScript
+    agree on which of two equally near route segments is closer."""
+    return math.sqrt(x * x + y * y)
+
+
 def _point_to_segment_dist(px: float, py: float, ax: float, ay: float, bx: float, by: float) -> float:
     dx, dy = bx - ax, by - ay
     seg_len2 = dx * dx + dy * dy
     if seg_len2 <= 1e-12:
-        return math.hypot(px - ax, py - ay)
+        return _length(px - ax, py - ay)
     t = max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / seg_len2))
-    return math.hypot(px - (ax + t * dx), py - (ay + t * dy))
+    return _length(px - (ax + t * dx), py - (ay + t * dy))
 
 
 def _closest_route_segment(
@@ -1432,6 +1598,112 @@ def _ray_hits_polyline(
 
 
 SAFETY_FLOOR = 5
+#: An Op perch adds a distance penalty when the route passes within this share of the map width.
+OP_ZONE_RADIUS_UV = 0.145
+#: Aim wedges extend 1.25× the recorded 1500 cm direction vector (web/src/lib/sightline.ts).
+SIGHTLINE_REACH = 1.25
+_WEDGE_EPS = 1e-9
+_EXECUTE_HONESTY_NOTE = (
+    "Heuristic exposure against historical Operator perches and recorded aim wedges, placeable setups, and "
+    "utility cast origins/aim rays. It does not predict round outcomes."
+)
+
+
+def _wedge_entry(poly: Sequence[tuple[float, float]], spot: dict) -> Optional[tuple[int, float]]:
+    """First (segment index, fraction along it) at which the route enters a perch's recorded aim wedge.
+
+    The wedge is the sector drawn on the map: apex at the perch, ±halfAngleDeg around the recorded
+    direction, SIGHTLINE_REACH times its vector long. The half angle is at most 20°, so the sector is
+    convex and each segment can be clipped against its two edges and its arc.
+    Same arithmetic as web/src/lib/sightline.ts:wedgeEntry.
+    """
+    line = spot.get("sightline")
+    if not line:
+        return None
+    du, dv = line["du"], line["dv"]
+    norm = math.sqrt(du * du + dv * dv)
+    reach = norm * SIGHTLINE_REACH
+    if reach < 1e-5:
+        return None
+    hx, hy = du / norm, dv / norm
+    half = (line["halfAngleDeg"] * math.pi) / 180
+    c, sn = math.cos(half), math.sin(half)
+    # Edge directions (heading turned by ∓half), then their inward normals.
+    lx, ly = hx * c + hy * sn, hy * c - hx * sn
+    rx, ry = hx * c - hy * sn, hy * c + hx * sn
+    normals = ((-ly, lx), (ry, -rx))
+    ox, oy = spot["u"], spot["v"]
+    limit = (reach + _WEDGE_EPS) * (reach + _WEDGE_EPS)
+    for index, ((ax, ay), (bx, by)) in enumerate(zip(poly, poly[1:])):
+        dx, dy = bx - ax, by - ay
+        fx, fy = ax - ox, ay - oy
+        t0, t1 = 0.0, 1.0
+        for nx, ny in normals:
+            at_start = nx * fx + ny * fy + _WEDGE_EPS
+            slope = nx * dx + ny * dy
+            if abs(slope) < 1e-12:
+                if at_start < 0:
+                    t1 = -1.0
+            elif slope > 0:
+                t0 = max(t0, -at_start / slope)
+            else:
+                t1 = min(t1, -at_start / slope)
+        a = dx * dx + dy * dy
+        b = 2 * (fx * dx + fy * dy)
+        cc = fx * fx + fy * fy - limit
+        if a < 1e-18:
+            if cc > 0:
+                continue
+        else:
+            disc = b * b - 4 * a * cc
+            if disc < 0:
+                continue
+            root = math.sqrt(disc)
+            t0 = max(t0, (-b - root) / (2 * a))
+            t1 = min(t1, (-b + root) / (2 * a))
+        if t0 <= t1:
+            return index, t0
+    return None
+
+
+def _sightline_hazard(
+    idx: int, op: dict, entry: tuple[int, float], dist: float, in_window: bool, pace: float
+) -> dict:
+    """The itemised penalty for a route that walks into a perch's recorded aim."""
+    line = op["sightline"]
+    strong = line["n"] >= 3
+    base = 10 if strong else 6
+    pen = base if in_window else (base * 7) // 10
+    ci = wilson_interval(line["n"], line["total"]).to_dict()
+    low, high = _js_round(ci["low"] * 100), _js_round(ci["high"] * 100)
+    kills, casts = line["kills"], line["casts"]
+    where = (
+        "on top of its perch zone"
+        if dist <= OP_ZONE_RADIUS_UV
+        else f"{_js_fixed(dist * 100, 1)}% map-width from the perch, outside the {_js_fixed(OP_ZONE_RADIUS_UV * 100, 1)}% zone"
+    )
+    return {
+        "kind": "OP_SIGHTLINE",
+        "severity": "HIGH" if strong else "MEDIUM",
+        "callout": op["callout"],
+        "title": f"Aim wedge crossing: OP #{idx} at {op['callout']} ({line['n']}/{line['total']} recorded aims)",
+        "detail": (
+            f"Sightline wedge crossing, +{pen} exposure: route enters the recorded ±{_js_number(line['halfAngleDeg'])}° "
+            f"aim wedge ({line['n']}/{line['total']} recorded aims, 95% CI {low}–{high}%: "
+            f"{kills} Op kill {'line' if kills == 1 else 'lines'}, {casts} cast {'view' if casts == 1 else 'views'}, "
+            f"{line['seriesCount']} series), {where}. "
+            f"Op window {_js_round(op['p25T'])}–{_js_round(op['p75T'])}s vs your {_js_round(pace)}s pace."
+        ),
+        "counterAction": (
+            f"Smoke off the {op['callout']} aim line before T+{_js_round(max(2.0, pace - 3.0))}s, "
+            "or flash before you cross it."
+        ),
+        "u": op["u"],
+        "v": op["v"],
+        "distanceUv": float(_js_fixed(dist, 4)),
+        "segmentIndex": entry[0],
+        "penalty": pen,
+    }
 
 
 def safety_formula(total_penalty: int) -> str:
@@ -1447,7 +1719,7 @@ def evaluate_execute_plan(
     execute_pace_sec: float = 18.0,
 ) -> dict:
     """Stress-test a planned execute polyline (in normalized UV [0..1]) against an opponent's
-    historical Operator anchors, Op+Utility sync tells, placeable traps, and opening cast rays.
+    historical Operator anchors and aim wedges, Op+Utility sync tells, placeable traps, and opening cast rays.
 
     Returns a transparent 0-100 route safety score, itemized hazards, and pre-clear checklist.
     """
@@ -1468,16 +1740,16 @@ def evaluate_execute_plan(
             "hazards": [],
             "preClearChecklist": [],
             "penaltyFormula": "Insufficient sample (n < 3)",
-            "honestyNote": "Route exposure scoring requires at least three historical rounds.",
+            "honestyNote": _EXECUTE_HONESTY_NOTE,
         }
 
     hazards: list[dict] = []
 
-    # 1. Operator engagement zones crossing or flanking the planned route
+    # 1. Operator perches: passing close to one, and walking into its recorded aim, are scored separately
     for idx, op in enumerate(report.get("operatorSpots", []), 1):
         dist, segment_index = _closest_route_segment(op["u"], op["v"], pts)
-        if dist <= 0.145:
-            time_overlap = abs(op["medianT"] - execute_pace_sec) <= 18.0 or execute_pace_sec <= op["p75T"] + 5.0
+        time_overlap = abs(op["medianT"] - execute_pace_sec) <= 18.0 or execute_pace_sec <= op["p75T"] + 5.0
+        if dist <= OP_ZONE_RADIUS_UV:
             sev = "CRITICAL" if (dist <= 0.095 and op["count"] >= 3) else "HIGH"
             base = 24 if sev == "CRITICAL" else 15
             pen = base if time_overlap else (base * 7) // 10
@@ -1488,17 +1760,23 @@ def evaluate_execute_plan(
                     "callout": op["callout"],
                     "title": f"OP #{idx} anchor at {op['callout']} ({op['count']} rounds, {op['seriesCount']} series)",
                     "detail": (
-                        f"Route passes within {dist * 100:.1f}% map-width of this historical sniper anchor "
-                        f"(window {op['p25T']:.0f}–{op['p75T']:.0f}s vs your {execute_pace_sec:.0f}s pace)."
+                        f"Route passes within {_js_fixed(dist * 100, 1)}% map-width of this historical sniper anchor "
+                        f"(window {_js_round(op['p25T'])}–{_js_round(op['p75T'])}s vs your {_js_round(execute_pace_sec)}s pace)."
                     ),
-                    "counterAction": f"Smoke or flash off {op['callout']} before T+{max(2.0, execute_pace_sec - 3.0):.0f}s, or jump-spot to bait the first shot.",
+                    "counterAction": (
+                        f"Smoke or flash off {op['callout']} before T+{_js_round(max(2.0, execute_pace_sec - 3.0))}s, "
+                        "or jump-spot to bait the first shot."
+                    ),
                     "u": op["u"],
                     "v": op["v"],
-                    "distanceUv": round(dist, 4),
+                    "distanceUv": float(_js_fixed(dist, 4)),
                     "segmentIndex": segment_index,
                     "penalty": pen,
                 }
             )
+        entry = _wedge_entry(pts, op)
+        if entry:
+            hazards.append(_sightline_hazard(idx, op, entry, dist, time_overlap, execute_pace_sec))
 
     # 2. Op-Synced Teammate Utility tells aiming into or originating on the corridor
     for ps in report.get("pairedUtilitySyncs", []):
@@ -1511,15 +1789,18 @@ def evaluate_execute_plan(
                     "kind": "OP_SYNC_UTILITY",
                     "severity": "HIGH" if ps["count"] >= 3 else "MEDIUM",
                     "callout": ps["callout"],
-                    "title": f"Op-synced {ps['agent'].title()} {ps['abilityLabel']} from {ps['callout']} (~{ps['medianT']:.0f}s)",
+                    "title": f"Op-synced {_cap(ps['agent'])} {ps['abilityLabel']} from {ps['callout']} (~{_js_round(ps['medianT'])}s)",
                     "detail": (
-                        f"Paired on {ps['count']} Op rounds ({ps['shareOfOpRounds']*100:.0f}%); "
+                        f"Paired on {ps['count']} Op rounds ({_js_round(ps['shareOfOpRounds'] * 100)}%); "
                         f"{'cast aim ray sweeps across your lane' if ray_hit else 'cast originates directly along your corridor'}."
                     ),
-                    "counterAction": f"Expect this {ps['category']} cue at ~{ps['medianT']:.0f}s — pause 2s or counter-flash before scaling.",
+                    "counterAction": (
+                        f"Expect this {ps['category']} cue at ~{_js_round(ps['medianT'])}s. "
+                        "Pause 2s or counter-flash before scaling."
+                    ),
                     "u": ps["u"],
                     "v": ps["v"],
-                    "distanceUv": round(origin_dist, 4),
+                    "distanceUv": float(_js_fixed(origin_dist, 4)),
                     "segmentIndex": segment_index,
                     "penalty": pen,
                 }
@@ -1541,12 +1822,12 @@ def evaluate_execute_plan(
                     "kind": "PLACEABLE_SETUP",
                     "severity": "HIGH" if u["count"] >= 5 else "MEDIUM",
                     "callout": u["callout"],
-                    "title": f"Placeable {u['agent'].title()} {u['abilityLabel']} setup at {u['callout']} (n={u['count']})",
-                    "detail": f"Recurring sentinel/trap anchor across {u['seriesCount']} series (median cast {u['medianT']:.1f}s).",
+                    "title": f"Placeable {_cap(u['agent'])} {u['abilityLabel']} setup at {u['callout']} (n={u['count']})",
+                    "detail": f"Recurring trap anchor across {u['seriesCount']} series (median cast {_js_fixed(u['medianT'], 1)}s).",
                     "counterAction": f"Lead with drone/dog/recon or shock-clear {u['callout']} before entry commits.",
                     "u": u["u"],
                     "v": u["v"],
-                    "distanceUv": round(origin_dist, 4),
+                    "distanceUv": float(_js_fixed(origin_dist, 4)),
                     "segmentIndex": segment_index,
                     "penalty": pen,
                 }
@@ -1559,12 +1840,12 @@ def evaluate_execute_plan(
                     "kind": "UTILITY_RAY",
                     "severity": "MEDIUM",
                     "callout": u["callout"],
-                    "title": f"{u['agent'].title()} {u['abilityLabel']} aim ray from {u['callout']} (~{u['medianT']:.0f}s)",
-                    "detail": f"n={u['count']} casts ({u['seriesCount']} series, {u['aimCoherence']*100:.0f}% aim coherence) aimed across your route window.",
-                    "counterAction": f"Respect anti-flash / smoke timing around {u['medianT']:.0f}s or shift execute pace by ±6s.",
+                    "title": f"{_cap(u['agent'])} {u['abilityLabel']} aim ray from {u['callout']} (~{_js_round(u['medianT'])}s)",
+                    "detail": f"n={u['count']} casts ({u['seriesCount']} series, {_js_round(u['aimCoherence'] * 100)}% aim coherence) aimed across your route window.",
+                    "counterAction": f"Respect anti-flash / smoke timing around {_js_round(u['medianT'])}s or shift execute pace by ±6s.",
                     "u": u["u"],
                     "v": u["v"],
-                    "distanceUv": round(origin_dist, 4),
+                    "distanceUv": float(_js_fixed(origin_dist, 4)),
                     "segmentIndex": segment_index,
                     "penalty": pen,
                 }
@@ -1598,5 +1879,5 @@ def evaluate_execute_plan(
         "penaltyFormula": safety_formula(total_penalty),
         "hazards": hazards,
         "preClearChecklist": [h["counterAction"] for h in hazards[:4]],
-        "honestyNote": "Evaluates route exposure against historical Operator contact zones, placeable setups, and utility cast origins/aim rays — does not predict guaranteed round outcomes.",
+        "honestyNote": _EXECUTE_HONESTY_NOTE,
     }

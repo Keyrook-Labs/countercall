@@ -11,9 +11,9 @@ import type { CounterCard, LeagueBenchmark, TeamMapReport } from '../types';
 import { NEEDS_SERIES, oneSeriesNote, perchShare, trendLabel, type HalfRead, type PerchCall } from './adaptation';
 import { PAIR_RULE, ANCHOR_RULE, anchorText } from './anchors';
 import { calledIn, calledStamp, phaseLabel, type CalloutLog } from './calloutLog';
-import type { WfRow } from './calibration';
+import { bestPick, type WfRow } from './calibration';
 import { escapeMd } from './markdown';
-import { wedgeList, type HazardChange, type RouteComparison, type RouteScore } from './routeCompare';
+import type { HazardChange, RouteComparison, RouteScore } from './routeCompare';
 
 export { escapeMd };
 
@@ -121,25 +121,36 @@ function overview(page: DossierPage, input: ScoutingPackInput): string[] {
 function walkForward(page: DossierPage, league: WfRow[]): string[] {
   const rows: unknown[][] = [];
   const notes: string[] = [];
-  const push = (scope: string, w: WfRow, meta: string) =>
-    rows.push([scope, w.label, `${w.hits}/${w.n} (${pct(w.hits / w.n)})`, ciRange(w.ci), pct(w.chance), meta]);
+  const share = (hits: number, n: number) => `${hits}/${n} (${pct(hits / n)})`;
+  const push = (scope: string, w: WfRow) =>
+    rows.push([
+      scope,
+      w.label,
+      pct(w.chance),
+      share(w.hits, w.n),
+      w.metaHits !== null ? share(w.metaHits, w.n) : w.mapMeta !== null ? pct(w.mapMeta) : 'not measured',
+      w.blend ? share(w.blend.hits, w.n) : 'not measured',
+      ciRange(bestPick(w).ci),
+    ]);
   for (const s of [page.defense, page.attack]) {
-    for (const w of s.walkForward) push(`${sideShort(s.side)} · this team`, w, 'league only');
+    for (const w of s.walkForward) push(`${sideShort(s.side)} · this team`, w);
     if (s.walkForwardNote) notes.push(md`- ${sideShort(s.side)}: ${s.walkForwardNote}.`);
   }
-  for (const w of league) push('All teams', w, w.mapMeta === null ? 'not measured' : pct(w.mapMeta));
+  for (const w of league) push('All teams', w);
   const op = league.find((w) => w.label === 'Op spot');
   if (op && op.mapMeta !== null) {
     const rate = op.hits / op.n;
     const verdict = rate > op.mapMeta ? 'beats' : rate < op.mapMeta ? 'trails' : 'matches';
     notes.push(md`- League-wide, team history ${verdict} map meta on Op spots (${pct(rate)} vs ${pct(op.mapMeta)}).`);
+    if (op.blend) notes.push(md`- League-wide, the blend of both scores ${pct(op.blend.hits / op.n)} on Op spots.`);
   }
   return [
     '## Walk-forward repeatability vs map meta',
     'Each series is predicted only from earlier ones. A hit means the next series used one of the top-2 picks.',
+    'Blend: team history shrunk toward league map meta. All columns score the same held-out series.',
     '',
     ...(rows.length
-      ? table(['Scope', 'Habit', 'Top-2 hits', '95% CI', 'Chance', 'League map meta'], rows)
+      ? table(['Scope', 'Habit', 'Chance', 'Team history', 'League map meta', 'CounterCall blend', '95% CI (blend)'], rows)
       : ['No series can be predicted on this map yet.']),
     ...(notes.length ? ['', ...notes] : []),
   ];
@@ -333,9 +344,9 @@ function executeComparison(comparison: PinnedComparison, page: DossierPage): str
     exposure: s.exposure ?? 'n/a',
     safety: s.formula,
     hazards: `${s.scored} of ${s.found}`,
-    op: s.opPenalty,
+    zone: s.opPenalty - s.wedgePenalty,
+    wedge: s.wedgePenalty,
     utility: s.utilityPenalty,
-    wedges: wedgeList(s),
   });
   const a = score(c.a);
   const b = score(c.b);
@@ -353,9 +364,9 @@ function executeComparison(comparison: PinnedComparison, page: DossierPage): str
         ['Exposure index (lower is safer)', a.exposure, b.exposure],
         ['Safety score', a.safety, b.safety],
         ['Hazards scored', a.hazards, b.hazards],
-        ['Op zone penalty (distance to perch)', a.op, b.op],
+        ['Op zone penalty (distance to perch)', a.zone, b.zone],
+        ['Op aim-wedge penalty (route crosses recorded aim)', a.wedge, b.wedge],
         ['Utility penalty', a.utility, b.utility],
-        ['Op aim wedges crossed (add 0 points)', a.wedges, b.wedges],
       ]
     ),
     '',

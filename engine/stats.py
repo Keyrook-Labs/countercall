@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import heapq
 import math
+from collections import Counter
 from dataclasses import dataclass
-from typing import Sequence
+from datetime import datetime
+from itertools import groupby
+from typing import Callable, Iterable, Mapping, Optional, Sequence
 
 
 @dataclass(frozen=True)
@@ -228,6 +232,15 @@ class HeldOutSeries:
     chance_top2: float
 
 
+def random_top2_chance(prior_labels: Iterable[str], actual: Iterable[str]) -> float:
+    """Chance that two distinct labels drawn at random from `prior_labels` include one in `actual`."""
+    prior = set(prior_labels)
+    k = len(prior)
+    m = len(prior.intersection(actual))
+    q = min(2, k)
+    return 1.0 - math.comb(k - m, q) / math.comb(k, q) if m else 0.0
+
+
 def walk_forward_folds(
     series_events: Sequence[tuple[str, Sequence[str]]],
     min_prior_series: int = 2,
@@ -245,14 +258,11 @@ def walk_forward_folds(
         unique_actual = set(labels)
         if idx >= min_prior_series and prior_counts and unique_actual:
             ranked = sorted(prior_counts.items(), key=lambda kv: (-kv[1], kv[0]))
-            k = len(prior_counts)
-            m = len(unique_actual & prior_counts.keys())
-            q = min(2, k)
             folds.append(
                 HeldOutSeries(
                     top1_hit=ranked[0][0] in unique_actual,
                     top2_hit=any(label in unique_actual for label, _ in ranked[:2]),
-                    chance_top2=1.0 - math.comb(k - m, q) / math.comb(k, q) if m else 0.0,
+                    chance_top2=random_top2_chance(prior_counts, unique_actual),
                 )
             )
         for lbl in labels:
@@ -305,4 +315,193 @@ def walk_forward_repeatability(
         "randomTop2Baseline": round(random_top2_baseline, 4),
         "liftVsRandom": round(w2.rate - random_top2_baseline, 4) if evaluated else 0.0,
         "status": "VALIDATED" if evaluated >= 3 else "LOW_SAMPLE",
+    }
+
+
+# ---------------- Empirical-Bayes blend: team history shrunk toward the league map-side ----------------
+
+
+@dataclass(frozen=True)
+class SeriesLabels:
+    """What one team recorded in one series of one map-side: each label with its count."""
+
+    stamp: datetime
+    cohort: tuple  # (team_id, map, side): the history being predicted
+    group: tuple  # (map, side): the league it is shrunk toward
+    series_id: str
+    labels: Mapping[str, int]
+
+
+class CohortHistory:
+    """A team's earlier series on one map-side, kept as Bühlmann–Straub's sufficient statistics."""
+
+    __slots__ = ("counts", "total", "series", "_squares", "_replicate")
+
+    def __init__(self) -> None:
+        self.counts: Counter = Counter()
+        self.total = 0  # recorded labels over all series
+        self.series = 0
+        self._squares = 0  # sum over labels of counts[label] ** 2
+        self._replicate = 0.0  # sum over series of (sum of squared counts) / series size
+
+    def add(self, labels: Mapping[str, int]) -> None:
+        size = sum(labels.values())
+        if size <= 0:
+            return
+        for label, n in labels.items():
+            before = self.counts[label]
+            self._squares += (before + n) ** 2 - before**2
+            self.counts[label] = before + n
+        self.total += size
+        self.series += 1
+        self._replicate += sum(n * n for n in labels.values()) / size
+
+    @property
+    def mean_square(self) -> float:
+        """total × squared length of the team's label shares."""
+        return self._squares / self.total if self.total else 0.0
+
+    @property
+    def within_square(self) -> float:
+        """Size-weighted squared distance of each series' shares from the team's own shares."""
+        return max(0.0, self._replicate - self.mean_square)
+
+
+def buhlmann_straub_k(histories: Sequence[CohortHistory], league: Mapping[str, int]) -> float:
+    """Prior strength K = s² / a, in recorded labels, from the Bühlmann–Straub credibility model.
+
+    Each series is one replicate of its team's habit, because labels within a series are not
+    independent. s² is the series-to-series variance around a team's own shares and a the variance
+    between teams' shares, both unbiased moment estimates summed over labels. `league` must be the
+    pooled counts of the histories passed. A team with m earlier labels then gets weight m / (m + K).
+    Returns inf when teams differ by no more than that noise (use the league alone) and 0 when no
+    team varies between its series (use the team alone).
+    """
+    teams = [h for h in histories if h.total > 0]
+    total = sum(h.total for h in teams)
+    replicates = sum(h.series - 1 for h in teams)
+    if len(teams) < 2 or replicates < 1:
+        return math.inf
+    within = math.fsum(h.within_square for h in teams) / replicates
+    between = math.fsum(h.mean_square for h in teams) - sum(v * v for v in league.values()) / total
+    spread = (between - (len(teams) - 1) * within) / (total - math.fsum(h.total**2 for h in teams) / total)
+    return within / spread if spread > 0 else math.inf
+
+
+def top_picks(scores: Mapping[str, float], team_counts: Optional[Mapping[str, int]] = None) -> tuple[str, ...]:
+    """The two highest-scoring labels. Ties go to the label the team used more, then alphabetical."""
+    used = team_counts or {}
+    return tuple(heapq.nsmallest(2, scores, key=lambda label: (-scores[label], -used.get(label, 0), label)))
+
+
+@dataclass(frozen=True)
+class BlendFold:
+    """One held-out series, with every predictor scored against the same recorded labels."""
+
+    cohort: tuple
+    series_id: str
+    actual: frozenset
+    chance_top2: float
+    team_picks: tuple[str, ...]
+    meta_picks: tuple[str, ...]
+    blend_picks: tuple[str, ...]
+    team_weight: float
+    prior_strength: float
+
+    def hit(self, method: str, top: int = 2) -> bool:
+        """`method` is "team", "meta" or "blend"."""
+        return any(label in self.actual for label in getattr(self, f"{method}_picks")[:top])
+
+
+def walk_forward_blend(
+    series: Iterable[SeriesLabels],
+    min_prior_series: int = 2,
+    score: Optional[Callable[[tuple], bool]] = None,
+    fixed_strength: Optional[float] = None,
+) -> list[BlendFold]:
+    """Score team history, league map meta and their Empirical-Bayes blend on the same held-out series.
+
+    Series are replayed in scheduled order. Those sharing a start time are all predicted before any of
+    them is learned, so every pick, and the K behind it, uses strictly earlier series only. A series
+    is held out once its team has `min_prior_series` earlier ones on that map-side; `score` can limit
+    the scored cohorts while the rest still form the league. `fixed_strength` replaces the estimated K
+    with a constant, for the benchmark's sensitivity check only.
+    """
+    histories: dict[tuple, CohortHistory] = {}
+    members: dict[tuple, list[CohortHistory]] = {}
+    league: dict[tuple, Counter] = {}
+    folds: list[BlendFold] = []
+    ordered = sorted(series, key=lambda s: (s.stamp, s.cohort, s.series_id))
+    for _, batch_entries in groupby(ordered, key=lambda s: s.stamp):
+        batch = list(batch_entries)
+        strengths: dict[tuple, float] = {}
+        for s in batch:
+            team = histories.get(s.cohort)
+            actual = frozenset(label for label, n in s.labels.items() if n > 0)
+            if team is None or team.series < min_prior_series or not actual or (score and not score(s.cohort)):
+                continue
+            meta = league[s.group]
+            if s.group not in strengths:
+                strengths[s.group] = (
+                    fixed_strength if fixed_strength is not None else buhlmann_straub_k(members[s.group], meta)
+                )
+            k = strengths[s.group]
+            weight = 0.0 if math.isinf(k) else team.total / (team.total + k)
+            mass = sum(meta.values())
+            blend = {
+                label: weight * team.counts[label] / team.total + (1.0 - weight) * n / mass
+                for label, n in meta.items()
+            }
+            folds.append(
+                BlendFold(
+                    cohort=s.cohort,
+                    series_id=s.series_id,
+                    actual=actual,
+                    chance_top2=random_top2_chance(team.counts, actual),
+                    team_picks=top_picks(team.counts),
+                    meta_picks=top_picks(meta),
+                    blend_picks=top_picks(blend, team.counts),
+                    team_weight=weight,
+                    prior_strength=k,
+                )
+            )
+        for s in batch:
+            if s.cohort not in histories:
+                histories[s.cohort] = CohortHistory()
+                members.setdefault(s.group, []).append(histories[s.cohort])
+            histories[s.cohort].add(s.labels)
+            league.setdefault(s.group, Counter()).update(s.labels)
+    return folds
+
+
+def summarize_blend(folds: Sequence[BlendFold]) -> dict:
+    """Chance, team history, map meta and blend over one set of folds, so all share one denominator."""
+    n = len(folds)
+
+    def method(name: str) -> dict:
+        top2 = wilson_interval(sum(f.hit(name) for f in folds), n)
+        return {
+            "top1Hits": sum(f.hit(name, 1) for f in folds),
+            "top2Hits": top2.k,
+            "top2Rate": round(top2.rate, 4),
+            "top2Wilson": top2.to_dict(),
+        }
+
+    def paired(other: str) -> dict:
+        return {
+            "blendOnly": sum(f.hit("blend") and not f.hit(other) for f in folds),
+            "otherOnly": sum(f.hit(other) and not f.hit("blend") for f in folds),
+        }
+
+    finite = [f.prior_strength for f in folds if not math.isinf(f.prior_strength)]
+    return {
+        "evaluatedSeries": n,
+        "chance": sum(f.chance_top2 for f in folds) / n if n else 0.0,
+        "team": method("team"),
+        "meta": method("meta"),
+        "blend": method("blend"),
+        "medianTeamWeight": round(median([f.team_weight for f in folds]), 4),
+        "medianPriorStrength": round(median(finite), 1) if finite else None,
+        "pairedVsTeam": paired("team"),
+        "pairedVsMapMeta": paired("meta"),
     }

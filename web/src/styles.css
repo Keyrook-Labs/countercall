@@ -950,6 +950,7 @@ kbd {
 
 /* Scout */
 .wf-pill {
+  container-type: inline-size;
   display: grid;
   grid-template-columns: 14px minmax(0, 1fr) 12px;
   align-items: center;
@@ -1000,27 +1001,54 @@ kbd {
   line-height: 1.3;
 }
 
-/* One tested habit: hits, whisker with a dashed chance tick, interval, chance. Wraps on narrow panes. */
+/* One tested habit per row: chance, team history, map meta, their blend, and the blend's interval
+   as a whisker with a dashed chance tick. Columns line up under the header row. */
 .wf-row {
   grid-column: 2 / -1;
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: 64px repeat(4, minmax(34px, 46px)) minmax(0, 1fr);
   align-items: center;
-  column-gap: 8px;
+  column-gap: 6px;
   white-space: nowrap;
 }
 
-.wf-row > :first-child {
-  width: 52px;
-}
-
 .wf-row b {
-  min-width: 40px;
   color: var(--ink);
 }
 
-.wf-row .ciw + span {
-  min-width: 78px;
+.wf-cols {
+  margin-top: 2px;
+  font-size: var(--t11);
+  color: var(--ink-3);
+}
+
+.wf-cols > :nth-child(5) {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.wf-ci {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+}
+
+/* A narrow pane puts each interval on its own line under the four columns. */
+@container (max-width: 430px) {
+  .wf-row {
+    grid-template-columns: 56px repeat(4, minmax(0, 1fr));
+  }
+  .wf-cols > :nth-child(6) {
+    display: none;
+  }
+  .wf-ci {
+    grid-column: 2 / -1;
+  }
+  .wf-ci::before {
+    content: 'CI';
+    color: var(--ink-3);
+  }
 }
 
 /* Early vs recent series: a second well tucked 6px under the walk-forward bar. */
@@ -2004,15 +2032,6 @@ kbd {
 
 .penalty-terms.is-long {
   letter-spacing: -0.02em;
-}
-
-.wedge-note p {
-  margin: 0;
-}
-
-.wedge-note ul {
-  margin: 2px 0 0;
-  padding-left: 16px;
 }
 
 .is-insufficient .exposure-value {
@@ -4213,6 +4232,15 @@ button.rstrip-next:hover {
   color: var(--ink-2);
 }
 
+.table-wf {
+  margin-bottom: 10px;
+}
+
+.table-wf tr.is-blend td {
+  font-weight: 600;
+  color: var(--ink);
+}
+
 .table-meta {
   width: 100%;
   table-layout: fixed;
@@ -4754,6 +4782,20 @@ button.rstrip-next:hover {
 
 .dz-table td.is-valid {
   color: #0c6b53;
+}
+
+/* Four rows have to fit where two used to. */
+.dz-table.dz-wf td {
+  padding: 0 3px;
+  line-height: 14px;
+}
+
+.dz-wf td.dz-blend {
+  font-weight: 700;
+}
+
+.dz-wf td.dz-blend small {
+  font-weight: 400;
 }
 
 .dz-lift {

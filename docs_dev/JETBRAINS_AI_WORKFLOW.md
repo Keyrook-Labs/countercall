@@ -16,7 +16,7 @@ The repository holds two runtimes, Python (FastAPI and ingest) and TypeScript (R
 | `.idea/runConfigurations/CounterCall_Web.xml` | Runs the Vite dev server, which proxies `/api` to port 8090 |
 | `.idea/runConfigurations/Pytest_Suite.xml` | Runs the backend suite from the project root |
 | `.idea/runConfigurations/Vitest_Suite.xml` | Runs `npm test` in `web/`, the frontend suite |
-| `.idea/runConfigurations/FastAPI_Backend.xml`, `Web_Dev.xml` | Second copies of the API and web configurations; the API copy does not set `STL_DATA_DIR` |
+| `.idea/runConfigurations/FastAPI_Backend.xml`, `Web_Dev.xml` | Short aliases of the API and web configurations |
 | `.idea/countercall.iml` | Marks `engine/` and `web/src/` as sources and `tests/` as tests; excludes `.venv/`, `.cache/`, `web/node_modules/` and `web/dist/` |
 
 Excluding `.cache/` keeps the IDE from indexing a SQLite file of about 450 MB. `.gitignore` is what keeps GRID data out of git.
@@ -37,7 +37,8 @@ We used JetBrains Air alongside CLI coding agents and split the work into three 
 |---|---|---|
 | Build a local SQLite cache once | Parse feeds per request | A Cloud9 Haven report takes about 14 ms from the cache; a full ingest takes minutes |
 | One report builder for real and synthetic data | Hand-written demo JSON | The public preview runs the same Python analytics as coach mode, on an invented league |
-| Heuristic exposure score with visible arithmetic | A learned win-probability model | A coach can check `100 − 42 = 58` against the listed penalties; we have no basis to claim calibrated probabilities |
+| Heuristic exposure score with visible arithmetic | A learned win-probability model | A coach can check `100 − 47 = 53` against the listed penalties, and each penalty names its evidence |
+| Empirical-Bayes blend with `K` estimated from earlier series | A hand-set blend weight | Bühlmann–Straub is the standard credibility estimator, and estimating it before each series leaves nothing to tune on the test data |
 | Stress-test in both Python and TypeScript | Require a server | The static preview must score routes in the browser; a shared golden fixture pins parity |
 | Draw cast origin and aim ray | Estimate landing spots | GRID does not record landing coordinates |
 
@@ -56,6 +57,16 @@ Each engineering loop below is directly traceable in git history and pinned by a
 | v1.3: stop calling every Op-sync pair contact-timed | `anchor_source` in `engine/ingest.py`, carried to the cards, map, pack and brief | Cards said `Paired within ±6.5s` and `first contact`. The anchor is the sniper's own cast for 27.9% of cast–sniper pairings, and 22.6% pair only through the opening window | `test_extract_series_records_how_each_sniper_anchor_was_timed`, `test_op_sync_reports_never_present_cast_or_fallback_anchors_as_contact` |
 
 The v1.3 audit-hardening loops ran under the `Pytest Suite` and `Vitest Suite` run configurations (52 + 200 = **252 tests**), plus a headless Chrome pass at 1280×800 over the built demo with 0 console or HTTP errors.
+
+### v1.4 — Blended prediction and scored aim wedges
+
+The gate is the two suites the shared run configurations wrap, `Pytest Suite` (`pytest -v`, 61 tests) and `Vitest Suite` (`npm test`, 204 tests), then `npm run typecheck`, `npm run build:pages` and a headless Chrome pass at 1280×800 with 0 console or HTTP errors. In a JetBrains IDE the first two are one click each.
+
+| Task | Proposed change | What verification caught | Guard now in the repository |
+|---|---|---|---|
+| Score aim-wedge crossings identically in Python and TypeScript | `_wedge_entry` and `wedgeEntry` clip each route segment against the drawn sector | The golden fixtures passed, yet a randomized cross-check of 3,443 demo routes found one where `math.hypot` and `Math.hypot` differed in the last bit and tagged a hazard to a different segment. Both engines now use `sqrt`, and 21,803 routes agree on every field | The golden fixtures assert whole results, strings included, in pytest and Vitest |
+| Blend team history with map meta without leakage | `walk_forward_blend` replays series by scheduled start | Deliberate leaks confirm the tests bite: learning a batch before predicting it failed 5 tests, and letting the league see later series failed 3 | `test_blend_never_sees_the_future_or_a_series_starting_at_the_same_time`, `test_blend_holds_out_series_that_start_together` |
+| Put four walk-forward columns in the Coach Binder | A four-row table in the dossier's third column | All unit tests passed while 23 of the 27 demo dossier pages ran past the footer line. Measuring in headless Chrome found it | A compact table; all 27 pages fit |
 
 ## Six engineering bugs the verification loops caught
 
@@ -108,4 +119,6 @@ Every release iteration ran under the same project guardrails in `.idea/runConfi
 - Unit tests alone did not find the execute re-seed loop or 5px dossier overflow; pairing IDE run configurations with real 1280×800 browser measurements caught both.
 - Keep measured benchmark figures next to the exact command that reproduces them: `python -m engine.benchmark`.
 - Test what the screen prints, not only the number behind it. The floored score was right and its printed arithmetic was not.
+- Compare two runtimes on thousands of generated inputs, not only on fixtures.
+- Break the guard on purpose once. A leakage test that has never failed proves little.
 - Weight a baseline exactly like the number beside it.

@@ -86,6 +86,15 @@ describe('walk-forward calibration', () => {
     expect(c.tooltip).toContain('This map-side is not scored');
   });
 
+  it('keeps the green shield when the blend ties map meta, comparing counts rather than rounded rates', () => {
+    const tied = { top1Hits: 2, top2Hits: 2, top2Rate: 0.6667, top2Wilson: wilson(2, 3) };
+    const clears: WalkForwardResult = { ...wf(2, 3, 0.1), mapMeta: tied, blend: { ...tied, teamWeight: 0.5 } };
+    expect(wilson(2, 3).low).toBeGreaterThan(0.1);
+    expect(calibration(withWF(clears, wf(0, 0, 0)), LEAGUE, false).tone).toBe('valid');
+    const trailing = { ...clears, mapMeta: { ...tied, top2Hits: 3, top2Rate: 1 } };
+    expect(calibration(withWF(trailing, wf(0, 0, 0)), LEAGUE, false).tone).toBe('neutral');
+  });
+
   it('never turns an untested side into a 0% row', () => {
     expect(teamRows(DEMO)).toEqual([]);
     const untested = { operatorSpotRepeatability: repeatability(0, 0, 0, 0), openingUtilityRepeatability: repeatability(0, 0, 0, 0) };

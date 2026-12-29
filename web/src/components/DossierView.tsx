@@ -22,7 +22,7 @@ import {
   type HalfRead,
   type PerchCall,
 } from '../lib/adaptation';
-import { rowDetail, type WfRow } from '../lib/calibration';
+import { bestPick, rowDetail, type WfRow } from '../lib/calibration';
 import type { CalloutLog } from '../lib/calloutLog';
 import { buildScoutingPack, type PinnedComparison } from '../lib/scoutingPack';
 import { ExportPackButton, usePackExport } from './ExportPack';
@@ -248,14 +248,20 @@ const Cell: React.FC<{ c: DossierTimeoutCell | null }> = ({ c }) =>
     <td className="muted">n/a</td>
   );
 
-const WfCell: React.FC<{ r: WfRow | undefined }> = ({ r }) =>
-  r ? (
-    <td className={`num ${r.beatsChance ? 'is-valid' : ''}`} title={rowDetail(r)}>
-      {r.hits}/{r.n} <small>{ciRange(r.ci)}</small> <small className="muted">chance {pct(r.chance)}</small>
+/** Chance, team history, map meta and the blend for one side and habit, on the same held-out series. */
+const WfLine: React.FC<{ label: string; r: WfRow }> = ({ label, r }) => (
+  <tr title={rowDetail(r)}>
+    <td>{label}</td>
+    <td className="num muted">{pct(r.chance)}</td>
+    <td className="num">
+      {r.hits}/{r.n}
     </td>
-  ) : (
-    <td className="muted">not scored</td>
-  );
+    <td className="num">{r.metaHits !== null ? `${r.metaHits}/${r.n}` : '—'}</td>
+    <td className={`num dz-blend ${r.beatsChance ? 'is-valid' : ''}`}>
+      {r.blend ? `${r.blend.hits}/${r.n}` : '—'} <small>{ciRange(bestPick(r).ci)}</small>
+    </td>
+  </tr>
+);
 
 const WalkForward: React.FC<{ page: DossierPage; league: WfRow[] }> = ({ page, league }) => {
   const sides = [page.defense, page.attack];
@@ -264,39 +270,37 @@ const WalkForward: React.FC<{ page: DossierPage; league: WfRow[] }> = ({ page, l
   for (const s of sides) {
     if (s.walkForwardNote) notes.set(s.walkForwardNote, [...(notes.get(s.walkForwardNote) ?? []), sideShort(s.side)]);
   }
+  // An untested side gets a sentence below instead of empty rows: the page has no height to spare.
+  const rows = sides.flatMap((s) => s.walkForward.map((r) => ({ key: `${sideShort(s.side)} ${r.label}`, r })));
+  const rate = (w: WfRow) => {
+    const share = (hits: number) => Math.round((hits / w.n) * 100);
+    return `${w.blend ? share(w.blend.hits) : '—'}/${share(w.hits)}/${w.mapMeta === null ? '—' : Math.round(w.mapMeta * 100)}/${pct(w.chance)}`;
+  };
   return (
     <section>
-      <h2 className="dz-h2">Walk-forward repeatability · next-series top-2</h2>
-      <table className="dz-table">
-        <thead>
-          <tr>
-            <th>Predicting</th>
-            {sides.map((s) => (
-              <th key={s.side}>
-                {sideShort(s.side)}
-                {s.report && ` · ${plural(s.report.sample.seriesCount, 'series', 'series')}`}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {(['Op spot', 'Utility'] as const).map((label) => (
-            <tr key={label}>
-              <td>{label}</td>
-              {sides.map((s) => (
-                <WfCell key={s.side} r={s.walkForward.find((w) => w.label === label)} />
-              ))}
+      <h2 className="dz-h2">Walk-forward · next-series top-2 hits</h2>
+      {rows.length > 0 && (
+        <table className="dz-table dz-wf">
+          <thead>
+            <tr>
+              <th>Predicting</th>
+              <th>Chance</th>
+              <th>Team</th>
+              <th>Meta</th>
+              <th>Blend · 95% CI</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {rows.map(({ key, r }) => (
+              <WfLine key={key} label={key} r={r} />
+            ))}
+          </tbody>
+        </table>
+      )}
       <p className="dz-foot">
-        Scored only from strictly earlier series.
+        Strictly earlier series only. Blend = team history shrunk toward map meta.
         {[...notes].map(([note, tags]) => ` ${tags.join(' & ')} ${note.charAt(0).toLowerCase()}${note.slice(1)}.`)}
-        {league.length > 0 &&
-          ` League: ${league
-            .map((w) => `${w.label} ${pct(w.hits / w.n)} vs ${pct(w.chance)} chance${w.mapMeta === null ? '' : `, ${pct(w.mapMeta)} map meta`}`)
-            .join('; ')}.`}
+        {league.length > 0 && ` League blend/team/meta/chance: ${league.map((w) => `${w.label} ${rate(w)}`).join(', ')}.`}
       </p>
     </section>
   );

@@ -158,6 +158,15 @@ export interface UtilitySpot {
   opPairedCount: number;
 }
 
+/** One predictor's picks over a walk-forward's held-out series. */
+export interface PickScore {
+  top1Hits: number;
+  top2Hits: number;
+  top2Rate: number;
+  top2Wilson: WilsonCI;
+}
+
+/** Team history scored next series by next series, with map meta and the blend on the same series. */
 export interface WalkForwardResult {
   evaluatedSeries: number;
   top1Hits: number;
@@ -168,6 +177,40 @@ export interface WalkForwardResult {
   randomTop2Baseline?: number;
   liftVsRandom?: number;
   status: string;
+  /** League map-side picks. Absent when nothing was held out. */
+  mapMeta?: PickScore;
+  /** Team history shrunk toward the league map-side; `teamWeight` is the median share given to the team. */
+  blend?: PickScore & { teamWeight: number };
+}
+
+/** Held-out series where only one of two predictors hit. */
+export interface PairedHits {
+  blendOnly: number;
+  otherOnly: number;
+}
+
+export interface Repeatability {
+  teamMapCohorts: number;
+  evaluatedNextSeries: number;
+  top1Wilson: WilsonCI;
+  top2Wilson: WilsonCI;
+  avgRandomTop2Baseline: number;
+  liftVsRandom: number;
+  mapMetaTop2Baseline?: number;
+  liftVsMapMeta?: number;
+  mapMetaTop2Wilson?: WilsonCI;
+  blend?: {
+    top1Wilson: WilsonCI;
+    top2Wilson: WilsonCI;
+    liftVsRandom: number;
+    liftVsTeam: number;
+    liftVsMapMeta: number;
+    medianTeamWeight: number;
+    /** Median Bühlmann–Straub K in recorded picks; null when K was never finite. */
+    medianPriorStrength: number | null;
+    pairedVsTeam: PairedHits;
+    pairedVsMapMeta: PairedHits;
+  };
 }
 
 export interface ReplayEvent {
@@ -245,7 +288,7 @@ export interface TimeoutBucket {
 }
 
 export interface ExecuteHazard {
-  kind: 'OPERATOR_ZONE' | 'OP_SYNC_UTILITY' | 'PLACEABLE_SETUP' | 'UTILITY_RAY';
+  kind: 'OPERATOR_ZONE' | 'OP_SIGHTLINE' | 'OP_SYNC_UTILITY' | 'PLACEABLE_SETUP' | 'UTILITY_RAY';
   severity: 'CRITICAL' | 'HIGH' | 'MEDIUM';
   callout: string;
   title: string;
@@ -372,26 +415,8 @@ export interface MapMetaRow {
 
 export interface LeagueBenchmark {
   mapMeta?: MapMetaRow[];
-  operatorSpotRepeatability: {
-    teamMapCohorts: number;
-    evaluatedNextSeries: number;
-    top1Wilson: WilsonCI;
-    top2Wilson: WilsonCI;
-    avgRandomTop2Baseline: number;
-    liftVsRandom: number;
-    mapMetaTop2Baseline?: number;
-    liftVsMapMeta?: number;
-  };
-  openingUtilityRepeatability: {
-    teamMapCohorts: number;
-    evaluatedNextSeries: number;
-    top1Wilson: WilsonCI;
-    top2Wilson: WilsonCI;
-    avgRandomTop2Baseline: number;
-    liftVsRandom: number;
-    mapMetaTop2Baseline?: number;
-    liftVsMapMeta?: number;
-  };
+  operatorSpotRepeatability: Repeatability;
+  openingUtilityRepeatability: Repeatability;
 }
 
 export interface MapPoolSide {

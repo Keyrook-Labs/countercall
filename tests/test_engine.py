@@ -8,11 +8,14 @@ import pathlib
 import sqlite3
 from collections import Counter
 from dataclasses import replace
+from datetime import UTC, datetime
 
 import pytest
 from fastapi.testclient import TestClient
 
 from engine.analytics import (
+    _collect_series,
+    _wedge_entry,
     build_map_pool,
     build_team_map_report,
     compare_matchup,
@@ -29,13 +32,16 @@ from engine.export_demo import export_static_demo_bundle
 from engine.ingest import SCHEMA_SQL, anchor_source, classify_circuit, classify_econ, extract_series
 from engine.maps import ability_category, ability_label, load_maps, nearest_callout, view_to_uv_delta, world_to_uv
 from engine.stats import (
+    CohortHistory,
+    SeriesLabels,
     SpatialPoint,
+    buhlmann_straub_k,
     cluster_spatial_points,
     confidence_tier,
     median,
     newcombe_diff_interval,
     percentile,
-    walk_forward_folds,
+    walk_forward_blend,
     walk_forward_repeatability,
     wilson_interval,
 )
@@ -316,7 +322,7 @@ class TestAnalyticsAndAPI:
         assert 5 <= hot_res["safetyScore"] <= 100
         assert any(h["kind"] == "OPERATOR_ZONE" for h in hot_res["hazards"])
         assert len(hot_res["preClearChecklist"]) >= 1
-        assert "does not predict guaranteed" in hot_res["honestyNote"]
+        assert "does not predict round outcomes" in hot_res["honestyNote"]
 
         # Far-corner clean route should score strictly higher than direct Op collision
         clean_res = evaluate_execute_plan(rep, [(0.01, 0.01), (0.02, 0.02)], execute_pace_sec=18.0)
@@ -607,8 +613,8 @@ def test_perch_sightline_uses_only_holder_casts_and_own_operator_kills(small_db)
 
 
 def test_golden_stress_test():
-    fixture = json.loads(pathlib.Path(__file__).with_name("golden_stress_test.json").read_text())
-    for case in (fixture, fixture["floorCase"]):
+    fixture = json.loads(pathlib.Path(__file__).with_name("golden_stress_test.json").read_text(encoding="utf-8"))
+    for case in (fixture, fixture["floorCase"], fixture["sightlineCase"]):
         result = evaluate_execute_plan(case["report"], case["waypointsUv"], case["executePaceSec"])
         expected = case["expected"]
         for key in ("safetyScore", "verdict", "penaltyFormula"):
@@ -616,6 +622,8 @@ def test_golden_stress_test():
         assert result["exposureIndex"] == 100 - expected["safetyScore"]
         assert [h["segmentIndex"] for h in result["hazards"]] == expected["segmentIndices"]
         assert all(type(h["penalty"]) is int for h in result["hazards"])
+        # Every field, string for string, is the result web/src/api.test.ts holds TypeScript to.
+        assert result == case["result"]
 
 
 def test_penalty_formula_is_true_arithmetic_on_both_sides_of_the_floor():
@@ -741,7 +749,7 @@ def test_map_pool_api_no_store_and_loopback_cors(syn_db, monkeypatch):
         response = client.get("/api/map-pool", params=bad_params)
         assert response.status_code == 404
         assert response.headers["cache-control"] == "no-store"
-    assert client.get("/openapi.json").json()["info"]["version"] == "1.3.0"
+    assert client.get("/openapi.json").json()["info"]["version"] == "1.4.0"
 
 
 @pytest.mark.parametrize("coordinate", ["NaN", "Infinity", "-Infinity", -0.01, 1.01])
@@ -999,10 +1007,10 @@ def test_benchmark_chance_is_weighted_by_the_same_held_out_series_as_the_hits(sm
 
     # Identical weights: when each held-out series' chance equals its own hit (1 or 0), the pooled
     # chance can only equal the pooled hit rate if both count the same series the same number of times.
-    def chance_equals_hit(series_events, min_prior_series=2):
-        return [replace(f, chance_top2=float(f.top2_hit)) for f in walk_forward_folds(series_events, min_prior_series)]
+    def chance_equals_hit(series, **kwargs):
+        return [replace(f, chance_top2=float(f.hit("team"))) for f in walk_forward_blend(series, **kwargs)]
 
-    monkeypatch.setattr("engine.analytics.walk_forward_folds", chance_equals_hit)
+    monkeypatch.setattr("engine.analytics.walk_forward_blend", chance_equals_hit)
     proof = compute_league_benchmark(small_db)["operatorSpotRepeatability"]
     assert proof["avgRandomTop2Baseline"] == proof["top2Wilson"]["rate"] == 0.5
     assert proof["liftVsRandom"] == 0.0
@@ -1100,3 +1108,122 @@ def test_demo_league_anchor_mixes_add_up_and_include_cast_timed_pairs(demo_db):
             assert sum(sync["anchors"].values()) == sync["count"]
             cast_timed += sync["anchors"]["cast"]
     assert cast_timed > 0
+
+
+# ---------------- v1.4: Empirical-Bayes blend and scored aim wedges ----------------
+
+SNIPER_TOKENS_SQL = """
+    SELECT team_id, map, side, series_id, scheduled_start, COALESCE(first_action_callout, freeze_callout)
+    FROM sniper_rounds WHERE weapon = 'operator'
+"""
+UTILITY_TOKENS_SQL = """
+    SELECT team_id, map, side, series_id, scheduled_start, ability || '@' || callout
+    FROM ability_casts WHERE t_round <= 20.0
+"""
+
+
+def league_records(db_path, sql):
+    """The corpus benchmark's input: one record per team, map-side and series."""
+    with sqlite3.connect(db_path) as conn:
+        return _collect_series((*row, 1) for row in conn.execute(sql))
+
+
+def record(team, series, day, labels):
+    cohort = (team, "haven", "defender")
+    return SeriesLabels(datetime(2026, 1, day, tzinfo=UTC), cohort, cohort[1:], series, Counter(labels))
+
+
+def test_prior_strength_matches_a_hand_computed_buhlmann_straub_case():
+    def history(*series):
+        h = CohortHistory()
+        for labels in series:
+            h.add(Counter(labels))
+        return h
+
+    a, b = history("AB", "AA"), history("BB", "AB")
+    # Within: (0.5 + 0.5) / 2 = 0.5. Between: (1.0 − 0.5) / 4 = 0.125. K = 4 earlier picks for half the weight.
+    assert buhlmann_straub_k([a, b], a.counts + b.counts) == pytest.approx(4.0)
+    # Teams that differ from each other and never vary between series: use the team alone.
+    c, d = history("AA", "AA"), history("BB", "BB")
+    assert buhlmann_straub_k([c, d], c.counts + d.counts) == 0.0
+    # Teams that cannot be told apart, and a team with nobody to compare with: use the league alone.
+    e, f = history("AB", "AB"), history("AB", "AB")
+    assert math.isinf(buhlmann_straub_k([e, f], e.counts + f.counts))
+    assert math.isinf(buhlmann_straub_k([a], a.counts))
+
+
+def test_blend_weighs_team_history_against_the_league_by_the_estimated_strength():
+    series = [
+        record("A", "A1", 1, "xy"), record("A", "A2", 2, "xx"),
+        record("B", "B1", 1, "yy"), record("B", "B2", 2, "xy"),
+        record("A", "A3", 3, "y"),
+    ]
+    (fold,) = walk_forward_blend(series)
+    assert (fold.series_id, fold.prior_strength, fold.team_weight) == ("A3", pytest.approx(4.0), pytest.approx(0.5))
+    # x scores 0.5 × 3/4 + 0.5 × 4/8 = 0.625 and y 0.375.
+    assert fold.blend_picks == ("x", "y") and fold.team_picks == ("x", "y")
+    assert fold.hit("blend") and fold.hit("team") and not fold.hit("blend", 1)
+
+
+@pytest.mark.parametrize("sql", [SNIPER_TOKENS_SQL, UTILITY_TOKENS_SQL])
+def test_blend_never_sees_the_future_or_a_series_starting_at_the_same_time(demo_db, sql):
+    records = league_records(demo_db, sql)
+    folds = walk_forward_blend(records)
+    assert folds
+    stamp = {(r.cohort, r.series_id): r.stamp for r in records}
+    for fold in folds:
+        key = (fold.cohort, fold.series_id)
+        # Delete every other series that starts at or after this one: picks, K, weight and chance are unchanged.
+        past = [r for r in records if r.stamp < stamp[key] or (r.cohort, r.series_id) == key]
+        (again,) = [f for f in walk_forward_blend(past) if (f.cohort, f.series_id) == key]
+        assert again == fold
+
+
+def test_blend_holds_out_series_that_start_together():
+    earlier = [record("A", "A1", 1, "x"), record("A", "A2", 2, "x"), record("B", "B1", 1, "y"), record("B", "B2", 2, "y")]
+    # B3 starts with A3 and floods the league with a label nobody had shown.
+    folds = walk_forward_blend([*earlier, record("A", "A3", 3, "z"), record("B", "B3", 3, "z" * 50)])
+    for fold in folds:
+        assert "z" not in fold.team_picks + fold.meta_picks + fold.blend_picks
+    assert [f.series_id for f in folds] == ["A3", "B3"]
+
+
+def test_every_walk_forward_column_scores_the_same_held_out_series(demo_db):
+    benchmark = compute_league_benchmark(demo_db)
+    for key in ("operatorSpotRepeatability", "openingUtilityRepeatability"):
+        r = benchmark[key]
+        n, blend = r["evaluatedNextSeries"], r["blend"]
+        assert n > 0
+        assert r["top2Wilson"]["n"] == r["mapMetaTop2Wilson"]["n"] == blend["top2Wilson"]["n"] == n
+        for paired, other in (("pairedVsTeam", r["top2Wilson"]), ("pairedVsMapMeta", r["mapMetaTop2Wilson"])):
+            assert blend["top2Wilson"]["k"] - other["k"] == blend[paired]["blendOnly"] - blend[paired]["otherOnly"]
+    for team, map_key, side in FLAGSHIP_HABITS:
+        validation = build_team_map_report(demo_db, team, map_key, side)["validation"]
+        for wf in (validation["operatorWalkForward"], validation["utilityWalkForward"]):
+            assert wf["evaluatedSeries"] == wf["top2Wilson"]["n"] == 2
+            assert wf["mapMeta"]["top2Wilson"]["n"] == wf["blend"]["top2Wilson"]["n"] == 2
+
+
+@pytest.mark.parametrize("sql,field", [(SNIPER_TOKENS_SQL, "operatorWalkForward"), (UTILITY_TOKENS_SQL, "utilityWalkForward")])
+def test_report_scores_match_the_league_benchmark_series_for_series(demo_db, sql, field):
+    folds = walk_forward_blend(league_records(demo_db, sql))
+    for cohort in FLAGSHIP_HABITS:
+        mine = [f for f in folds if f.cohort == cohort]
+        wf = build_team_map_report(demo_db, *cohort)["validation"][field]
+        assert (wf["evaluatedSeries"], wf["top2Hits"], wf["mapMeta"]["top2Hits"], wf["blend"]["top2Hits"]) == (
+            len(mine), sum(f.hit("team") for f in mine), sum(f.hit("meta") for f in mine), sum(f.hit("blend") for f in mine)
+        )
+
+
+def test_wedge_entry_crosses_edges_and_arc_and_ignores_misses():
+    # Apex (0.3, 0.2), looking down the map, ±10°, 0.3 × 1.25 = 0.375 long (mirrors executePlayback.test.ts).
+    perch = {"u": 0.3, "v": 0.2, "sightline": {"du": 0.0, "dv": 0.3, "halfAngleDeg": 10}}
+    tan = math.tan(math.radians(10))
+    segment, t = _wedge_entry([(0.1, 0.5), (0.5, 0.5)], perch)
+    assert segment == 0 and 0.1 + 0.4 * t == pytest.approx(0.3 - 0.3 * tan, abs=1e-6)
+    segment, t = _wedge_entry([(0.1, 0.9), (0.3, 0.9), (0.3, 0.2)], perch)
+    assert segment == 1 and 0.9 - 0.7 * t == pytest.approx(0.575, abs=1e-6)
+    assert _wedge_entry([(0.3, 0.3), (0.6, 0.3)], perch) == (0, 0.0)
+    for miss in ([(0.1, 0.1), (0.5, 0.1)], [(0.45, 0.2), (0.45, 0.45)], [(0.1, 0.6), (0.5, 0.6)]):
+        assert _wedge_entry(miss, perch) is None
+    assert _wedge_entry([(0.1, 0.5), (0.5, 0.5)], {"u": 0.3, "v": 0.2, "sightline": None}) is None

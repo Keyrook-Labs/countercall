@@ -3,12 +3,12 @@
  * (golden-pinned to Python); nothing here re-weights a hazard. The delta is Plan B's safety score
  * minus Plan A's, so a positive number means Plan B is less exposed.
  */
-import { MAX_SCORED_HAZARDS, closestSegment, collectRouteHazards, evaluateExecutePlanClient } from '../api';
+import { MAX_SCORED_HAZARDS, closestSegment, collectRouteHazards, evaluateExecutePlanClient, isOpHazard } from '../api';
 import { roundsSeen, sniperShare } from '../dossier';
-import { ciRange, titleCase } from '../format';
+import { ciRange, titleCase, wilson } from '../format';
 import type { PresetRoute } from '../presets';
 import type { ExecuteHazard, TeamMapReport } from '../types';
-import { pointAt, sightlineEntries } from './executePlayback';
+import { pointAt } from './executePlayback';
 
 export type Route = [number, number][];
 
@@ -37,12 +37,11 @@ export interface RouteScore {
   /** Hazards counted in the score, and all hazards the route meets. */
   scored: number;
   found: number;
+  /** Scored Operator points: perch distance plus aim-wedge crossings. */
   opPenalty: number;
+  /** The aim-wedge crossing share of `opPenalty`. */
+  wedgePenalty: number;
   utilityPenalty: number;
-  /** Op perches whose recorded aim wedge the route enters. A wedge never adds points. */
-  sightlines: string[];
-  /** Those of `sightlines` whose perch also costs a penalty for how close the route passes. */
-  sightlinesPenalised: string[];
 }
 
 export type HazardChange =
@@ -196,10 +195,7 @@ export function tagAnchor(route: Route, other: Route): [number, number] {
 
 function scoreRoute(report: TeamMapReport, plan: RoutePlan): RouteScore {
   const r = evaluateExecutePlanClient(report, plan.waypoints, plan.pace);
-  const penalty = (op: boolean) =>
-    r.hazards.filter((h) => (h.kind === 'OPERATOR_ZONE') === op).reduce((n, h) => n + h.penalty, 0);
-  const crossed = sightlineEntries(plan.waypoints, report, plan.pace).map((e) => report.operatorSpots[e.spotIndex]);
-  const penalised = crossed.filter((o) => r.hazards.some((h) => h.kind === 'OPERATOR_ZONE' && h.u === o.u && h.v === o.v));
+  const penalty = (keep: (h: ExecuteHazard) => boolean) => r.hazards.filter(keep).reduce((n, h) => n + h.penalty, 0);
   return {
     label: plan.label,
     pace: plan.pace,
@@ -210,18 +206,10 @@ function scoreRoute(report: TeamMapReport, plan: RoutePlan): RouteScore {
     formula: r.penaltyFormula,
     scored: r.hazardsCount,
     found: r.totalHazardsFound,
-    opPenalty: penalty(true),
-    utilityPenalty: penalty(false),
-    sightlines: [...new Set(crossed.map((o) => o.callout))],
-    sightlinesPenalised: [...new Set(penalised.map((o) => o.callout))],
+    opPenalty: penalty((h) => isOpHazard(h.kind)),
+    wedgePenalty: penalty((h) => h.kind === 'OP_SIGHTLINE'),
+    utilityPenalty: penalty((h) => !isOpHazard(h.kind)),
   };
-}
-
-/** "C Garage (wedge only), A Door (perch also penalised)", or "none". */
-export function wedgeList(s: RouteScore): string {
-  return (
-    s.sightlines.map((c) => `${c} (${s.sightlinesPenalised.includes(c) ? 'perch also penalised' : 'wedge only'})`).join(', ') || 'none'
-  );
 }
 
 /** Name and evidence from the record behind a hazard. The evaluator copies callout, u and v verbatim. */
@@ -231,6 +219,13 @@ export function describeHazard(report: TeamMapReport, h: ExecuteHazard): { name:
   if (h.kind === 'OPERATOR_ZONE') {
     const spot = report.operatorSpots.find(at);
     return { name: `${h.callout} Op zone`, evidence: spot ? sniperShare(spot.count, report.operatorProfile) : '' };
+  }
+  if (h.kind === 'OP_SIGHTLINE') {
+    const line = report.operatorSpots.find(at)?.sightline;
+    return {
+      name: `${h.callout} aim wedge`,
+      evidence: line ? `${line.n}/${line.total} recorded aims (CI ${ciRange(wilson(line.n, line.total))})` : '',
+    };
   }
   if (h.kind === 'OP_SYNC_UTILITY') {
     const sync = report.pairedUtilitySyncs.find((x) => at(x) && h.title.includes(x.abilityLabel));
@@ -266,7 +261,7 @@ const isCapChange = (c: HazardChange) => c === 'past_cap_a' || c === 'past_cap_b
 function rank(a: HazardDelta, b: HazardDelta): number {
   return (
     Number(isCapChange(a.change)) - Number(isCapChange(b.change)) ||
-    Number(b.kind === 'OPERATOR_ZONE') - Number(a.kind === 'OPERATOR_ZONE') ||
+    Number(isOpHazard(b.kind)) - Number(isOpHazard(a.kind)) ||
     Math.abs(b.swing) - Math.abs(a.swing) ||
     a.name.localeCompare(b.name)
   );
@@ -317,8 +312,8 @@ const say = (h: HazardDelta) => VERB[h.change](h.name);
 const lead = (group: HazardDelta[]): HazardDelta | undefined => [...group].sort(rank)[0];
 
 /**
- * One line naming the biggest reason for the delta. An Operator zone moving the other way is always
- * named too; otherwise the line counts the remaining changes on the winning side.
+ * One line naming the biggest reason for the delta. An Operator zone or aim wedge moving the other way
+ * is always named too; otherwise the line counts the remaining changes on the winning side.
  */
 function headlineFor(delta: number, a: RouteScore, hazards: HazardDelta[], floored: boolean): string {
   const gains = hazards.filter((h) => h.swing > 0);
@@ -330,7 +325,7 @@ function headlineFor(delta: number, a: RouteScore, hazards: HazardDelta[], floor
     return `Tied at ${at}: Plan B ${trade.join(' but ')}`;
   }
   const [forDelta, against] = delta > 0 ? [gains, costs] : [costs, gains];
-  const opAgainst = lead(against.filter((h) => h.kind === 'OPERATOR_ZONE'));
+  const opAgainst = lead(against.filter((h) => isOpHazard(h.kind)));
   const rest = forDelta.length - 1;
   const tail = opAgainst ? ` but ${say(opAgainst)}` : rest ? ` and ${rest} more` : '';
   return `Plan B ${say(lead(forDelta)!)}${tail} (${delta > 0 ? `+${delta}` : `−${-delta}`})`;
@@ -342,7 +337,7 @@ function basisFor(report: TeamMapReport, delta: number, hazards: HazardDelta[]):
   const cost = lead(hazards.filter((h) => h.swing < 0));
   const h = delta < 0 ? cost : (gain ?? cost);
   if (!h) return null;
-  const op = h.kind === 'OPERATOR_ZONE';
+  const op = isOpHazard(h.kind);
   const wf = op ? report.validation.operatorWalkForward : report.validation.utilityWalkForward;
   const repeat = wf.evaluatedSeries ? `top-2 ${wf.top2Hits}/${wf.evaluatedSeries} (CI ${ciRange(wf.top2Wilson)})` : 'not scored';
   return `${h.name}: ${h.evidence} · ${op ? 'Op spot' : 'utility'} walk-forward ${repeat}`;

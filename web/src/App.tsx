@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUpRight, BookOpen, Check, ChevronDown, Copy, FileText, LayoutGrid, Link2 } from 'lucide-react';
 import {
   evaluateExecutePlanClient,
+  isOpHazard,
   fetchBenchmark,
   fetchMapPool,
   fetchMatchup,
@@ -930,7 +931,7 @@ export function App() {
                 return {
                   t: c.t,
                   n: c.index + 1,
-                  tone: kind === 'OPERATOR_ZONE' ? 'threat' : kind === 'OP_SYNC_UTILITY' ? 'tell' : 'ink',
+                  tone: kind && isOpHazard(kind) ? 'threat' : kind === 'OP_SYNC_UTILITY' ? 'tell' : 'ink',
                   met: crossing.crossed.has(c.index),
                   live: crossing.live.has(c.index),
                 };

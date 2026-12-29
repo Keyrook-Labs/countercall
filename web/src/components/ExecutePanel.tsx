@@ -1,15 +1,9 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { RotateCcw, Trash2 } from 'lucide-react';
-import { OP_ZONE_RADIUS_UV, SAFETY_FLOOR, closestSegment } from '../api';
+import { SAFETY_FLOOR } from '../api';
 import type { StressTestResult, TeamMapReport } from '../types';
 import { TEMPO_LABEL, type PresetRoute } from '../presets';
-import {
-  runningSafety,
-  sightlineEntries,
-  timingRead,
-  type CrossingState,
-  type HazardContact,
-} from '../lib/executePlayback';
+import { runningSafety, timingRead, type CrossingState, type HazardContact } from '../lib/executePlayback';
 import { ExecuteTransport, type ExecutePlayback } from './ExecuteTransport';
 import { RouteCompare } from './RouteCompare';
 import { sameRoute, type PinnedPlan, type RouteComparison } from '../lib/routeCompare';
@@ -44,6 +38,7 @@ interface Props {
 
 const KIND_LABEL: Record<string, string> = {
   OPERATOR_ZONE: 'Op zone',
+  OP_SIGHTLINE: 'Op aim wedge',
   OP_SYNC_UTILITY: 'Op-sync utility',
   PLACEABLE_SETUP: 'Placeable',
   UTILITY_RAY: 'Aim ray',
@@ -51,6 +46,7 @@ const KIND_LABEL: Record<string, string> = {
 
 const KIND_TONE: Record<string, string> = {
   OPERATOR_ZONE: 'is-threat',
+  OP_SIGHTLINE: 'is-threat',
   OP_SYNC_UTILITY: 'is-tell',
 };
 
@@ -127,16 +123,6 @@ export const ExecutePanel: React.FC<Props> = ({
     if (row && pane) scrollBelowPinned(pane, row, consoleRef.current);
   }, [liveKey, running]);
 
-  /** Op aim wedges the route crosses, each with what its perch costs for distance. Wedges add nothing. */
-  const wedges = useMemo(() => {
-    if (!result || waypoints.length < 2) return [];
-    return sightlineEntries(waypoints, report, pace).map((e) => {
-      const spot = report.operatorSpots[e.spotIndex];
-      const scoredPerch = result.hazards.find((h) => h.kind === 'OPERATOR_ZONE' && h.u === spot.u && h.v === spot.v);
-      const inRange = closestSegment(spot.u, spot.v, waypoints).dist <= OP_ZONE_RADIUS_UV;
-      return { ...e, callout: spot.callout, penalty: scoredPerch?.penalty ?? null, inRange };
-    });
-  }, [result, waypoints, report, pace]);
   const penaltyTotal = result?.hazards.reduce((sum, h) => sum + h.penalty, 0) ?? 0;
   const metTotal = result?.hazards.reduce((sum, h, i) => (crossing.crossed.has(i) ? sum + h.penalty : sum), 0) ?? 0;
 
@@ -266,29 +252,8 @@ export const ExecutePanel: React.FC<Props> = ({
         </section>
       ) : (
         <>
-          {wedges.length > 0 && (
-            <div className="wedge-note note">
-              <p>
-                Aim wedges crossed add 0 points. An Op penalty comes only from passing within {(OP_ZONE_RADIUS_UV * 100).toFixed(1)}% of map
-                width of a perch.
-              </p>
-              <ul>
-                {wedges.map((w) => (
-                  <li key={w.spotIndex}>
-                    Op #{w.spotIndex + 1} {w.callout}: wedge crossed at T+<span className="num">{w.t.toFixed(1)}</span>s,{' '}
-                    {w.penalty !== null
-                      ? `and its perch costs −${w.penalty} for distance`
-                      : w.inRange
-                        ? 'and its perch is in range but past the top-8 cap'
-                        : 'and its perch is out of range, so no penalty'}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-
           {result.hazards.length === 0 ? (
-            <p className="empty">No historical Op zone, Op-sync cast, placeable setup, or high-volume aim ray near this route.</p>
+            <p className="empty">No historical Op zone, aim wedge, Op-sync cast, placeable setup, or high-volume aim ray on this route.</p>
           ) : (
             <ol className="hazards">
               {result.hazards.map((h, i) => {

@@ -90,12 +90,14 @@ describe('scouting pack structure', () => {
     expect(overview).toContain('League map meta on Lotus (all teams, both sides): Op rate');
   });
 
-  it('shows walk-forward hits against chance, and league map meta where it is measured', () => {
+  it('scores chance, team history, map meta and the blend on the same held-out series', () => {
     const wf = section(markdown, 'Walk-forward repeatability vs map meta');
-    expect(wf).toContain('| DEF · this team | Op spot | 1/2 (50%) | 9–91% | 50% | league only |');
-    expect(wf).toContain('| DEF · this team | Utility | 2/2 (100%) | 34–100% | 58% | league only |');
-    expect(wf).toContain('| All teams | Op spot | 24/30 (80%) | 63–90% | 70% | 67% |');
+    expect(wf).toContain('| Scope | Habit | Chance | Team history | League map meta | CounterCall blend | 95% CI (blend) |');
+    expect(wf).toContain('| DEF · this team | Op spot | 50% | 1/2 (50%) | 0/2 (0%) | 1/2 (50%) | 9–91% |');
+    expect(wf).toContain('| DEF · this team | Utility | 58% | 2/2 (100%) | 2/2 (100%) | 2/2 (100%) | 34–100% |');
+    expect(wf).toContain('| All teams | Op spot | 70% | 24/30 (80%) | 20/30 (67%) | 24/30 (80%) | 63–90% |');
     expect(wf).toContain('team history beats map meta on Op spots (80% vs 67%)');
+    expect(wf).toContain('the blend of both scores 80% on Op spots');
   });
 
   it('compares early S1–S2 with recent S3–S4', () => {

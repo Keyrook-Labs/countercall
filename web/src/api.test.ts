@@ -234,7 +234,7 @@ describe('evaluateExecutePlanClient (integer parity with engine)', () => {
   });
 
   it('matches Python engine bit-for-bit on shared golden_stress_test.json fixture', () => {
-    for (const c of [goldenStress, goldenStress.floorCase]) {
+    for (const c of [goldenStress, goldenStress.floorCase, goldenStress.sightlineCase]) {
       const res = evaluateExecutePlanClient(
         c.report as unknown as TeamMapReport,
         c.waypointsUv as [number, number][],
@@ -245,6 +245,8 @@ describe('evaluateExecutePlanClient (integer parity with engine)', () => {
       expect(res.verdict).toBe(c.expected.verdict);
       expect(res.penaltyFormula).toBe(c.expected.penaltyFormula);
       expect(res.hazards.map((h) => h.segmentIndex)).toEqual(c.expected.segmentIndices);
+      // Every field, string for string, is the result tests/test_engine.py holds Python to.
+      expect(res).toStrictEqual(c.result);
     }
   });
 
@@ -297,7 +299,7 @@ describe('evaluateExecutePlanClient (integer parity with engine)', () => {
     expect(hot.hazards.some((h) => h.kind === 'OPERATOR_ZONE')).toBe(true);
     for (const h of hot.hazards) {
       expect(Number.isInteger(h.penalty)).toBe(true);
-      expect([24, 16, 15, 10, 11, 7, 12, 8, 6]).toContain(h.penalty);
+      expect([24, 16, 15, 10, 11, 7, 12, 8, 6, 4]).toContain(h.penalty);
       expect(h.segmentIndex).toBeGreaterThanOrEqual(0);
       expect(h.segmentIndex).toBeLessThanOrEqual(1);
     }

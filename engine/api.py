@@ -28,7 +28,7 @@ from engine.synthetic import build_synthetic_db
 app = FastAPI(
     title="CounterCall API",
     description="VALORANT Operator Profiler, Utility-to-Op Sync, Tactical Timeout Mode & Execute Stress-Test Engine for Cloud9 Coaches",
-    version="1.3.0",
+    version="1.4.0",
 )
 
 app.add_middleware(

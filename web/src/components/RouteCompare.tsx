@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { ArrowLeftRight, Pin, Shuffle, X } from 'lucide-react';
 import { plural } from '../format';
-import { wedgeList, type HazardChange, type PinnedPlan, type RouteComparison, type RouteScore } from '../lib/routeCompare';
+import type { HazardChange, PinnedPlan, RouteComparison, RouteScore } from '../lib/routeCompare';
 
 const CHANGE_WORD: Record<HazardChange, string> = {
   avoided: 'avoided',
@@ -115,7 +115,17 @@ export const RouteCompare: React.FC<Props> = ({ planA, comparison, canPin, canAl
               Penalty points: Op{' '}
               <span className="num">
                 {a.opPenalty} → {b.opPenalty}
-              </span>{' '}
+              </span>
+              {a.wedgePenalty + b.wedgePenalty > 0 && (
+                <>
+                  {' '}
+                  (aim wedges{' '}
+                  <span className="num">
+                    {a.wedgePenalty} → {b.wedgePenalty}
+                  </span>
+                  )
+                </>
+              )}{' '}
               · utility{' '}
               <span className="num">
                 {a.utilityPenalty} → {b.utilityPenalty}
@@ -155,12 +165,6 @@ export const RouteCompare: React.FC<Props> = ({ planA, comparison, canPin, canAl
             </li>
           )}
         </ul>
-      )}
-      {(a.sightlines.length > 0 || b.sightlines.length > 0) && (
-        <p className="abx-stats">
-          Aim wedges crossed add 0 points; an Op penalty is for distance to the perch. Plan A: {wedgeList(a)} · Plan B:{' '}
-          {wedgeList(b)}
-        </p>
       )}
       <div className="abx-actions">
         <button type="button" className="btn" onClick={onSwap}>

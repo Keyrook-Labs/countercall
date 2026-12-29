@@ -1,6 +1,6 @@
 import React from 'react';
 import { X } from 'lucide-react';
-import type { LeagueBenchmark, OverviewData, TeamMapItem } from '../types';
+import type { LeagueBenchmark, OverviewData, Repeatability, TeamMapItem } from '../types';
 import { dropsBelow, liftsAbove, pct, titleCase, wilson } from '../format';
 import { ANCHOR_RULE, PAIR_RULE } from '../lib/anchors';
 import { CiWhisker } from './CiWhisker';
@@ -15,43 +15,100 @@ interface Props {
   teamMaps: TeamMapItem[];
 }
 
-type Rep = LeagueBenchmark['operatorSpotRepeatability'];
+const points = (x: number) => `${x >= 0 ? '+' : ''}${(x * 100).toFixed(1)} pp`;
 
-const RepeatBlock: React.FC<{ title: string; r: Rep }> = ({ title, r }) => (
-  <div className="md-block">
-    <h4>{title}</h4>
-    {r.evaluatedNextSeries === 0 ? (
-      <p className="muted">Not enough chronological history in this corpus to run the walk-forward test.</p>
-    ) : (
-      <dl className="md-dl">
-        <dt>Top-2 next-series hit</dt>
-        <dd>
-          <CiWhisker ci={r.top2Wilson} baseline={r.avgRandomTop2Baseline} tone="valid" label="Top-2 hit rate" />
-        </dd>
-        <dt>Top-1 next-series hit</dt>
-        <dd>
-          <CiWhisker ci={r.top1Wilson} tone="valid" label="Top-1 hit rate" />
-        </dd>
-        <dt>Random top-2 baseline</dt>
-        <dd className="num">{pct(r.avgRandomTop2Baseline)}</dd>
-        <dt>Lift vs random</dt>
-        <dd className="num">{r.liftVsRandom >= 0 ? '+' : ''}{Math.round(r.liftVsRandom * 100)} pp</dd>
-        {typeof r.mapMetaTop2Baseline === 'number' && typeof r.liftVsMapMeta === 'number' && (
-          <>
-            <dt>League map-meta top-2</dt>
-            <dd className="num">{pct(r.mapMetaTop2Baseline)}</dd>
-            <dt>Lift vs map meta</dt>
-            <dd className="num">{r.liftVsMapMeta >= 0 ? '+' : ''}{(r.liftVsMapMeta * 100).toFixed(1)} pp</dd>
-          </>
-        )}
-        <dt>Cohorts / series</dt>
-        <dd className="num">
-          {r.teamMapCohorts} / {r.evaluatedNextSeries}
-        </dd>
-      </dl>
-    )}
-  </div>
-);
+/** Chance, team history, league map meta and their blend, all scored on the same held-out series. */
+const RepeatBlock: React.FC<{ title: string; r: Repeatability }> = ({ title, r }) => {
+  const n = r.evaluatedNextSeries;
+  const chance = r.avgRandomTop2Baseline;
+  const methods = [
+    { name: 'Team history only', ci: r.top2Wilson },
+    ...(r.mapMetaTop2Wilson ? [{ name: 'League map meta only', ci: r.mapMetaTop2Wilson }] : []),
+    ...(r.blend ? [{ name: 'CounterCall blend', ci: r.blend.top2Wilson }] : []),
+  ];
+  const blend = r.blend;
+  return (
+    <div className="md-block">
+      <h4>{title}</h4>
+      {n === 0 ? (
+        <p className="muted">Not enough chronological history in this corpus to run the walk-forward test.</p>
+      ) : (
+        <>
+          <table className="table table-compact table-wf">
+            <thead>
+              <tr>
+                <th>Next-series top-2</th>
+                <th>Hits</th>
+                <th>Rate · 95% CI</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Series-weighted chance</td>
+                <td className="num muted">—</td>
+                <td className="num">{pct(chance)}</td>
+              </tr>
+              {methods.map((m) => (
+                <tr key={m.name} className={m.name === 'CounterCall blend' ? 'is-blend' : ''}>
+                  <td>{m.name}</td>
+                  <td className="num">
+                    {m.ci.k}/{m.ci.n}
+                  </td>
+                  <td>
+                    <CiWhisker ci={m.ci} baseline={chance} tone="valid" width={56} label={`${m.name} top-2 hit rate`} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <dl className="md-dl">
+            {blend ? (
+              <>
+                <dt>Blend vs chance</dt>
+                <dd className="num">{points(blend.liftVsRandom)}</dd>
+                <dt>Blend vs team history</dt>
+                <dd className="num">
+                  {points(blend.liftVsTeam)}
+                  <small className="muted">
+                    {' '}
+                    · only blend hit {blend.pairedVsTeam.blendOnly}, only team {blend.pairedVsTeam.otherOnly}
+                  </small>
+                </dd>
+                <dt>Blend vs map meta</dt>
+                <dd className="num">
+                  {points(blend.liftVsMapMeta)}
+                  <small className="muted">
+                    {' '}
+                    · only blend hit {blend.pairedVsMapMeta.blendOnly}, only meta {blend.pairedVsMapMeta.otherOnly}
+                  </small>
+                </dd>
+                <dt>Median team weight</dt>
+                <dd className="num">
+                  {pct(blend.medianTeamWeight)}
+                  {blend.medianPriorStrength !== null && <small className="muted"> · median K {blend.medianPriorStrength} picks</small>}
+                </dd>
+              </>
+            ) : (
+              <>
+                <dt>Lift vs chance</dt>
+                <dd className="num">{points(r.liftVsRandom)}</dd>
+              </>
+            )}
+            <dt>Top-1 hit</dt>
+            <dd className="num">
+              team {pct(r.top1Wilson.rate)}
+              {blend && ` · blend ${pct(blend.top1Wilson.rate)}`}
+            </dd>
+            <dt>Cohorts / series</dt>
+            <dd className="num">
+              {r.teamMapCohorts} / {n}
+            </dd>
+          </dl>
+        </>
+      )}
+    </div>
+  );
+};
 
 export const MethodologyDrawer: React.FC<Props> = ({ open, onClose, overview, benchmark, isDemo, teamName, teamMaps }) => {
   if (!open) return null;
@@ -152,9 +209,15 @@ export const MethodologyDrawer: React.FC<Props> = ({ open, onClose, overview, be
             a dashed tick marks the comparison baseline.
           </p>
           <p>
-            Walk-forward: for each series, the top-ranked callouts are predicted from strictly earlier series only, then checked against
-            what the team actually did. "Validated" requires at least 3 evaluated series. The league chance baseline is averaged over the
-            same held-out series as the hit rate.
+            Walk-forward: for each series, two picks are made from series that started strictly earlier, then checked against what the
+            team actually did. Team history, league map meta, the blend and chance are all scored on the same held-out series.
+            "Validated" requires at least 3 evaluated series.
+          </p>
+          <p>
+            CounterCall blend (Empirical Bayes): a label scores w × the team's share + (1 − w) × the league map-side share, with
+            w = n / (n + K) for n earlier team picks. K is the Bühlmann–Straub ratio of a team's series-to-series variance to the
+            variance between teams, re-estimated for every series from earlier series only. Nothing is tuned on the series it is
+            scored on.
           </p>
           <p>
             Sniper timing: {ANCHOR_RULE} {PAIR_RULE} A card says "contact-timed" only when every round behind it is.
@@ -168,10 +231,11 @@ export const MethodologyDrawer: React.FC<Props> = ({ open, onClose, overview, be
             the cast origin and an aim ray that fades along the view direction. Landing points are not recorded and never drawn.
           </p>
           <p>
-            Execute exposure index (heuristic): each historical hazard near the route subtracts an integer penalty (Op zone 24/15, ×0.7
-            outside the timing window; Op-sync 11/7; placeable 12/8; aim ray 6). The top 8 penalties are subtracted from 100 and the
-            route score is floored at 5; when the floor applies the formula says so. The exposure index is 100 minus the route score. An
-            Op zone penalty is for passing within 14.5% of map width of a perch; crossing its aim wedge adds nothing.
+            Execute exposure index (heuristic): each historical hazard on the route subtracts an integer penalty. Op perch zone 24/15
+            for passing within 14.5% of map width; aim-wedge crossing 10/6 (3+ or 2 agreeing recorded aims) for walking into the
+            perch's recorded sightline, counted on top of the zone; both ×0.7 outside the timing window. Op-sync 11/7; placeable 12/8;
+            aim ray 6. The top 8 penalties are subtracted from 100 and the route score is floored at 5; when the floor applies the
+            formula says so. The exposure index is 100 minus the route score.
           </p>
         </section>
       </aside>

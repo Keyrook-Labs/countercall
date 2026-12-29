@@ -15,6 +15,7 @@ import { CiWhisker } from './CiWhisker';
 import { travelledPath, type RoutePoint } from '../lib/executePlayback';
 import { GRID_COLUMNS, GRID_ROWS, gridRef, siteZones } from '../lib/mapTable';
 import { pointInWedge, sightlineWedge, wedgePoint, type Pt, type Wedge } from '../lib/sightline';
+import { isOpHazard } from '../api';
 import { activeCallouts, type ReplayCallout } from '../lib/replayEvents';
 import { anchorText, PAIR_RULE } from '../lib/anchors';
 import { sameRoute, tagAnchor, type Route } from '../lib/routeCompare';
@@ -212,7 +213,7 @@ function linkedOpPoint(ps: PairedUtilitySync, ops: OperatorSpot[]): [number, num
 }
 
 function hazardTone(kind: ExecuteHazard['kind']): 'threat' | 'tell' | 'ink' {
-  if (kind === 'OPERATOR_ZONE') return 'threat';
+  if (isOpHazard(kind)) return 'threat';
   if (kind === 'OP_SYNC_UTILITY') return 'tell';
   return 'ink';
 }
@@ -229,7 +230,7 @@ interface Box {
 const boxAt = (cx: number, cy: number, half: number): Box => ({ x0: cx - half, y0: cy - half, x1: cx + half, y1: cy + half });
 const overlaps = (a: Box, b: Box) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
 const opRadius = (count: number) => Math.min(30, 5 + Math.sqrt(count) * 3.2);
-const hazardRadius = (kind: ExecuteHazard['kind']) => (kind === 'OPERATOR_ZONE' ? 22 : 15);
+const hazardRadius = (kind: ExecuteHazard['kind']) => (isOpHazard(kind) ? 22 : 15);
 const BEACON = 24;
 /** Beacons stand above their site callout like pins, so route ends and Op nodes stay readable. */
 const BEACON_OFFSETS: Pt[] = [[0, -32], [0, -46], [34, -24], [-34, -24], [40, 8], [-40, 8], [0, 36], [0, 50]];
@@ -571,8 +572,9 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
   const planA = executeMode && !inReplay && !isPrint && ghostRoute && ghostRoute.length > 1 ? ghostRoute : null;
   const metHazards = (idx: number) => (sim ? (sim.live.has(idx) ? 'is-live' : sim.crossed.has(idx) ? 'is-crossed' : 'is-pending') : '');
   const liveHazards = sim ? hazards.filter((_, i) => sim.live.has(i)) : [];
-  const isLiveSpot = (kind: ExecuteHazard['kind'], u: number, v: number) =>
-    liveHazards.some((h) => h.kind === kind && h.u === u && h.v === v);
+  const isLiveSync = (u: number, v: number) => liveHazards.some((h) => h.kind === 'OP_SYNC_UTILITY' && h.u === u && h.v === v);
+  /** A perch lights up when the squad meets either of its hazards: passing close, or crossing its aim. */
+  const isLivePerch = (u: number, v: number) => liveHazards.some((h) => isOpHazard(h.kind) && h.u === u && h.v === v);
   const hasSightline = operatorSpots.some((o) => o.sightline);
 
   const toUv = (clientX: number, clientY: number): [number, number] | null => {
@@ -956,7 +958,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
 
           {sightlines.map(({ op, idx, w }) => {
             const hot = !!sim && pointInWedge([sim.point.u, sim.point.v], w);
-            const live = isLiveSpot('OPERATOR_ZONE', op.u, op.v);
+            const live = isLivePerch(op.u, op.v);
             return (
               <SightWedge
                 key={`sl-${idx}`}
@@ -1009,7 +1011,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
                 shownSyncs.map((ps, idx) => {
                   const link = linkedOpPoint(ps, operatorSpots);
                   const active =
-                    (hud?.kind === 'sync' && hud.idx === idx) || focusCallout === ps.callout || isLiveSpot('OP_SYNC_UTILITY', ps.u, ps.v);
+                    (hud?.kind === 'sync' && hud.idx === idx) || focusCallout === ps.callout || isLiveSync(ps.u, ps.v);
                   const node: HudNode = { kind: 'sync', idx, sync: ps };
                   return (
                     <g
@@ -1032,7 +1034,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
                   const cx = px(op.u);
                   const cy = px(op.v);
                   const r = nodeRadius(op.count);
-                  const live = isLiveSpot('OPERATOR_ZONE', op.u, op.v);
+                  const live = isLivePerch(op.u, op.v);
                   const focused = focusCallout === op.callout;
                   const emph = emphasisCallouts.includes(op.callout);
                   const hovered = hud?.kind === 'op' && hud.idx === idx;
@@ -1344,7 +1346,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
           <div className="tmap-legend">
             {hasSightline ? (
               <>
-                <i className="sw-wedge" /> Op wedge: recorded aim, {executeMode ? 'adds no points' : 'not range'}
+                <i className="sw-wedge" /> Op wedge: recorded aim, {executeMode ? 'crossing it is scored' : 'not range'}
               </>
             ) : (
               'No Op wedge: too few matching aims'

@@ -10,6 +10,7 @@ import time
 from engine.analytics import (
     CLOUD9_GC_ID,
     CLOUD9_VCT_ID,
+    benchmark_series,
     build_team_map_report,
     compare_matchup,
     compute_league_benchmark,
@@ -19,6 +20,22 @@ from engine.analytics import (
     list_teams,
 )
 from engine.ingest import default_cache_path
+from engine.stats import walk_forward_blend
+
+#: Fixed prior strengths compared against the estimated K. They never choose it.
+SENSITIVITY_K = (2, 8, 32, 128, 512)
+
+
+def prior_strength_sensitivity(db_path: str) -> dict:
+    """Blend top-2 hit rate with K pinned to each constant, on the same held-out series."""
+    out = {}
+    for habit, records in benchmark_series(db_path).items():
+        out[habit] = {}
+        for k in SENSITIVITY_K:
+            folds = walk_forward_blend(records, fixed_strength=k)
+            hits = sum(f.hit("blend") for f in folds)
+            out[habit][f"K={k}"] = {"hits": hits, "series": len(folds), "rate": round(hits / len(folds), 4) if folds else 0.0}
+    return out
 
 
 def run_benchmark(db_path: str) -> dict:
@@ -47,6 +64,7 @@ def run_benchmark(db_path: str) -> dict:
     return {
         "overview": ov,
         "walkForwardBenchmark": bm,
+        "blendPriorStrengthSensitivity": prior_strength_sensitivity(db_path),
         "opSyncAnchorMix": compute_sync_anchor_mix(db_path),
         "reportLatencyMs": {
             "median": round(sorted(q_times)[len(q_times) // 2], 1),

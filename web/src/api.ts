@@ -6,6 +6,8 @@ import type {
   MapPoolResponse,
   MapPoolSide,
   MatchupReport,
+  OpSightline,
+  OperatorSpot,
   OverviewData,
   StressTestResult,
   TeamItem,
@@ -13,6 +15,7 @@ import type {
   TeamMapReport,
 } from './types';
 import { titleCase, wilson } from './format';
+import { wedgeEntry } from './lib/sightline';
 import syntheticBundleRaw from './data/synthetic-bundle.json';
 
 export interface SyntheticBundle {
@@ -373,13 +376,16 @@ export async function fetchMapPool(teamId: string, vsTeamId?: string | null, sig
 
 type Pt = [number, number];
 
+/** sqrt of the sum of squares: IEEE 754 fixes its last bit, unlike hypot (mirrors _length in Python). */
+const length = (x: number, y: number): number => Math.sqrt(x * x + y * y);
+
 function pointToSegmentDist(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
   const dx = bx - ax;
   const dy = by - ay;
   const segLen2 = dx * dx + dy * dy;
-  if (segLen2 <= 1e-12) return Math.hypot(px - ax, py - ay);
+  if (segLen2 <= 1e-12) return length(px - ax, py - ay);
   const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / segLen2));
-  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+  return length(px - (ax + t * dx), py - (ay + t * dy));
 }
 
 /** Distance to the polyline plus the 0-based index of the closest segment (first wins on ties). */
@@ -410,7 +416,7 @@ function cmpStr(a: string, b: string): number {
 }
 
 const EXECUTE_HONESTY_NOTE =
-  'Heuristic exposure against historical Operator contact zones, placeable setups, and utility cast origins/aim rays. It does not predict round outcomes.';
+  'Heuristic exposure against historical Operator perches and recorded aim wedges, placeable setups, and utility cast origins/aim rays. It does not predict round outcomes.';
 
 /** The exposure score counts only this many hazards, strongest first. */
 export const MAX_SCORED_HAZARDS = 8;
@@ -419,6 +425,9 @@ export const OP_ZONE_RADIUS_UV = 0.145;
 /** The route safety score never drops below this. */
 export const SAFETY_FLOOR = 5;
 
+/** Both Operator hazards: passing close to a perch, and walking into its recorded aim. */
+export const isOpHazard = (kind: ExecuteHazard['kind']): boolean => kind === 'OPERATOR_ZONE' || kind === 'OP_SIGHTLINE';
+
 /** The route score as hand-checkable arithmetic (mirrors engine/analytics.py:safety_formula). */
 export function safetyFormula(totalPenalty: number): string {
   return 100 - totalPenalty < SAFETY_FLOOR
@@ -426,30 +435,74 @@ export function safetyFormula(totalPenalty: number): string {
     : `100 − ${totalPenalty} = ${100 - totalPenalty}`;
 }
 
+/** The itemised penalty for a route that walks into a perch's recorded aim (mirrors _sightline_hazard). */
+function sightlineHazard(
+  index: number,
+  op: OperatorSpot,
+  line: OpSightline,
+  segment: number,
+  dist: number,
+  inWindow: boolean,
+  pace: number
+): ExecuteHazard {
+  const strong = line.n >= 3;
+  const base = strong ? 10 : 6;
+  const penalty = inWindow ? base : Math.floor((base * 7) / 10);
+  const ci = wilson(line.n, line.total);
+  const where =
+    dist <= OP_ZONE_RADIUS_UV
+      ? 'on top of its perch zone'
+      : `${(dist * 100).toFixed(1)}% map-width from the perch, outside the ${(OP_ZONE_RADIUS_UV * 100).toFixed(1)}% zone`;
+  return {
+    kind: 'OP_SIGHTLINE',
+    severity: strong ? 'HIGH' : 'MEDIUM',
+    callout: op.callout,
+    title: `Aim wedge crossing: OP #${index} at ${op.callout} (${line.n}/${line.total} recorded aims)`,
+    detail:
+      `Sightline wedge crossing, +${penalty} exposure: route enters the recorded ±${line.halfAngleDeg}° aim wedge ` +
+      `(${line.n}/${line.total} recorded aims, 95% CI ${Math.round(ci.low * 100)}–${Math.round(ci.high * 100)}%: ` +
+      `${line.kills} Op kill ${line.kills === 1 ? 'line' : 'lines'}, ${line.casts} cast ${line.casts === 1 ? 'view' : 'views'}, ` +
+      `${line.seriesCount} series), ${where}. ` +
+      `Op window ${Math.round(op.p25T)}–${Math.round(op.p75T)}s vs your ${Math.round(pace)}s pace.`,
+    counterAction: `Smoke off the ${op.callout} aim line before T+${Math.round(Math.max(2, pace - 3))}s, or flash before you cross it.`,
+    u: op.u,
+    v: op.v,
+    distanceUv: Number(dist.toFixed(4)),
+    penalty,
+    segmentIndex: segment,
+  };
+}
+
 /** Every hazard the route meets, strongest first, including those past the scoring cap. */
 export function collectRouteHazards(report: TeamMapReport, pts: Pt[], executePaceSec: number): ExecuteHazard[] {
   const all: ExecuteHazard[] = [];
 
+  // Operator perches: passing close to one, and walking into its recorded aim, are scored separately.
   report.operatorSpots.forEach((op, i) => {
     const { dist, index } = closestSegment(op.u, op.v, pts);
-    if (dist > OP_ZONE_RADIUS_UV) return;
     const timeOverlap = Math.abs(op.medianT - executePaceSec) <= 18 || executePaceSec <= op.p75T + 5;
-    const critical = dist <= 0.095 && op.count >= 3;
-    const base = critical ? 24 : 15;
-    const penalty = timeOverlap ? base : Math.floor((base * 7) / 10);
-    all.push({
-      kind: 'OPERATOR_ZONE',
-      severity: critical ? 'CRITICAL' : 'HIGH',
-      callout: op.callout,
-      title: `OP #${i + 1} anchor at ${op.callout} (${op.count} rounds, ${op.seriesCount} series)`,
-      detail: `Route passes within ${(dist * 100).toFixed(1)}% map-width of this historical sniper anchor (window ${Math.round(op.p25T)}–${Math.round(op.p75T)}s vs your ${Math.round(executePaceSec)}s pace).`,
-      counterAction: `Smoke or flash off ${op.callout} before T+${Math.round(Math.max(2, executePaceSec - 3))}s, or jump-spot to bait the first shot.`,
-      u: op.u,
-      v: op.v,
-      distanceUv: Number(dist.toFixed(4)),
-      penalty,
-      segmentIndex: index,
-    });
+    if (dist <= OP_ZONE_RADIUS_UV) {
+      const critical = dist <= 0.095 && op.count >= 3;
+      const base = critical ? 24 : 15;
+      const penalty = timeOverlap ? base : Math.floor((base * 7) / 10);
+      all.push({
+        kind: 'OPERATOR_ZONE',
+        severity: critical ? 'CRITICAL' : 'HIGH',
+        callout: op.callout,
+        title: `OP #${i + 1} anchor at ${op.callout} (${op.count} rounds, ${op.seriesCount} series)`,
+        detail: `Route passes within ${(dist * 100).toFixed(1)}% map-width of this historical sniper anchor (window ${Math.round(op.p25T)}–${Math.round(op.p75T)}s vs your ${Math.round(executePaceSec)}s pace).`,
+        counterAction: `Smoke or flash off ${op.callout} before T+${Math.round(Math.max(2, executePaceSec - 3))}s, or jump-spot to bait the first shot.`,
+        u: op.u,
+        v: op.v,
+        distanceUv: Number(dist.toFixed(4)),
+        penalty,
+        segmentIndex: index,
+      });
+    }
+    const entry = wedgeEntry(pts, op);
+    if (entry && op.sightline) {
+      all.push(sightlineHazard(i + 1, op, op.sightline, entry.segment, dist, timeOverlap, executePaceSec));
+    }
   });
 
   for (const ps of report.pairedUtilitySyncs) {

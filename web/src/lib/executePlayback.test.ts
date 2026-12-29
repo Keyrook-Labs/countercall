@@ -9,11 +9,10 @@ import {
   pointAt,
   progressAt,
   runningSafety,
-  sightlineEntries,
   timingRead,
   travelledPath,
 } from './executePlayback';
-import { angleDiff, pointInWedge, sightlineWedge, type Pt } from './sightline';
+import { angleDiff, pointInWedge, sightlineWedge, wedgeEntry, type Pt } from './sightline';
 
 const REPORTS = Object.values((syntheticBundle as unknown as SyntheticBundle).reports) as TeamMapReport[];
 
@@ -115,6 +114,50 @@ describe('Operator sightline wedge', () => {
   it('wraps angle differences across ±180°', () => {
     expect(angleDiff(Math.PI - 0.1, -Math.PI + 0.1)).toBeCloseTo(-0.2);
   });
+
+  // Apex (0.3, 0.2), looking down the map, ±10°, 0.375 long.
+  const perch = spot({ sightline: DOWN });
+  const tan = Math.tan((10 * Math.PI) / 180);
+
+  it('finds where a route first enters the drawn sector, through an edge or the arc', () => {
+    // Heading east at v = 0.5: enters the left edge at u = 0.3 − 0.3·tan 10°.
+    const side = wedgeEntry([[0.1, 0.5], [0.5, 0.5]], perch)!;
+    expect(side.segment).toBe(0);
+    expect(0.1 + 0.4 * side.t).toBeCloseTo(0.3 - 0.3 * tan, 6);
+    // Heading north up the axis: enters through the arc, 0.375 below the apex, on the second segment.
+    const arc = wedgeEntry([[0.1, 0.9], [0.3, 0.9], [0.3, 0.2]], perch)!;
+    expect(arc.segment).toBe(1);
+    expect(0.9 - 0.7 * arc.t).toBeCloseTo(0.2 + 0.375, 6);
+    expect(wedgeEntry([[0.3, 0.3], [0.6, 0.3]], perch)).toEqual({ segment: 0, t: 0 }); // starts inside
+  });
+
+  it('ignores routes behind the perch, outside the half angle or beyond its reach', () => {
+    expect(wedgeEntry([[0.1, 0.1], [0.5, 0.1]], perch)).toBeNull();
+    expect(wedgeEntry([[0.45, 0.2], [0.45, 0.45]], perch)).toBeNull();
+    expect(wedgeEntry([[0.1, 0.6], [0.5, 0.6]], perch)).toBeNull();
+    expect(wedgeEntry([[0.3, 0.3], [0.3, 0.3]], perch)).toEqual({ segment: 0, t: 0 }); // a standing squad
+    expect(wedgeEntry([[0.1, 0.5], [0.5, 0.5]], spot({}))).toBeNull(); // no recorded aim
+  });
+
+  it('agrees with point membership along every demo preset route', () => {
+    let crossings = 0;
+    for (const r of REPORTS) {
+      for (const p of buildPresetRoutes(r)) {
+        for (const o of r.operatorSpots) {
+          const w = sightlineWedge(o);
+          if (!w) continue;
+          const entry = wedgeEntry(p.waypoints, o);
+          const sampled = Array.from({ length: 2001 }, (_, i) => pointAt(p.waypoints, i / 2000)).some((q) =>
+            pointInWedge([q.u, q.v], w)
+          );
+          // Sampling can only miss a corner clip, never find a crossing the exact test does not.
+          if (sampled) expect(entry).not.toBeNull();
+          crossings += entry ? 1 : 0;
+        }
+      }
+    }
+    expect(crossings).toBeGreaterThan(20);
+  });
 });
 
 describe('hazard crossing timing', () => {
@@ -166,11 +209,11 @@ describe('hazard crossing timing', () => {
     expect(runningSafety([hazard('OPERATOR_ZONE', perch, 120)], new Set([0]))).toBe(5);
   });
 
-  it('lists every sightline the route enters', () => {
-    const entries = sightlineEntries(ROUTE, report, PACE);
-    expect(entries).toHaveLength(1);
-    expect(entries[0].t).toBeCloseTo(contacts[0].t);
-    expect(sightlineEntries(ROUTE, fixture([spot({})]), PACE)).toEqual([]);
+  it('lights an aim-wedge crossing at the moment the squad walks into the recorded aim', () => {
+    const [wedge] = hazardContacts(ROUTE, [hazard('OP_SIGHTLINE', perch, 10)], report, PACE);
+    expect(wedge.via).toBe('sightline');
+    expect(wedge.t).toBeCloseTo(contacts[0].t);
+    expect(timingRead(report, hazard('OP_SIGHTLINE', perch), 5)?.text).toContain('inside the 3–6s Op timing window');
   });
 
   it('compares arrival with recorded timing only', () => {

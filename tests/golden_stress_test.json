@@ -40,6 +40,251 @@
       "verdict": "RED_HIGH_EXPOSURE",
       "penaltyFormula": "max(5, 100 − 96) = 5 (floor 5)",
       "segmentIndices": [0, 0, 0, 1]
+    },
+    "result": {
+      "safetyScore": 5,
+      "exposureIndex": 95,
+      "verdict": "RED_HIGH_EXPOSURE",
+      "verdictLabel": "High historical Op & setup exposure",
+      "executePaceSec": 18,
+      "waypointsCount": 3,
+      "hazardsCount": 4,
+      "totalHazardsFound": 4,
+      "penaltyFormula": "max(5, 100 − 96) = 5 (floor 5)",
+      "hazards": [
+        {
+          "kind": "OPERATOR_ZONE",
+          "severity": "CRITICAL",
+          "callout": "A",
+          "title": "OP #1 anchor at A (4 rounds, 2 series)",
+          "detail": "Route passes within 0.0% map-width of this historical sniper anchor (window 10–14s vs your 18s pace).",
+          "counterAction": "Smoke or flash off A before T+15s, or jump-spot to bait the first shot.",
+          "u": 0.125,
+          "v": 0.75,
+          "distanceUv": 0.0,
+          "segmentIndex": 0,
+          "penalty": 24
+        },
+        {
+          "kind": "OPERATOR_ZONE",
+          "severity": "CRITICAL",
+          "callout": "B",
+          "title": "OP #2 anchor at B (4 rounds, 2 series)",
+          "detail": "Route passes within 0.0% map-width of this historical sniper anchor (window 10–14s vs your 18s pace).",
+          "counterAction": "Smoke or flash off B before T+15s, or jump-spot to bait the first shot.",
+          "u": 0.125,
+          "v": 0.5,
+          "distanceUv": 0.0,
+          "segmentIndex": 0,
+          "penalty": 24
+        },
+        {
+          "kind": "OPERATOR_ZONE",
+          "severity": "CRITICAL",
+          "callout": "C",
+          "title": "OP #3 anchor at C (4 rounds, 2 series)",
+          "detail": "Route passes within 0.0% map-width of this historical sniper anchor (window 10–14s vs your 18s pace).",
+          "counterAction": "Smoke or flash off C before T+15s, or jump-spot to bait the first shot.",
+          "u": 0.125,
+          "v": 0.25,
+          "distanceUv": 0.0,
+          "segmentIndex": 0,
+          "penalty": 24
+        },
+        {
+          "kind": "OPERATOR_ZONE",
+          "severity": "CRITICAL",
+          "callout": "D",
+          "title": "OP #4 anchor at D (4 rounds, 2 series)",
+          "detail": "Route passes within 0.0% map-width of this historical sniper anchor (window 10–14s vs your 18s pace).",
+          "counterAction": "Smoke or flash off D before T+15s, or jump-spot to bait the first shot.",
+          "u": 0.5,
+          "v": 0.125,
+          "distanceUv": 0.0,
+          "segmentIndex": 1,
+          "penalty": 24
+        }
+      ],
+      "preClearChecklist": [
+        "Smoke or flash off A before T+15s, or jump-spot to bait the first shot.",
+        "Smoke or flash off B before T+15s, or jump-spot to bait the first shot.",
+        "Smoke or flash off C before T+15s, or jump-spot to bait the first shot.",
+        "Smoke or flash off D before T+15s, or jump-spot to bait the first shot."
+      ],
+      "honestyNote": "Heuristic exposure against historical Operator perches and recorded aim wedges, placeable setups, and utility cast origins/aim rays. It does not predict round outcomes."
     }
+  },
+  "sightlineCase": {
+    "note": "Hand-checked: Garage perch zone 15 + Market perch zone 10 (7/10 of 15) + Heaven aim wedge 10 (3 aims, perch 20% away) + Market aim wedge 4 (7/10 of 6) = 39.",
+    "report": {
+      "sample": {"roundsCount": 12},
+      "operatorSpots": [
+        {"callout": "Heaven", "u": 0.25, "v": 0.5, "count": 4, "seriesCount": 2, "medianT": 13, "p25T": 11, "p75T": 14, "sightline": {"du": 0.2, "dv": 0, "halfAngleDeg": 10, "n": 3, "total": 4, "kills": 2, "casts": 1, "seriesCount": 2}},
+        {"callout": "Market", "u": 0.75, "v": 0.75, "count": 2, "seriesCount": 1, "medianT": 6, "p25T": 5, "p75T": 8, "sightline": {"du": 0, "dv": -0.1, "halfAngleDeg": 12.5, "n": 2, "total": 2, "kills": 0, "casts": 2, "seriesCount": 1}},
+        {"callout": "Garage", "u": 0.75, "v": 0.25, "count": 4, "seriesCount": 2, "medianT": 14, "p25T": 12, "p75T": 16, "sightline": {"du": 0, "dv": -0.1, "halfAngleDeg": 10, "n": 3, "total": 3, "kills": 1, "casts": 2, "seriesCount": 2}}
+      ],
+      "pairedUtilitySyncs": [],
+      "utilitySpots": []
+    },
+    "waypointsUv": [[0.45, 0.65], [0.45, 0.35], [0.75, 0.35], [0.75, 0.7]],
+    "executePaceSec": 30,
+    "expected": {"safetyScore": 61, "verdict": "AMBER_CONTESTED", "penaltyFormula": "100 − 39 = 61", "segmentIndices": [1, 2, 0, 2]},
+    "result": {
+      "safetyScore": 61,
+      "exposureIndex": 39,
+      "verdict": "AMBER_CONTESTED",
+      "verdictLabel": "Contested lane — bring counter-utility",
+      "executePaceSec": 30,
+      "waypointsCount": 4,
+      "hazardsCount": 4,
+      "totalHazardsFound": 4,
+      "penaltyFormula": "100 − 39 = 61",
+      "hazards": [
+        {
+          "kind": "OPERATOR_ZONE",
+          "severity": "HIGH",
+          "callout": "Garage",
+          "title": "OP #3 anchor at Garage (4 rounds, 2 series)",
+          "detail": "Route passes within 10.0% map-width of this historical sniper anchor (window 12–16s vs your 30s pace).",
+          "counterAction": "Smoke or flash off Garage before T+27s, or jump-spot to bait the first shot.",
+          "u": 0.75,
+          "v": 0.25,
+          "distanceUv": 0.1,
+          "segmentIndex": 1,
+          "penalty": 15
+        },
+        {
+          "kind": "OPERATOR_ZONE",
+          "severity": "HIGH",
+          "callout": "Market",
+          "title": "OP #2 anchor at Market (2 rounds, 1 series)",
+          "detail": "Route passes within 5.0% map-width of this historical sniper anchor (window 5–8s vs your 30s pace).",
+          "counterAction": "Smoke or flash off Market before T+27s, or jump-spot to bait the first shot.",
+          "u": 0.75,
+          "v": 0.75,
+          "distanceUv": 0.05,
+          "segmentIndex": 2,
+          "penalty": 10
+        },
+        {
+          "kind": "OP_SIGHTLINE",
+          "severity": "HIGH",
+          "callout": "Heaven",
+          "title": "Aim wedge crossing: OP #1 at Heaven (3/4 recorded aims)",
+          "detail": "Sightline wedge crossing, +10 exposure: route enters the recorded ±10° aim wedge (3/4 recorded aims, 95% CI 30–95%: 2 Op kill lines, 1 cast view, 2 series), 20.0% map-width from the perch, outside the 14.5% zone. Op window 11–14s vs your 30s pace.",
+          "counterAction": "Smoke off the Heaven aim line before T+27s, or flash before you cross it.",
+          "u": 0.25,
+          "v": 0.5,
+          "distanceUv": 0.2,
+          "segmentIndex": 0,
+          "penalty": 10
+        },
+        {
+          "kind": "OP_SIGHTLINE",
+          "severity": "MEDIUM",
+          "callout": "Market",
+          "title": "Aim wedge crossing: OP #2 at Market (2/2 recorded aims)",
+          "detail": "Sightline wedge crossing, +4 exposure: route enters the recorded ±12.5° aim wedge (2/2 recorded aims, 95% CI 34–100%: 0 Op kill lines, 2 cast views, 1 series), on top of its perch zone. Op window 5–8s vs your 30s pace.",
+          "counterAction": "Smoke off the Market aim line before T+27s, or flash before you cross it.",
+          "u": 0.75,
+          "v": 0.75,
+          "distanceUv": 0.05,
+          "segmentIndex": 2,
+          "penalty": 4
+        }
+      ],
+      "preClearChecklist": [
+        "Smoke or flash off Garage before T+27s, or jump-spot to bait the first shot.",
+        "Smoke or flash off Market before T+27s, or jump-spot to bait the first shot.",
+        "Smoke off the Heaven aim line before T+27s, or flash before you cross it.",
+        "Smoke off the Market aim line before T+27s, or flash before you cross it."
+      ],
+      "honestyNote": "Heuristic exposure against historical Operator perches and recorded aim wedges, placeable setups, and utility cast origins/aim rays. It does not predict round outcomes."
+    }
+  },
+  "result": {
+    "safetyScore": 45,
+    "exposureIndex": 55,
+    "verdict": "AMBER_CONTESTED",
+    "verdictLabel": "Contested lane — bring counter-utility",
+    "executePaceSec": 30,
+    "waypointsCount": 3,
+    "hazardsCount": 5,
+    "totalHazardsFound": 5,
+    "penaltyFormula": "100 − 55 = 45",
+    "hazards": [
+      {
+        "kind": "OPERATOR_ZONE",
+        "severity": "CRITICAL",
+        "callout": "B Lane",
+        "title": "OP #1 anchor at B Lane (4 rounds, 2 series)",
+        "detail": "Route passes within 0.0% map-width of this historical sniper anchor (window 5–9s vs your 30s pace).",
+        "counterAction": "Smoke or flash off B Lane before T+27s, or jump-spot to bait the first shot.",
+        "u": 0.625,
+        "v": 0.5,
+        "distanceUv": 0.0,
+        "segmentIndex": 1,
+        "penalty": 16
+      },
+      {
+        "kind": "PLACEABLE_SETUP",
+        "severity": "HIGH",
+        "callout": "B Lane",
+        "title": "Placeable Cypher Trapwire setup at B Lane (n=5)",
+        "detail": "Recurring trap anchor across 2 series (median cast 8.0s).",
+        "counterAction": "Lead with drone/dog/recon or shock-clear B Lane before entry commits.",
+        "u": 0.625,
+        "v": 0.5,
+        "distanceUv": 0.0,
+        "segmentIndex": 1,
+        "penalty": 12
+      },
+      {
+        "kind": "OP_SYNC_UTILITY",
+        "severity": "HIGH",
+        "callout": "Link",
+        "title": "Op-synced Omen Paranoia from Link (~28s)",
+        "detail": "Paired on 4 Op rounds (50%); cast originates directly along your corridor.",
+        "counterAction": "Expect this flash cue at ~28s. Pause 2s or counter-flash before scaling.",
+        "u": 0.375,
+        "v": 0.25,
+        "distanceUv": 0.0,
+        "segmentIndex": 0,
+        "penalty": 11
+      },
+      {
+        "kind": "OPERATOR_ZONE",
+        "severity": "HIGH",
+        "callout": "A Lane",
+        "title": "OP #2 anchor at A Lane (2 rounds, 1 series)",
+        "detail": "Route passes within 0.0% map-width of this historical sniper anchor (window 5–9s vs your 30s pace).",
+        "counterAction": "Smoke or flash off A Lane before T+27s, or jump-spot to bait the first shot.",
+        "u": 0.375,
+        "v": 0.25,
+        "distanceUv": 0.0,
+        "segmentIndex": 0,
+        "penalty": 10
+      },
+      {
+        "kind": "UTILITY_RAY",
+        "severity": "MEDIUM",
+        "callout": "A Main",
+        "title": "Sova Recon Bolt aim ray from A Main (~25s)",
+        "detail": "n=4 casts (2 series, 90% aim coherence) aimed across your route window.",
+        "counterAction": "Respect anti-flash / smoke timing around 25s or shift execute pace by ±6s.",
+        "u": 0.375,
+        "v": 0.125,
+        "distanceUv": 0.125,
+        "segmentIndex": 0,
+        "penalty": 6
+      }
+    ],
+    "preClearChecklist": [
+      "Smoke or flash off B Lane before T+27s, or jump-spot to bait the first shot.",
+      "Lead with drone/dog/recon or shock-clear B Lane before entry commits.",
+      "Expect this flash cue at ~28s. Pause 2s or counter-flash before scaling.",
+      "Smoke or flash off A Lane before T+27s, or jump-spot to bait the first shot."
+    ],
+    "honestyNote": "Heuristic exposure against historical Operator perches and recorded aim wedges, placeable setups, and utility cast origins/aim rays. It does not predict round outcomes."
   }
 }

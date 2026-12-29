@@ -3,7 +3,7 @@ import { ArrowUpRight, ShieldCheck } from 'lucide-react';
 import type { LeagueBenchmark, MatchupReport, TeamMapReport } from '../types';
 import { wfChip, wfForTag } from '../brief';
 import { ciRange, pct } from '../format';
-import { calibration } from '../lib/calibration';
+import { calibration, bestPick, rowDetail } from '../lib/calibration';
 import { ANCHOR_RULE, PAIR_RULE, anchorChip, anchorText, isMixed } from '../lib/anchors';
 import { adaptation } from '../lib/adaptation';
 import { AdaptationStrip } from './AdaptationStrip';
@@ -54,27 +54,44 @@ export const ScoutPanel: React.FC<Props> = ({
           <span className="wf-pill-v">{calib.headline}</span>
         </span>
         <ArrowUpRight size={12} className="wf-pill-go" aria-label="Open Methodology" />
-        {calib.rows.map((r) => (
-          <span key={r.label} className="wf-row">
-            <span>{r.label}</span>
-            <b className="num" title="Next series where a top-2 pick from earlier series showed up">
-              {r.hits}/{r.n}
-            </b>
-            <CiWhisker
-              ci={r.ci}
-              baseline={r.chance}
-              tone={r.beatsChance ? 'valid' : 'neutral'}
-              readout="none"
-              width={56}
-              label={`${r.label} top-2 hit rate`}
-            />
-            <span className="num">CI {ciRange(r.ci)}</span>
-            <span className="num">
-              chance {pct(r.chance)}
-              {r.mapMeta !== null && ` · meta ${pct(r.mapMeta)}`}
-            </span>
+        {calib.rows.length > 0 && (
+          <span className="wf-row wf-cols">
+            <span>Top-2 next</span>
+            <span title="Two random picks from the team's earlier labels">Chance</span>
+            <span title="The team's two most frequent earlier picks">Team</span>
+            <span title="The league's two most frequent earlier picks on this map-side">Meta</span>
+            <span title="Team history shrunk toward league map meta (Empirical Bayes)">Blend</span>
+            <span>{calib.rows.some((r) => r.blend) ? 'Blend 95% CI' : '95% CI'}</span>
           </span>
-        ))}
+        )}
+        {calib.rows.map((r) => {
+          // League-wide counts run to thousands, so they print as rates with n beside the interval.
+          const show = (hits: number) => (calib.scope === 'league' ? pct(hits / r.n) : `${hits}/${r.n}`);
+          const pick = bestPick(r);
+          return (
+            <span key={r.label} className="wf-row" title={rowDetail(r)}>
+              <span>{r.label}</span>
+              <span className="num">{pct(r.chance)}</span>
+              <span className="num">{show(r.hits)}</span>
+              <span className="num">{r.metaHits !== null ? show(r.metaHits) : pct(r.mapMeta)}</span>
+              <b className="num">{r.blend ? show(r.blend.hits) : '—'}</b>
+              <span className="wf-ci">
+                <CiWhisker
+                  ci={pick.ci}
+                  baseline={r.chance}
+                  tone={r.beatsChance ? 'valid' : 'neutral'}
+                  readout="none"
+                  width={48}
+                  label={`${r.label} ${r.blend ? 'blend ' : ''}top-2 hit rate`}
+                />
+                <span className="num">
+                  {ciRange(pick.ci)}
+                  {calib.scope === 'league' && ` n=${r.n}`}
+                </span>
+              </span>
+            </span>
+          );
+        })}
       </button>
 
       <AdaptationStrip read={adaptation(report.seriesTimeline, report.operatorSpots.map((s) => s.callout))} onFocus={onFocus} />
