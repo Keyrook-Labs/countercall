@@ -388,6 +388,107 @@ def buhlmann_straub_k(histories: Sequence[CohortHistory], league: Mapping[str, i
     return within / spread if spread > 0 else math.inf
 
 
+# ---------------- Habit predictability (Self-Scout): one habit against everything else ----------------
+
+#: A habit is readable from one round in three: of the team's own rounds, and of its next-series score.
+READABLE_BAR = 1.0 / 3.0
+READABLE_MIN_OPPORTUNITIES = 4
+READABLE_MIN_SERIES = 2
+
+
+def habit_predictability(
+    rounds: int, opportunities: int, league_rounds: int, league_opportunities: int, prior_strength: Optional[float]
+) -> tuple[float, float, float]:
+    """(next-series score, team weight, league rate) for one habit.
+
+    The same Empirical-Bayes blend as walk-forward, for one habit against everything else:
+    `w × rounds/opportunities + (1 − w) × league rate`, `w = n / (n + K)`. `prior_strength` is None when
+    teams cannot be told apart (K = ∞), and the league rate stands alone.
+    Same arithmetic as web/src/lib/selfScout.ts:habitPredictability.
+    """
+    league = league_rounds / league_opportunities if league_opportunities > 0 else 0.0
+    if opportunities <= 0:
+        return league, 0.0, league
+    weight = 0.0 if prior_strength is None else opportunities / (opportunities + prior_strength)
+    return weight * (rounds / opportunities) + (1.0 - weight) * league, weight, league
+
+
+def is_readable(rounds: int, opportunities: int, series_seen: int, score: float, bar: float = READABLE_BAR) -> bool:
+    """Whether an opponent can act on a habit: enough rounds, repeated across series, and both the team's own
+    share and its next-series score at `bar` (one in three) or better."""
+    return (
+        opportunities >= READABLE_MIN_OPPORTUNITIES
+        and series_seen >= READABLE_MIN_SERIES
+        and rounds >= bar * opportunities - 1e-9
+        and score >= bar - 1e-9
+    )
+
+
+class HabitPool:
+    """Running Bühlmann–Straub statistics for every "habit or not" split on one league map-side.
+
+    Each team series is one replicate: `opportunities` rounds, `hits[habit]` of which showed the habit.
+    `strength(habit)` equals `buhlmann_straub_k` over the two labels {habit, not}, kept as running sums
+    so the held-out benchmark can ask for it before every series.
+    """
+
+    def __init__(self) -> None:
+        self.total = 0
+        self.hits: Counter = Counter()  # habit -> league rounds showing it
+        self._team_total: Counter = Counter()
+        self._team_series: Counter = Counter()
+        self._team_hits: dict[str, Counter] = {}
+        self._squared_totals = 0  # sum over teams of opportunities ** 2
+        self._replicates = 0  # sum over teams of (series - 1)
+        self._series_terms: dict = {}  # habit -> sum over series of hits ** 2 / opportunities
+        self._team_terms: dict = {}  # habit -> sum over teams of hits ** 2 / opportunities
+
+    def add(self, team: str, opportunities: int, hits: Mapping) -> None:
+        if opportunities <= 0:
+            return
+        mine = self._team_hits.setdefault(team, Counter())
+        before = self._team_total[team]
+        for habit, n in mine.items():
+            self._team_terms[habit] -= n * n / before
+        self._squared_totals += (before + opportunities) ** 2 - before**2
+        self._team_total[team] = before + opportunities
+        self.total += opportunities
+        if self._team_series[team]:
+            self._replicates += 1
+        self._team_series[team] += 1
+        for habit, n in hits.items():
+            mine[habit] += n
+            self.hits[habit] += n
+            self._series_terms[habit] = self._series_terms.get(habit, 0.0) + n * n / opportunities
+        for habit, n in mine.items():
+            self._team_terms[habit] = self._team_terms.get(habit, 0.0) + n * n / self._team_total[team]
+
+    def strength(self, habit) -> Optional[float]:
+        """K in opportunities, or None when teams differ by no more than series-to-series noise."""
+        teams = len(self._team_total)
+        if teams < 2 or self._replicates < 1:
+            return None
+        team_terms = self._team_terms.get(habit, 0.0)
+        within = max(0.0, 2 * (self._series_terms.get(habit, 0.0) - team_terms)) / self._replicates
+        between = 2 * (team_terms - self.hits[habit] ** 2 / self.total)
+        spread = (between - (teams - 1) * within) / (self.total - self._squared_totals / self.total)
+        # Running sums leave rounding dust where the two-label model is exactly zero.
+        return within / spread if spread > 1e-12 else None
+
+
+def mean_resultant_length(vectors: Iterable[tuple[float, float]]) -> tuple[Optional[float], int]:
+    """Aim coherence R in [0, 1] of 2D directions, and how many directions it rests on."""
+    sx = sy = 0.0
+    n = 0
+    for vx, vy in vectors:
+        norm = math.hypot(vx, vy)
+        if norm > 1e-6:
+            sx += vx / norm
+            sy += vy / norm
+            n += 1
+    return (round(min(1.0, math.hypot(sx, sy) / n), 3), n) if n else (None, 0)
+
+
 def top_picks(scores: Mapping[str, float], team_counts: Optional[Mapping[str, int]] = None) -> tuple[str, ...]:
     """The two highest-scoring labels. Ties go to the label the team used more, then alphabetical."""
     used = team_counts or {}

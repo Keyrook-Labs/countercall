@@ -3,6 +3,8 @@ import { reportKey } from './api';
 import { ciRange, ciText, dropsBelow, liftsAbove, money, pct, plural, secs, shortTeam, sideShort, timingWindow, titleCase } from './format';
 import { calledIn, calledStamp, phaseLabel, type CalloutLog } from './lib/calloutLog';
 import { DISCORD_LIMIT, fitLines } from './lib/discord';
+import { ownWatchMarkdown } from './lib/selfScout';
+import type { MatchupDelta, SelfScoutAudit } from './types';
 import { escapeMd } from './lib/markdown';
 
 export interface Situation {
@@ -132,12 +134,14 @@ export function cardDetails(report: TeamMapReport, card: CounterCard): string[] 
 }
 
 export interface BriefContext {
-  mode: 'scout' | 'timeout' | 'execute';
+  mode: 'scout' | 'self-scout' | 'timeout' | 'execute';
   timeoutKey?: string;
   stress?: StressTestResult | null;
   synthetic?: boolean;
   /** Callouts checked off in the 60s timeout. Only this report's team, map and side are listed. */
   calloutLog?: CalloutLog;
+  ownAudit?: SelfScoutAudit | null;
+  delta?: MatchupDelta | null;
 }
 
 interface BriefBudget {
@@ -180,6 +184,7 @@ function renderBrief(report: TeamMapReport, ctx: BriefContext, budget: BriefBudg
   );
   const buy = op.operatorRounds > 0 ? money(op.medianTeamLoadoutOnOp) : null;
   if (buy) lines.push(`**Median Op buy** ${buy} team loadout`);
+  if (ctx.ownAudit) lines.push('', ...ownWatchMarkdown([ctx.ownAudit]));
 
   const called = calledIn(ctx.calloutLog ?? {}, reportKey(report.team.teamId, report.map.key, report.side));
   if (called.length) {
@@ -194,16 +199,24 @@ function renderBrief(report: TeamMapReport, ctx: BriefContext, budget: BriefBudg
     }
   }
 
-  lines.push('', '### Top counter-calls');
-  const top = report.counterCards.slice(0, 3);
-  if (top.length === 0) lines.push('_No counter-call clears the evidence bar for this map side._');
-  const cards = top.slice(0, budget.cards);
-  cards.forEach((c, i) => {
-    lines.push(`${i + 1}. **${c.headline}**`, `   ${c.action}`);
-    if (budget.details) for (const d of cardDetails(report, c)) lines.push(`   ${d}`);
-    lines.push(`   _${c.evidence} · ${c.confidence.toLowerCase()} · ${wfScore(wfForTag(report, c.tag))}_`);
-  });
-  if (cards.length < top.length) lines.push(`_+${plural(top.length - cards.length, 'more counter-call')} in Export Pack (.md)_`);
+  if (ctx.mode === 'self-scout' && ctx.delta) {
+    lines.push('', '### Head-to-Head Matchup Delta', escapeMd(ctx.delta.opRate.summary), escapeMd(ctx.delta.opening.summary));
+    for (const c of ctx.delta.calls.slice(0, budget.cards)) {
+      lines.push(`${c.rank}. **${escapeMd(c.title)}** · ${escapeMd(c.action)}`, `   _${escapeMd(c.evidence)}_`);
+    }
+    if (budget.cards < ctx.delta.calls.length) lines.push('_Full matchup actions are in Self-Scout._');
+  } else {
+    lines.push('', '### Top counter-calls');
+    const top = report.counterCards.slice(0, 3);
+    if (top.length === 0) lines.push('_No counter-call clears the evidence bar for this map side._');
+    const cards = top.slice(0, budget.cards);
+    cards.forEach((c, i) => {
+      lines.push(`${i + 1}. **${c.headline}**`, `   ${c.action}`);
+      if (budget.details) for (const d of cardDetails(report, c)) lines.push(`   ${d}`);
+      lines.push(`   _${c.evidence} · ${c.confidence.toLowerCase()} · ${wfScore(wfForTag(report, c.tag))}_`);
+    });
+    if (cards.length < top.length) lines.push(`_+${plural(top.length - cards.length, 'more counter-call')} in Export Pack (.md)_`);
+  }
 
   if (ctx.mode === 'timeout' && ctx.timeoutKey) {
     const bucket = report.timeoutBuckets?.[ctx.timeoutKey];

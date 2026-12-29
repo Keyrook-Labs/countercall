@@ -40,7 +40,7 @@ def export_static_demo_bundle(out_path: pathlib.Path) -> dict:
         build_synthetic_db(db)
         db_str = str(db)
 
-        overview = get_overview(db_str)
+        overview = {**get_overview(db_str), "builtAt": None}
         teams = list_teams(db_str)
         team_maps = {t["teamId"]: list_team_maps(db_str, t["teamId"]) for t in teams}
         benchmark = compute_league_benchmark(db_str)

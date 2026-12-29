@@ -115,6 +115,17 @@ export async function fetchReport(
   return STATIC_BUNDLE.reports[reportKey(teamId, mapKey, side)] ?? null;
 }
 
+/** Check map availability first, so looking up an own squad on an unplayed map is a normal empty state. */
+export async function fetchOwnMapReports(teamId: string, mapKey: string, signal?: AbortSignal) {
+  const maps = await fetchTeamMaps(teamId, signal);
+  if (!maps.some((m) => m.map === mapKey)) return { defender: null, attacker: null };
+  const [defender, attacker] = await Promise.all([
+    fetchReport(teamId, mapKey, 'defender', 35, signal),
+    fetchReport(teamId, mapKey, 'attacker', 35, signal),
+  ]);
+  return { defender, attacker };
+}
+
 export function reportMatches(
   report: TeamMapReport | null | undefined,
   teamId: string,

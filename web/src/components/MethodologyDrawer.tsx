@@ -1,7 +1,7 @@
 import React from 'react';
 import { X } from 'lucide-react';
 import type { LeagueBenchmark, OverviewData, Repeatability, TeamMapItem } from '../types';
-import { dropsBelow, liftsAbove, pct, titleCase, wilson } from '../format';
+import { ciText, dropsBelow, liftsAbove, pct, titleCase, wilson } from '../format';
 import { ANCHOR_RULE, PAIR_RULE } from '../lib/anchors';
 import { CiWhisker } from './CiWhisker';
 
@@ -164,6 +164,22 @@ export const MethodologyDrawer: React.FC<Props> = ({ open, onClose, overview, be
           <>
             <RepeatBlock title="Operator anchor repeatability (walk-forward)" r={benchmark.operatorSpotRepeatability} />
             <RepeatBlock title="Opening utility repeatability (walk-forward)" r={benchmark.openingUtilityRepeatability} />
+            {benchmark.habitValidation && (
+              <section className="md-block">
+                <h4>Self-Scout readability (walk-forward)</h4>
+                <p>
+                  Each case is an eligible habit tested against the next series. The flag needs at least four
+                  opportunities, appearances in two series, and both observed frequency and blended score at one in three or higher.
+                  The league prior and team history come from strictly earlier series.
+                </p>
+                <dl className="md-dl">
+                  <dt>Flagged habits that came back</dt>
+                  <dd>{ciText(benchmark.habitValidation.all.flagged.cameBackCI)}</dd>
+                  <dt>Other tested habits that came back</dt>
+                  <dd>{ciText(benchmark.habitValidation.all.rest.cameBackCI)}</dd>
+                </dl>
+              </section>
+            )}
           </>
         )}
 

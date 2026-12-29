@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Check, Copy, Link2, Printer } from 'lucide-react';
-import type { LeagueBenchmark, TeamItem } from '../types';
-import { isAbortError } from '../api';
+import type { LeagueBenchmark, SelfScoutAudit, TeamItem } from '../types';
+import { fetchOwnMapReports, isAbortError } from '../api';
 import { createCopyFeedback, writeClipboard, type CopyState } from '../brief';
 import {
   DOSSIER_SETUPS,
@@ -24,6 +24,8 @@ import {
 } from '../lib/adaptation';
 import { bestPick, rowDetail, type WfRow } from '../lib/calibration';
 import type { CalloutLog } from '../lib/calloutLog';
+import { fitLines } from '../lib/discord';
+import { ownWatchMarkdown, selfScoutAudit } from '../lib/selfScout';
 import { buildScoutingPack, type PinnedComparison } from '../lib/scoutingPack';
 import { ExportPackButton, usePackExport } from './ExportPack';
 import { TacticalMap } from './TacticalMap';
@@ -37,6 +39,7 @@ interface Props {
   comparison: PinnedComparison | null;
   /** Callouts checked off in the 60s timeout, added to the pack of their map. */
   calloutLog: CalloutLog;
+  ownTeamId?: string | null;
   onBack: () => void;
 }
 
@@ -442,7 +445,7 @@ const Sheet: React.FC<{ dossier: Dossier; page: DossierPage; index: number }> = 
   );
 };
 
-export const DossierView: React.FC<Props> = ({ params, teams, benchmark, isDemo, comparison, calloutLog, onBack }) => {
+export const DossierView: React.FC<Props> = ({ params, teams, benchmark, isDemo, comparison, calloutLog, ownTeamId, onBack }) => {
   const [dossier, setDossier] = useState<Dossier | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [briefState, copyBrief] = useCopyState();
@@ -452,6 +455,34 @@ export const DossierView: React.FC<Props> = ({ params, teams, benchmark, isDemo,
   // One pack per map; the first page (the map that was open) unless another is picked.
   const [packMap, setPackMap] = useState('');
   const packPage = dossier?.pages.find((p) => p.mapKey === packMap) ?? dossier?.pages[0] ?? null;
+  const watchMap = packPage?.mapKey;
+  const watchKey = ownTeamId && watchMap ? `${ownTeamId}|${watchMap}` : '';
+  const [watch, setWatch] = useState<{ key: string; audits: SelfScoutAudit[] } | null>(null);
+  const ownWatches = watch?.key === watchKey ? watch.audits : [];
+  const watchLoading = !!watchKey && watch?.key !== watchKey;
+  useEffect(() => {
+    if (!ownTeamId || !watchMap) return;
+    const ctrl = new AbortController();
+    fetchOwnMapReports(ownTeamId, watchMap, ctrl.signal)
+      .then((reports) => {
+        if (ctrl.signal.aborted) return;
+        const audits = Object.values(reports).flatMap((rep) => rep?.habitLedger ? [selfScoutAudit(rep)] : []);
+        setWatch({ key: watchKey, audits });
+      })
+      .catch((err) => {
+        if (!isAbortError(err)) setWatch({ key: watchKey, audits: [] });
+      });
+    return () => ctrl.abort();
+  }, [watchKey, ownTeamId, watchMap]);
+
+  const copyDossierBrief = () => {
+    if (!dossier) return;
+    const lines = dossier.discordBrief.split('\n');
+    const watchLines = ownWatchMarkdown(ownWatches);
+    if (watchLines.length) lines.splice(1, 0, '', ...watchLines, '');
+    copyBrief(fitLines(lines.join('\n')));
+  };
+
   const pack = usePackExport(() => {
     if (!dossier || !packPage) throw new Error('Dossier is still loading');
     return buildScoutingPack({
@@ -464,6 +495,7 @@ export const DossierView: React.FC<Props> = ({ params, teams, benchmark, isDemo,
       isSynthetic: dossier.isSynthetic,
       comparison,
       calloutLog,
+      ownWatches,
     });
   });
 
@@ -508,7 +540,7 @@ export const DossierView: React.FC<Props> = ({ params, teams, benchmark, isDemo,
         <span className="spacer pack-status" role="status" title={pack.status || undefined}>
           {pack.status}
         </span>
-        <button type="button" className="btn" onClick={() => dossier && copyBrief(dossier.discordBrief)} disabled={!dossier} aria-live="polite">
+        <button type="button" className="btn" onClick={copyDossierBrief} disabled={!dossier || watchLoading} aria-live="polite">
           {briefState === 'copied' ? <Check size={14} /> : <Copy size={14} />} {BRIEF_LABELS[briefState]}
         </button>
         <button type="button" className="btn" onClick={handleLink} disabled={!dossier} aria-live="polite">
@@ -525,7 +557,7 @@ export const DossierView: React.FC<Props> = ({ params, teams, benchmark, isDemo,
         )}
         <ExportPackButton
           pack={pack}
-          disabled={!packPage}
+          disabled={!packPage || watchLoading}
           title={packPage ? `Download the ${packPage.mapName} scouting pack as Markdown` : undefined}
         />
         <button type="button" className="btn btn-primary" onClick={() => window.print()} disabled={!dossier}>

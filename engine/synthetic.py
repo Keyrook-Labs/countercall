@@ -23,17 +23,19 @@ from datetime import UTC, datetime, timedelta
 from engine.ingest import SCHEMA_SQL, classify_econ
 from engine.maps import ability_category, infer_site_from_callout, load_maps, nearest_callout
 
+SYNTHETIC_OWN_SQUADS = ("SYN-C9", "SYN-GC")
+
 SYNTHETIC_TEAMS = [
     {
         "team_id": "SYN-C9",
         "name": "Stratos Blue (Demo)",
         "circuit": "VCT",
         "roster": [
-            ("SYN-P1", "Vex", "jett", True),
-            ("SYN-P2", "Kova", "omen", False),
-            ("SYN-P3", "Riven", "sova", False),
-            ("SYN-P4", "Tali", "cypher", False),
-            ("SYN-P5", "Miro", "breach", False),
+            ("SYN-P1", "Vexlume", "jett", True),
+            ("SYN-P2", "Kovafold", "omen", False),
+            ("SYN-P3", "Rivenfern", "sova", False),
+            ("SYN-P4", "Talivane", "cypher", False),
+            ("SYN-P5", "Mirolatch", "breach", False),
         ],
     },
     {
@@ -41,11 +43,11 @@ SYNTHETIC_TEAMS = [
         "name": "Stratos Nova GC (Demo)",
         "circuit": "Game Changers",
         "roster": [
-            ("SYN-G1", "Lyra", "chamber", True),
-            ("SYN-G2", "Sora", "astra", False),
-            ("SYN-G3", "Nyx", "fade", False),
-            ("SYN-G4", "Cael", "killjoy", False),
-            ("SYN-G5", "Juno", "kayo", False),
+            ("SYN-G1", "Lyravolt", "chamber", True),
+            ("SYN-G2", "Soraknot", "astra", False),
+            ("SYN-G3", "Nyxweft", "fade", False),
+            ("SYN-G4", "Caelpin", "killjoy", False),
+            ("SYN-G5", "Junospan", "kayo", False),
         ],
     },
     {
@@ -54,10 +56,10 @@ SYNTHETIC_TEAMS = [
         "circuit": "VCT",
         "roster": [
             ("SYN-M1", "Quillfen", "jett", True),
-            ("SYN-M2", "Dune", "omen", False),
-            ("SYN-M3", "Flint", "sova", False),
-            ("SYN-M4", "Warden", "cypher", False),
-            ("SYN-M5", "Pulse", "breach", False),
+            ("SYN-M2", "Dunefletch", "omen", False),
+            ("SYN-M3", "Flintwale", "sova", False),
+            ("SYN-M4", "Wardenreed", "cypher", False),
+            ("SYN-M5", "Pulsebirch", "breach", False),
         ],
     },
     {
@@ -65,11 +67,11 @@ SYNTHETIC_TEAMS = [
         "name": "Helios Five (Demo)",
         "circuit": "VCT",
         "roster": [
-            ("SYN-H1", "Zeph", "yoru", True),
+            ("SYN-H1", "Zephgrove", "yoru", True),
             ("SYN-H2", "Brambleix", "viper", False),
-            ("SYN-H3", "Lark", "skye", False),
-            ("SYN-H4", "Rook", "killjoy", False),
-            ("SYN-H5", "Drift", "tejo", False),
+            ("SYN-H3", "Larkbevel", "skye", False),
+            ("SYN-H4", "Rookfen", "killjoy", False),
+            ("SYN-H5", "Driftweld", "tejo", False),
         ],
     },
     {
@@ -77,11 +79,11 @@ SYNTHETIC_TEAMS = [
         "name": "Aurora Red GC (Demo)",
         "circuit": "Game Changers",
         "roster": [
-            ("SYN-A1", "Valk", "jett", True),
-            ("SYN-A2", "MIST", "omen", False),
-            ("SYN-A3", "Echo", "sova", False),
-            ("SYN-A4", "Kite", "cypher", False),
-            ("SYN-A5", "Bram", "breach", False),
+            ("SYN-A1", "Valkchime", "jett", True),
+            ("SYN-A2", "Misthewn", "omen", False),
+            ("SYN-A3", "Echofinch", "sova", False),
+            ("SYN-A4", "Kitesill", "cypher", False),
+            ("SYN-A5", "Bramskein", "breach", False),
         ],
     },
 ]

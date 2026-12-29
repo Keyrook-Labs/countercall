@@ -12,6 +12,7 @@ from collections import Counter, defaultdict
 from datetime import UTC, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from functools import lru_cache
+from itertools import groupby
 from typing import Any, Iterable, Optional, Sequence
 
 from engine.ingest import ANCHOR_SOURCES, FALLBACK_ANCHOR_S, PAIR_WINDOW_S, anchor_source
@@ -25,12 +26,19 @@ from engine.maps import (
     world_to_uv,
 )
 from engine.stats import (
+    READABLE_BAR,
+    READABLE_MIN_OPPORTUNITIES,
+    READABLE_MIN_SERIES,
     BlendFold,
+    HabitPool,
     SeriesLabels,
     SpatialCluster,
     SpatialPoint,
     cluster_spatial_points,
     confidence_tier,
+    habit_predictability,
+    is_readable,
+    mean_resultant_length,
     median,
     newcombe_diff_interval,
     percentile,
@@ -39,6 +47,7 @@ from engine.stats import (
     walk_forward_repeatability,
     wilson_interval,
 )
+from engine.synthetic import SYNTHETIC_OWN_SQUADS, SYNTHETIC_TEAMS
 
 # Featured team IDs in GRID VALORANT dataset
 CLOUD9_VCT_ID = "79"
@@ -46,6 +55,11 @@ CLOUD9_GC_ID = "3429"
 
 #: Casts up to this many seconds into the round count as opening utility.
 OPENING_UTILITY_S = 20.0
+
+#: Habits listed per kind, most frequent first. A habit needs two rounds to be listed.
+LEDGER_OP_HABITS = 5
+LEDGER_CAST_HABITS = 10
+_DEMO_TEAM_IDS = {team["team_id"] for team in SYNTHETIC_TEAMS}
 
 
 def _team_summary(row: sqlite3.Row) -> dict:
@@ -424,6 +438,7 @@ def list_teams(db_path: str, circuit: Optional[str] = None, search: Optional[str
                 "opRate": round(opr / tr, 4) if tr else 0.0,
                 "roundWinRate": round((r["rounds_won"] or 0) / tr, 4) if tr else 0.0,
                 "isCloud9": r["team_id"] in (CLOUD9_VCT_ID, CLOUD9_GC_ID),
+                "isOwnSquad": r["team_id"] in (CLOUD9_VCT_ID, CLOUD9_GC_ID, *SYNTHETIC_OWN_SQUADS),
             }
         )
     return out
@@ -462,6 +477,289 @@ def list_team_maps(db_path: str, team_id: str) -> list[dict]:
         }
         for r in rows
     ]
+
+
+# ---------------- Habit ledger: the counts behind the Self-Scout audit ----------------
+
+
+def _is_habit_ability(ability: str) -> bool:
+    return ability in PLACEABLE_ABILITIES or ability_category(ability) != "mobility"
+
+
+def _habit_series(conn: sqlite3.Connection, kind: str, map_key: str, sides: Sequence[str], cutoff_s: float) -> list[tuple]:
+    """(team_id, series_id, scheduled_start, opportunities, {habit: rounds}) for every team series on a map-side.
+
+    Operator habits (`kind` "op") are callouts, out of the team's Operator rounds. Cast habits ("cast") are
+    (ability, callout) pairs thrown within `cutoff_s`, out of all the team's rounds. A round counts once.
+    Movement abilities are not utility habits, unless they are placed (a Chamber anchor).
+    """
+    marks = ",".join("?" for _ in sides)
+    where = f"team_id IN (SELECT team_id FROM teams) AND map = ? AND side IN ({marks})"
+    hits: dict[tuple, dict] = defaultdict(dict)
+    if kind == "op":
+        totals = conn.execute(
+            f"""
+            SELECT team_id, series_id, MIN(scheduled_start), COUNT(DISTINCT game_id || ':' || round_num)
+            FROM sniper_rounds WHERE {where} AND weapon = 'operator'
+            GROUP BY team_id, series_id ORDER BY team_id, series_id
+            """,
+            (map_key, *sides),
+        ).fetchall()
+        for team, series, callout, n in conn.execute(
+            f"""
+            SELECT team_id, series_id, COALESCE(first_action_callout, freeze_callout) AS habit,
+                   COUNT(DISTINCT game_id || ':' || round_num)
+            FROM sniper_rounds WHERE {where} AND weapon = 'operator' AND habit IS NOT NULL
+            GROUP BY team_id, series_id, habit ORDER BY team_id, series_id, habit
+            """,
+            (map_key, *sides),
+        ):
+            hits[(team, series)][callout] = n
+    else:
+        totals = conn.execute(
+            f"""
+            SELECT team_id, series_id, MIN(scheduled_start), COUNT(*) FROM rounds WHERE {where}
+            GROUP BY team_id, series_id ORDER BY team_id, series_id
+            """,
+            (map_key, *sides),
+        ).fetchall()
+        for team, series, ability, callout, n in conn.execute(
+            f"""
+            SELECT team_id, series_id, ability, callout, COUNT(DISTINCT game_id || ':' || round_num)
+            FROM ability_casts WHERE {where} AND t_round <= ?
+            GROUP BY team_id, series_id, ability, callout ORDER BY team_id, series_id, ability, callout
+            """,
+            (map_key, *sides, cutoff_s),
+        ):
+            if _is_habit_ability(ability):
+                hits[(team, series)][(ability, callout)] = n
+    return [(team, series, start, n, hits.get((team, series), {})) for team, series, start, n in totals]
+
+
+@lru_cache(maxsize=96)
+def _league_habits(
+    db_path: str, signature: tuple, kind: str, map_key: str, side: str, cutoff_s: float
+) -> tuple[tuple[tuple, ...], HabitPool]:
+    """Every team series on one map-side and the league statistics pooled over them. Read-only once built."""
+    sides = ("defender", "attacker") if side == "both" else (side,)
+    with _connect(db_path) as conn:
+        rows = tuple(_habit_series(conn, kind, map_key, sides, cutoff_s))
+    pool = HabitPool()
+    for team, _, _, n, hits in rows:
+        pool.add(team, n, hits)
+    return rows, pool
+
+
+def _db_signature(db_path: str) -> tuple:
+    """Identifies a database file's contents, so caches are dropped when it is rebuilt."""
+    stat = os.stat(db_path)
+    return stat.st_ino, stat.st_mtime_ns, stat.st_size
+
+
+def _common_round_numbers(rounds: set) -> list[int]:
+    """Up to two round numbers the habit showed on at least twice."""
+    counts = Counter(number for _, number in rounds)
+    top = sorted((kv for kv in counts.items() if kv[1] >= 2), key=lambda kv: (-kv[1], kv[0]))[:2]
+    return sorted(number for number, _ in top)
+
+
+def _timing(times: Sequence[float]) -> dict:
+    if not times:
+        return {"medianT": None, "p25T": None, "p75T": None}
+    return {
+        "medianT": round(median(times), 1),
+        "p25T": round(percentile(times, 25), 1),
+        "p75T": round(percentile(times, 75), 1),
+    }
+
+
+def _habit_ledger(
+    db_path: str,
+    team_id: str,
+    map_key: str,
+    side: str,
+    phase_max_t: float,
+    sniper_rows: Sequence[sqlite3.Row],
+    cast_rows: Sequence[sqlite3.Row],
+    replay_event_rows: Sequence[sqlite3.Row],
+) -> dict:
+    """Per-habit counts for one team map-side: how often, in which series, against which league rate.
+
+    engine/selfscout.py turns these counts into the Self-Scout audit; the arithmetic is repeatable in the
+    browser because everything that needs the league database is worked out here.
+    """
+    cutoff_s = min(OPENING_UTILITY_S, phase_max_t)
+    signature = _db_signature(db_path)
+    op_rows = [s for s in sniper_rows if s["weapon"] == "operator"]
+    opening = [c for c in cast_rows if c["t_round"] <= cutoff_s]
+    holder_rounds = {(s["game_id"], s["round_num"], s["player_id"]) for s in op_rows}
+
+    kill_lines: dict[str, list] = defaultdict(list)
+    for row in replay_event_rows:
+        try:
+            events = json.loads(row["events_json"])
+        except json.JSONDecodeError:
+            continue
+        for e in events:
+            if (
+                e.get("kind") == "kill"
+                and e.get("weapon") == "operator"
+                and e.get("teamId") == team_id
+                and e.get("t", 0.0) <= phase_max_t
+                and all(k in e for k in ("kx", "ky", "vx", "vy"))
+            ):
+                dx, dy = e["vx"] - e["kx"], e["vy"] - e["ky"]
+                if math.hypot(dx, dy) >= 100.0:
+                    kill_lines[nearest_callout(map_key, e["kx"], e["ky"])[0]].append((dx, dy))
+
+    ledger: dict[str, Any] = {"habits": []}
+    for kind, limit in (("op", LEDGER_OP_HABITS), ("cast", LEDGER_CAST_HABITS)):
+        rows, pool = _league_habits(db_path, signature, kind, map_key, side, cutoff_s)
+        own = sorted((r for r in rows if r[0] == team_id), key=lambda r: (r[2] or "", r[1]))
+        opportunities = sum(r[3] for r in own)
+        ledger[f"{kind}Opportunities"] = opportunities
+        ledger[f"{kind}Series"] = len(own)
+        totals: Counter = Counter()
+        for r in own:
+            totals.update(r[4])
+        listed = sorted((kv for kv in totals.items() if kv[1] >= 2), key=lambda kv: (-kv[1], kv[0]))[:limit]
+        for habit, rounds in listed:
+            present = [habit in r[4] for r in own]
+            first = present.index(True)
+            entry: dict[str, Any] = {
+                "kind": kind,
+                "rounds": rounds,
+                "seriesSeen": sum(present),
+                "laterSeries": len(present) - first - 1,
+                "laterRepeats": sum(present[first + 1 :]),
+                "leagueRounds": pool.hits[habit],
+                "leagueOpportunities": pool.total,
+                "priorStrength": pool.strength(habit),
+            }
+            if kind == "op":
+                mine = [s for s in op_rows if _sniper_callout(s) == habit]
+                at_rounds = {(s["game_id"], s["round_num"]) for s in mine}
+                views = [
+                    (c["vx"], c["vy"])
+                    for c in cast_rows
+                    if c["callout"] == habit and (c["game_id"], c["round_num"], c["player_id"]) in holder_rounds
+                ]
+                coherence, aims = mean_resultant_length(views + kill_lines.get(habit, []))
+                times = [float(s["first_action_t"]) for s in mine if s["first_action_t"] is not None]
+                entry.update(callout=habit, agent=None, ability=None, abilityLabel=None, category=None, isPlaceable=False)
+            else:
+                ability, callout = habit
+                mine = [c for c in opening if c["ability"] == ability and c["callout"] == callout]
+                at_rounds = {(c["game_id"], c["round_num"]) for c in mine}
+                coherence, aims = mean_resultant_length((c["vx"], c["vy"]) for c in mine)
+                first_cast: dict[tuple, float] = {}
+                for c in mine:
+                    key = (c["game_id"], c["round_num"])
+                    first_cast[key] = min(float(c["t_round"]), first_cast.get(key, math.inf))
+                times = list(first_cast.values())
+                u, v = world_to_uv(map_key, sum(c["x"] for c in mine) / len(mine), sum(c["y"] for c in mine) / len(mine))
+                entry.update(
+                    callout=callout,
+                    agent=mine[0]["agent"],
+                    ability=ability,
+                    abilityLabel=ability_label(ability),
+                    category=ability_category(ability),
+                    isPlaceable=ability in PLACEABLE_ABILITIES,
+                    u=u,
+                    v=v,
+                )
+            # Coherence needs two directions: one direction always reads as 1.
+            entry.update(aimCoherence=coherence if aims >= 2 else None, aimN=aims, **_timing(times))
+            entry["roundNums"] = _common_round_numbers(at_rounds)
+            ledger["habits"].append(entry)
+    return ledger
+
+
+def compute_habit_validation(db_path: str, bar: float = READABLE_BAR) -> dict:
+    """Held-out check of the READABLE flag over every team map-side.
+
+    Each habit is scored and flagged from the team's strictly earlier series (the league statistics too),
+    then compared with what the team did in its next series. `bar` is varied only by the benchmark's
+    sensitivity check. The Brier scores compare the blended score with the team's own share and the league
+    rate alone as forecasts of each next-series round.
+    """
+    with _connect(db_path) as conn:
+        keys = [tuple(r) for r in conn.execute("SELECT DISTINCT map, side FROM rounds ORDER BY map, side")]
+        series = {
+            (kind, map_key, side): _habit_series(conn, kind, map_key, (side,), OPENING_UTILITY_S)
+            for kind in ("op", "cast")
+            for map_key, side in keys
+        }
+
+    def summarize(tally: dict) -> dict:
+        out = {}
+        for name, flag in (("flagged", True), ("rest", False)):
+            cases, came_back, rounds, opportunities = tally[flag]
+            out[name] = {
+                "cases": cases,
+                "cameBack": came_back,
+                "cameBackCI": wilson_interval(came_back, cases).to_dict(),
+                "nextRate": round(rounds / opportunities, 4) if opportunities else 0.0,
+            }
+        return out
+
+    result: dict[str, Any] = {"bar": round(bar, 4)}
+    pooled = {True: [0, 0, 0, 0], False: [0, 0, 0, 0]}
+    for name, kind in (("operator", "op"), ("utility", "cast")):
+        tally = {True: [0, 0, 0, 0], False: [0, 0, 0, 0]}
+        errors = {"score": 0.0, "teamShare": 0.0, "leagueRate": 0.0}
+        forecasts = 0
+        for map_key, side in keys:
+            rows = [(_parse_timestamp(r[2]), *r) for r in series[(kind, map_key, side)]]
+            rows = sorted((r for r in rows if r[0] is not None), key=lambda r: (r[0], r[1], r[2]))
+            pool = HabitPool()
+            history: dict[str, list] = defaultdict(list)
+            # Series that start together are all judged before any of them is learned.
+            for _, batch_rows in groupby(rows, key=lambda r: r[0]):
+                batch = list(batch_rows)
+                for _, team, _, _, next_opportunities, actual in batch:
+                    prior = history[team]
+                    n = sum(size for size, _ in prior)
+                    if len(prior) < READABLE_MIN_SERIES or n < READABLE_MIN_OPPORTUNITIES:
+                        continue
+                    totals: Counter = Counter()
+                    seen: Counter = Counter()
+                    for _, hits in prior:
+                        totals.update(hits)
+                        seen.update(hits.keys())
+                    for habit, rounds in totals.items():
+                        if rounds < 2:
+                            continue
+                        score, _, league = habit_predictability(rounds, n, pool.hits[habit], pool.total, pool.strength(habit))
+                        flag = is_readable(rounds, n, seen[habit], score, bar)
+                        shown = actual.get(habit, 0)
+                        for counts in (tally[flag], pooled[flag]):
+                            counts[0] += 1
+                            counts[1] += shown > 0
+                            counts[2] += shown
+                            counts[3] += next_opportunities
+                        for key, p in (("score", score), ("teamShare", rounds / n), ("leagueRate", league)):
+                            errors[key] += shown * (1 - p) ** 2 + (next_opportunities - shown) * p**2
+                        forecasts += next_opportunities
+                for _, team, _, _, next_opportunities, actual in batch:
+                    pool.add(team, next_opportunities, actual)
+                    history[team].append((next_opportunities, actual))
+        result[name] = {
+            **summarize(tally),
+            "brier": {k: round(v / forecasts, 5) if forecasts else 0.0 for k, v in errors.items()},
+        }
+    result["all"] = summarize(pooled)
+    return result
+
+
+@lru_cache(maxsize=8)
+def _cached_habit_validation(db_path: str, signature: tuple) -> dict:
+    return compute_habit_validation(db_path)
+
+
+def habit_validation(db_path: str) -> dict:
+    """`compute_habit_validation`, computed once per database build."""
+    return _cached_habit_validation(db_path, _db_signature(db_path))
 
 
 def _build_counter_recommendations(
@@ -872,22 +1170,25 @@ def build_team_map_report(
     # Group utility paired with sniper contact by agent, ability, and cast callout.
     sync_acc: dict[tuple[str, str, str], dict] = defaultdict(
         lambda: {"count": 0, "times": [], "xs": [], "ys": [], "vxs": [], "vys": [],
-                 "category": "other", "op_callouts": Counter(), "op_positions": {}, "anchors": Counter()}
+                 "category": "other", "op_callouts": Counter(), "op_positions": {}, "anchors": Counter(),
+                 "rounds": set(), "series": set()}
     )
-    for s in sniper_rows:
-        if s["weapon"] != "operator" and len(op_only_snipers) >= 3:
-            continue
+    op_sample = {(s["game_id"], s["round_num"]) for s in op_only_snipers}
+    sync_rows = op_only_snipers if len(op_sample) >= 3 else sniper_rows
+    sync_series = list(dict.fromkeys(s["series_id"] for s in sync_rows))
+    for s in sync_rows:
         try:
             paired = json.loads(s["paired_utils_json"] or "[]")
         except json.JSONDecodeError:
             paired = []
-        seen_in_round: set[tuple[str, str, str]] = set()
+        round_key = (s["game_id"], s["round_num"])
         for p in paired:
             key = (p["agent"], p["ability"], p["callout"])
-            if key in seen_in_round:
-                continue
-            seen_in_round.add(key)
             acc = sync_acc[key]
+            if round_key in acc["rounds"]:
+                continue
+            acc["rounds"].add(round_key)
+            acc["series"].add(s["series_id"])
             acc["count"] += 1
             acc["anchors"][anchor_source(s["first_action_kind"])] += 1
             acc["times"].append(float(p["t"]))
@@ -902,7 +1203,7 @@ def build_team_map_report(
                 if px is not None and py is not None:
                     acc["op_positions"].setdefault(callout, (px, py))
 
-    denom_op = max(1, len(op_only_snipers) if len(op_only_snipers) >= 3 else len(sniper_rows))
+    denom_op = max(1, len({(s["game_id"], s["round_num"]) for s in sync_rows}))
     paired_syncs = []
     op_uv_by_callout = {}
     for spot in op_spots:
@@ -921,6 +1222,7 @@ def build_team_map_report(
         linked_uv = op_uv_by_callout.get(linked_callout)
         if linked_uv is None and linked_callout in acc["op_positions"]:
             linked_uv = list(world_to_uv(mkey, *acc["op_positions"][linked_callout]))
+        first_series = next(i for i, sid in enumerate(sync_series) if sid in acc["series"])
         paired_syncs.append(
             {
                 "agent": agent,
@@ -938,6 +1240,10 @@ def build_team_map_report(
                 "linkedOpCallout": linked_callout,
                 "linkedOpUv": linked_uv,
                 "anchors": _anchor_mix(acc["anchors"]),
+                "sampleRounds": denom_op,
+                "sampleWeapon": "operator" if len(op_sample) >= 3 else "sniper",
+                "laterRepeats": len(acc["series"]) - 1,
+                "laterSeries": len(sync_series) - first_series - 1,
             }
         )
 
@@ -1195,10 +1501,17 @@ def build_team_map_report(
             "medianPlantTime": round(median(plant_times), 1) if plant_times else None,
         },
         "timeoutBuckets": timeout_buckets,
+        "habitLedger": _habit_ledger(
+            db_path, team_id, mkey, side_l, phase_max_t, sniper_rows, cast_rows, replay_event_rows
+        ),
         "validation": {
             "operatorWalkForward": op_validation,
             "utilityWalkForward": util_validation,
-            "spatialHonestyNote": "All utility coordinates show exact caster position and aim ray at cast time from GRID's ability supplement; landing spots are never fabricated.",
+            "spatialHonestyNote": (
+                "Synthetic Cast Origin & Aim Ray at cast time; landing spots are never fabricated."
+                if team_id in _DEMO_TEAM_IDS
+                else "GRID ability supplements provide Cast Origin & Aim Ray at cast time; landing spots are never fabricated."
+            ),
         },
         "replays": replays,
     }
@@ -1516,6 +1829,7 @@ def compute_league_benchmark(db_path: str) -> dict:
     return {
         "operatorSpotRepeatability": _agg_wf(series["operator"]),
         "openingUtilityRepeatability": _agg_wf(series["utility"]),
+        "habitValidation": habit_validation(db_path),
         "mapMeta": [
             {
                 "map": r["map"],

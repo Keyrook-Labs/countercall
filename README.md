@@ -1,15 +1,17 @@
-# CounterCall
+# CounterCall v1.5.0
 
-**VALORANT & Game Changers Operator Profiler, Utility-to-Op Sync, 60-Second Tactical Timeout Mode, and Interactive Execute Stress-Test Workbench for Cloud9 Coaches.**
+**VALORANT & Game Changers Operator Profiler, Utility-to-Op Sync, 60-Second Tactical Timeout Mode, Interactive Execute Stress-Test, and Self-Scout Workbench for Cloud9 Coaches.**
 
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-Zero--Login%20Preview-00AEEF?style=flat-square)](https://keyrook-labs.github.io/countercall/)
 [![Category 1](https://img.shields.io/badge/Cloud9%20x%20JetBrains-Category%201%20VAL%2FGC-FF4655?style=flat-square)](https://cloud9.devpost.com/)
 [![JetBrains Tools](https://img.shields.io/badge/Built%20with-JetBrains%20Air%20%26%20IDE-6B57FF?style=flat-square)](docs_dev/JETBRAINS_AI_WORKFLOW.md)
-[![Tests](https://img.shields.io/badge/Tests-265%20Passing-2DD4A8?style=flat-square)](#run-tests)
+[![Tests](https://img.shields.io/badge/Tests-297%20Passing-2DD4A8?style=flat-square)](#run-tests)
 [![Spatial Honesty](https://img.shields.io/badge/Spatial-Cast%20Origin%20%2B%20Aim%20Ray-E5A93C?style=flat-square)](docs_dev/METHODOLOGY.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](LICENSE)
 
 > **Try immediately (0 login, 100% synthetic demo):** **[https://keyrook-labs.github.io/countercall/](https://keyrook-labs.github.io/countercall/)**
+>
+> [30-Second Judge Fast-Path](JUDGE.md) · [Best AI-Powered Workflow Story](AI_SHOWCASE.md)
 >
 > **Built for Cloud9 × JetBrains: Sky's The Limit 2026 (Category 1: VALORANT / Game Changers)** — unifying both featured blueprints (*Utility Placement & Ability Analysis Engine* + *Operator Tendency & Sniper Profiler*) with **Tactical Timeout Mode**, **Interactive Execute Stress-Testing**, **2D Round Replay**, and strict **out-of-sample walk-forward validation**.
 
@@ -24,6 +26,16 @@
 **Shareable coach view:** every view syncs to the URL (`?team=SYN-AUR&map=split&side=defender&bucket=eco`), and **Copy view link** next to **Copy brief** puts that permalink on the clipboard for Discord. Unknown teams, maps, sides or buckets fall back to the defaults, and the `#/dossier` hash route is left untouched.
 
 ---
+
+## New in v1.5.0
+
+- **Self-Scout Predictability Audit.** Choose your squad and see the most readable Operator perch, opening setup and utility origin on the opposite half of the selected opponent. Each habit shows its round and series sample, Wilson 95% CI, aim coherence, next-series Empirical-Bayes score, and an adjustment. **READABLE BY OPPONENT · BREAK HABIT** requires at least four opportunities, appearances in two series, and both observed frequency and blended score at one in three or higher.
+- **Head-to-Head Matchup Delta.** Compare both teams’ Op buy rates using a Newcombe 95% difference interval, see the opening utility timing gap, and make three calls to exploit an opponent habit, deny their Op-sync, and break your own leading habit.
+- **Coach handoff.** **Our Own Predictability Watch** is included in the Markdown pack and the 2,000-character Discord brief when the squad has a report. The Coach Binder retains its A4 landscape layout. `view=self-scout` opens the audit directly and `own` selects a squad by ID. The demo and local GRID modes share the report and scoring code.
+
+[Open the synthetic Lotus matchup and audit](https://keyrook-labs.github.io/countercall/?team=SYN-AUR&map=lotus&side=attacker&view=self-scout&own=SYN-GC)
+
+![CounterCall v1.5.0 Self-Scout Predictability Audit and Head-to-Head Matchup Delta on synthetic Lotus: C Bend Op perch flagged READABLE BY OPPONENT (88% next-series score, 15/17 Op rounds, Wilson 95% CI 66–97%), Newcombe 95% Op-rate delta (+18.8 pp), utility timing clash, and Top 3 Matchup Action Calls](docs_dev/screenshot-selfscout.png)
 
 ## New in v1.4
 
@@ -174,17 +186,31 @@ cd web && npm install && npm run build && cd ..
 
 ## Run Tests
 
-```bash
-# Backend ingest, statistics, map-pool, API, timeout, stress-test, sightline wedges, series timeline, synthetic walk-forward, blend leakage and matched denominators, chance weighting, anchor timing & license tests (61 tests)
-.venv/bin/pytest -v
+The v1.5.0 suites cover full-result Python/TypeScript parity, walk-forward timestamp isolation, squad and matchup navigation, export length, and the public GRID license boundary.
 
-# Frontend typecheck, golden parity, execute arithmetic and playback, tab switching, route A/B comparison and first-click pick, timeout check-off list, Discord 2,000-character limit, scouting pack and escaping, replay labels, event seek and marker lanes, walk-forward, adaptation delta, dossier, map-pool, timeout clock, permalink & license boundary tests (204 tests)
-cd web && npm run typecheck && npm test
+```bash
+.venv/bin/pytest -q
+cd web
+npm run typecheck
+npm test -- --run
+npm audit --omit=dev
+```
+
+To rebuild the zero-login demo from the repository root:
+
+```bash
+.venv/bin/python -m engine.export_demo
+cd web
+npm run build
+npm run build:pages
 ```
 
 ---
 
 ## Documentation & JetBrains Workflow
+
+- **[JUDGE.md](JUDGE.md)** · Open the featured Self-Scout matchup and follow the coach calls.
+- **[AI_SHOWCASE.md](AI_SHOWCASE.md)** · Reproduce the v1.5.0 verification loop using the shared JetBrains project.
 
 - **[`docs_dev/METHODOLOGY.md`](docs_dev/METHODOLOGY.md)** — Statistical formulas, GRID caveat handling, Op+Utility sync algorithm, and walk-forward validation design.
 - **[`docs_dev/JETBRAINS_AI_WORKFLOW.md`](docs_dev/JETBRAINS_AI_WORKFLOW.md)** — **Bonus Prize (*Best AI-Powered Workflow Story*)**: how JetBrains Air, `.idea/` run configurations, and agentic verification loops built CounterCall and caught real production bugs.

@@ -28,7 +28,7 @@ from engine.synthetic import build_synthetic_db
 app = FastAPI(
     title="CounterCall API",
     description="VALORANT Operator Profiler, Utility-to-Op Sync, Tactical Timeout Mode & Execute Stress-Test Engine for Cloud9 Coaches",
-    version="1.4.0",
+    version="1.5.0",
 )
 
 app.add_middleware(
@@ -55,7 +55,7 @@ async def disable_api_caching(request: Request, call_next):
 def resolve_db_path() -> str:
     mode = os.environ.get("COUNTERCALL_MODE", "auto").lower()
     real_path = default_cache_path()
-    syn_path = pathlib.Path(__file__).resolve().parent.parent / ".cache" / "synthetic_demo.sqlite"
+    syn_path = pathlib.Path(__file__).resolve().parent.parent / ".cache" / "synthetic_demo_v15.sqlite"
 
     if mode == "synthetic":
         if not syn_path.exists():

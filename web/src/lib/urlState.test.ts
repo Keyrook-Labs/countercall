@@ -10,7 +10,7 @@ import {
   type ViewState,
 } from './urlState';
 
-const FULL: ViewState = { team: 'SYN-AUR', map: 'lotus', side: 'attacker', bucket: 'eco' };
+const FULL: ViewState = { ...EMPTY_VIEW, team: 'SYN-AUR', map: 'lotus', side: 'attacker', bucket: 'eco' };
 
 describe('view permalink round-trip', () => {
   it('serializes and parses back to the same state', () => {
@@ -33,7 +33,7 @@ describe('view permalink round-trip', () => {
   });
 
   it('normalizes case and side aliases', () => {
-    expect(parseViewSearch('?map=Split&bucket=ECO&side=ATK')).toEqual({ team: null, map: 'split', side: 'attacker', bucket: 'eco' });
+    expect(parseViewSearch('?map=Split&bucket=ECO&side=ATK')).toEqual({ ...EMPTY_VIEW, map: 'split', side: 'attacker', bucket: 'eco' });
     expect(parseViewSearch('side=def').side).toBe('defender');
     expect(parseViewSearch('bucket=half-force').bucket).toBe('half_force');
   });
@@ -60,7 +60,7 @@ describe('view permalink sanitization', () => {
   });
 
   it('never emits values that fail sanitization', () => {
-    expect(buildViewSearch({ team: 'a b', map: 'Split', side: 'attacker', bucket: 'nope' })).toBe('?map=split&side=attacker');
+    expect(buildViewSearch({ ...EMPTY_VIEW, team: 'a b', map: 'Split', side: 'attacker', bucket: 'nope' })).toBe('?map=split&side=attacker');
   });
 });
 

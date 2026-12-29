@@ -7,6 +7,7 @@ import {
   fetchMapPool,
   fetchMatchup,
   fetchOverview,
+  fetchOwnMapReports,
   fetchReport,
   fetchTeamMaps,
   fetchTeams,
@@ -30,6 +31,7 @@ import { MapPoolMatrix, MapPoolStrip } from './components/MapPool';
 import { MethodologyDrawer } from './components/MethodologyDrawer';
 import { RoundClock, type ReplaySpeed } from './components/RoundClock';
 import { ScoutPanel, type MatchupStatus } from './components/ScoutPanel';
+import { SelfScoutView } from './components/SelfScoutView';
 import { TacticalMap, type MapLayer, type MapSim } from './components/TacticalMap';
 import { TimeoutPanel } from './components/TimeoutPanel';
 import { useTimeoutClock } from './components/TimeoutClock';
@@ -48,6 +50,7 @@ import {
   type RoutePlan,
 } from './lib/routeCompare';
 import { buildScoutingPack, type PinnedComparison, type ScoutingPack } from './lib/scoutingPack';
+import { matchupDelta, pickOwnTeam, selfScoutAudit } from './lib/selfScout';
 import { buildCadence } from './lib/timeoutCadence';
 import type { TimeoutPhaseKey } from './lib/timeoutClock';
 import { buildViewLink, buildViewPath, parseViewSearch, resolveKnown, type ViewState } from './lib/urlState';
@@ -63,15 +66,16 @@ import type {
   WilsonCI,
 } from './types';
 
-type Mode = 'scout' | 'timeout' | 'execute';
+type Mode = 'scout' | 'self-scout' | 'timeout' | 'execute';
 type Side = 'defender' | 'attacker';
 type Waypoints = [number, number][];
 
-/** The matchday journey: pre-match read, live timeout, route prep, printed brief (step 04). */
+/** The matchday journey from pre-match reads to timeout calls, route prep and print. */
 const JOURNEY: { id: Mode; num: string; label: string; hint: string }[] = [
   { id: 'scout', num: '01', label: 'Scout', hint: 'Pre-match' },
-  { id: 'timeout', num: '02', label: '60s Timeout', hint: 'Live call' },
-  { id: 'execute', num: '03', label: 'Execute Lab', hint: 'Stress-test' },
+  { id: 'self-scout', num: '02', label: 'Self-Scout', hint: 'Audit our habits' },
+  { id: 'timeout', num: '03', label: '60s Timeout', hint: 'Live call' },
+  { id: 'execute', num: '04', label: 'Execute Lab', hint: 'Stress-test' },
 ];
 const SQUAD_STORAGE_KEY = 'countercall.squad';
 const LINK_LABELS: Record<CopyState, string> = { idle: 'Copy view link', copied: 'Copied', failed: 'Copy failed' };
@@ -144,7 +148,7 @@ export function App() {
     report: TeamMapReport | null;
   } | null>(null);
 
-  const [mode, setMode] = useState<Mode>(() => (initialView.current.bucket ? 'timeout' : 'scout'));
+  const [mode, setMode] = useState<Mode>(() => initialView.current.view ?? (initialView.current.bucket ? 'timeout' : 'scout'));
   const [layers, setLayers] = useState<Record<MapLayer, boolean>>({ operators: true, sync: true, utilities: false });
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [focusCallout, setFocusCallout] = useState<string | null>(null);
@@ -197,8 +201,9 @@ export function App() {
         setTeams(tlist);
         setBenchmark(bm);
         const d = pickDefaultTeams(tlist, readStoredSquad());
-        setSquadId(d.squadId);
-        setVsOn(!!d.squadId);
+        const linkedSquad = resolveKnown(initialView.current.own, tlist.map((t) => t.teamId)) ?? d.squadId;
+        setSquadId(linkedSquad);
+        setVsOn(!!linkedSquad);
         const scout = resolveKnown(initialView.current.team, tlist.map((t) => t.teamId)) ?? d.scoutId;
         if (scout) setScoutId(scout);
         setBoot('ready');
@@ -362,6 +367,30 @@ export function App() {
   const crossing = useMemo(() => crossingState(contacts, sim.t), [contacts, sim.t]);
 
   const ourSide: Side = side === 'defender' ? 'attacker' : 'defender';
+  const ownId = pickOwnTeam(teams, { squadId, scoutedId: scoutId });
+  const ownMapKey = mapsReady && ownId ? `${ownId}|${selectedMap}` : '';
+  const [ownMapState, setOwnMapState] = useState<{
+    key: string;
+    reports: Awaited<ReturnType<typeof fetchOwnMapReports>>;
+  } | null>(null);
+  useEffect(() => {
+    if (!ownMapKey || !ownId) return;
+    const ctrl = new AbortController();
+    fetchOwnMapReports(ownId, selectedMap, ctrl.signal)
+      .then((reports) => {
+        if (!ctrl.signal.aborted) setOwnMapState({ key: ownMapKey, reports });
+      })
+      .catch(ignoreAbort);
+    return () => ctrl.abort();
+  }, [ownMapKey, ownId, selectedMap]);
+  const ownReports = ownMapState?.key === ownMapKey ? ownMapState.reports : null;
+  const ownReport = ownReports?.[ourSide] ?? null;
+  const ownAudit = useMemo(() => ownReport?.habitLedger ? selfScoutAudit(ownReport) : null, [ownReport]);
+  const delta = useMemo(() => {
+    if (!ownAudit || !ownReport || !report?.habitLedger || ownId === scoutId || !report.sample.roundsCount) return null;
+    return matchupDelta(ownReport, report);
+  }, [ownAudit, ownReport, report, ownId, scoutId]);
+
   const matchupKey = vsId && report ? `${vsId}|${currentKey}` : '';
   useEffect(() => {
     if (!matchupKey || !vsId) return;
@@ -462,10 +491,13 @@ export function App() {
   /** The open report plus the other side of the same map. */
   const buildPack = async (): Promise<ScoutingPack> => {
     if (!report) throw new Error('No report loaded');
-    const otherReport = await fetchReport(report.team.teamId, report.map.key, side === 'defender' ? 'attacker' : 'defender', 35);
+    const [otherReport, squadReports] = await Promise.all([
+      fetchReport(report.team.teamId, report.map.key, ourSide, 35),
+      ownReports ?? (ownId ? fetchOwnMapReports(ownId, report.map.key) : null),
+    ]);
     return buildScoutingPack({
       team: report.team,
-      vsTeam: vsId ? squadTeam : null,
+      vsTeam: ownId !== scoutId ? teamById(ownId) : null,
       mapKey: report.map.key,
       defense: side === 'defender' ? report : otherReport,
       attack: side === 'attacker' ? report : otherReport,
@@ -473,6 +505,7 @@ export function App() {
       isSynthetic: isDemo,
       comparison: pinnedComparison,
       calloutLog,
+      ownWatches: Object.values(squadReports ?? {}).flatMap((rep) => rep?.habitLedger ? [selfScoutAudit(rep)] : []),
     });
   };
 
@@ -481,6 +514,8 @@ export function App() {
     map: selectedMap || null,
     side,
     bucket: mode === 'timeout' ? timeoutKey : null,
+    view: mode === 'self-scout' || mode === 'execute' ? mode : null,
+    own: squadId ?? (mode === 'self-scout' ? ownId : null),
   };
   const viewReady = boot === 'ready' && !!scoutId && mapsReady;
   useEffect(() => {
@@ -488,7 +523,7 @@ export function App() {
     const next = buildViewPath(window.location, view);
     const cur = window.location.pathname + window.location.search + window.location.hash;
     if (next !== cur) window.history.replaceState(window.history.state, '', next);
-  }, [viewReady, view.team, view.map, view.side, view.bucket, hash]);
+  }, [viewReady, view.team, view.map, view.side, view.bucket, view.view, view.own, hash]);
 
   const handleCopyLink = () => {
     void linkFeedback.current?.copy(buildViewLink(window.location, view), writeClipboard);
@@ -497,7 +532,8 @@ export function App() {
   const openDossier = () => {
     if (!scoutId) return;
     const ordered = pool?.maps.map((m) => m.map) ?? teamMapsState?.maps.map((m) => m.map) ?? [];
-    window.location.hash = buildDossierHash({ teamId: scoutId, maps: dossierMaps(selectedMap, ordered), vsTeamId: vsId });
+    const dossierSquad = mode === 'self-scout' ? (ownId === scoutId ? null : ownId) : vsId;
+    window.location.hash = buildDossierHash({ teamId: scoutId, maps: dossierMaps(selectedMap, ordered), vsTeamId: dossierSquad });
   };
 
   const closeDossier = () => {
@@ -506,7 +542,7 @@ export function App() {
   };
 
   const copyText = (): string | null =>
-    report ? coachBriefMarkdown(report, { mode, timeoutKey, stress: stressResult, synthetic: isDemo, calloutLog }) : null;
+    report ? coachBriefMarkdown(report, { mode, timeoutKey, stress: stressResult, synthetic: isDemo, calloutLog, ownAudit, delta }) : null;
 
   const handleCopy = () => {
     const text = copyText();
@@ -584,6 +620,7 @@ export function App() {
         isDemo={isDemo}
         comparison={pinnedComparison}
         calloutLog={calloutLog}
+        ownTeamId={dossierParams.vsTeamId ?? ownId}
         onBack={closeDossier}
       />
     );
@@ -603,8 +640,40 @@ export function App() {
       }
     : null;
 
+  const journey = (
+    <nav className="journey" aria-label="Matchday workflow">
+      <div className="journey-tabs" role="tablist" aria-label="Matchday workflow steps">
+        {JOURNEY.map((step, i) => (
+          <button
+            key={step.id}
+            type="button"
+            role="tab"
+            className={`step ${JOURNEY.findIndex((x) => x.id === mode) > i ? 'is-done' : ''}`}
+            aria-selected={mode === step.id}
+            onClick={() => changeMode(step.id)}
+          >
+            <span className="step-num num">{step.num}</span>
+            <span className="step-text">
+              <b>{step.label}</b>
+              <small>{step.hint}</small>
+            </span>
+          </button>
+        ))}
+      </div>
+      <button type="button" className="step step-link" onClick={openDossier} title="Open the printable A4 dossier">
+        <span className="step-num num">05</span>
+        <span className="step-text">
+          <b>
+            Dossier <ArrowUpRight size={12} aria-hidden="true" />
+          </b>
+          <small>A4 print</small>
+        </span>
+      </button>
+    </nav>
+  );
+
   return (
-    <div className="app">
+    <div className={mode === 'self-scout' ? 'app app-self-scout' : 'app'}>
       <header className="topbar">
         <div className="brand">
           <BrandMark />
@@ -619,7 +688,7 @@ export function App() {
           aria-keyshortcuts="Meta+K Control+K"
           aria-label="Change scouted team"
         >
-          <span className="team-trigger-k">Scouting</span>
+          <span className="team-trigger-k">{mode === 'self-scout' ? 'Opponent' : 'Scouting'}</span>
           <b>{scoutTeam ? shortTeam(scoutTeam.name) : 'Pick a team'}</b>
           <kbd>⌘K</kbd>
         </button>
@@ -630,7 +699,7 @@ export function App() {
           <LayoutGrid size={14} /> Pool
         </button>
 
-        <div className="seg" role="group" aria-label="Side">
+        <div className="seg" role="group" aria-label={mode === 'self-scout' ? 'Opponent side' : 'Side'}>
           <button type="button" aria-pressed={side === 'defender'} onClick={() => setSide('defender')} aria-keyshortcuts="D">
             DEF
           </button>
@@ -639,7 +708,7 @@ export function App() {
           </button>
         </div>
 
-        <div className="vs-toggle">
+        {mode !== 'self-scout' && <div className="vs-toggle">
           <button
             type="button"
             className="vs-main"
@@ -652,7 +721,7 @@ export function App() {
           <button type="button" className="vs-edit" aria-label="Change squad" onClick={() => setPalette('squad')}>
             <ChevronDown size={14} />
           </button>
-        </div>
+        </div>}
 
         <button type="button" className="btn btn-quiet" onClick={() => setMethodOpen(true)}>
           <BookOpen size={14} /> Methodology
@@ -662,6 +731,29 @@ export function App() {
         </button>
       </header>
 
+      {mode === 'self-scout' ? (
+        <main className="self-workbench">
+          {journey}
+          <SelfScoutView
+            audit={ownAudit}
+            delta={delta}
+            mapName={report?.map.name ?? selectedMap}
+            ownTeam={teamById(ownId)}
+            opponent={scoutTeam}
+            ownSide={ourSide}
+            loading={!!ownId && !!ownMapKey && ownReports === null}
+            unavailable={!!ownReport?.sample.roundsCount && !ownReport.habitLedger}
+            onChooseSquad={() => setPalette('squad')}
+            onChooseOpponent={() => setPalette('scout')}
+            onCopy={handleCopy}
+            onCopyLink={handleCopyLink}
+            copyLabel={COPY_LABELS[copyState]}
+            linkLabel={LINK_LABELS[linkState]}
+            canCopy={!!report && (!ownMapKey || !!ownReports)}
+            onBuildPack={buildPack}
+          />
+        </main>
+      ) : (
       <main className="stage">
         <section className="stage-map" aria-label="Tactical map">
           {report ? (
@@ -736,7 +828,7 @@ export function App() {
                       type="button"
                       className={`btn btn-quiet copy-btn is-${copyState}`}
                       onClick={handleCopy}
-                      disabled={!report}
+                      disabled={!report || (!!ownMapKey && !ownReports)}
                       title="Copy a Discord-ready coach brief (markdown)"
                       aria-live="polite"
                     >
@@ -746,7 +838,7 @@ export function App() {
                       type="button"
                       className={`btn btn-quiet copy-btn is-${linkState}`}
                       onClick={handleCopyLink}
-                      title="Copy a link to this exact team, map, side and timeout bucket"
+                      title="Copy a link to this team, map, side and workbench view"
                       aria-live="polite"
                     >
                       {linkState === 'copied' ? <Check size={14} /> : <Link2 size={14} />} {LINK_LABELS[linkState]}
@@ -791,35 +883,7 @@ export function App() {
                 </dl>
               </header>
 
-              <nav className="journey" aria-label="Matchday workflow">
-                <div className="journey-tabs" role="tablist" aria-label="Matchday workflow steps">
-                  {JOURNEY.map((step, i) => (
-                    <button
-                      key={step.id}
-                      type="button"
-                      role="tab"
-                      className={`step ${JOURNEY.findIndex((x) => x.id === mode) > i ? 'is-done' : ''}`}
-                      aria-selected={mode === step.id}
-                      onClick={() => changeMode(step.id)}
-                    >
-                      <span className="step-num num">{step.num}</span>
-                      <span className="step-text">
-                        <b>{step.label}</b>
-                        <small>{step.hint}</small>
-                      </span>
-                    </button>
-                  ))}
-                </div>
-                <button type="button" className="step step-link" onClick={openDossier} title="Open the printable A4 dossier">
-                  <span className="step-num num">04</span>
-                  <span className="step-text">
-                    <b>
-                      Dossier <ArrowUpRight size={12} aria-hidden="true" />
-                    </b>
-                    <small>A4 print</small>
-                  </span>
-                </button>
-              </nav>
+              {journey}
 
               {mode === 'scout' && (
                 <ScoutPanel
@@ -882,6 +946,8 @@ export function App() {
               )}
             </>
           ) : (
+            <>
+            {journey}
             <div className="pane-empty">
               {reportStatus === 'unavailable' && scoutTeam && (
                 <>
@@ -897,14 +963,16 @@ export function App() {
               )}
               {reportStatus === 'loading' && <p className="muted">Loading report…</p>}
             </div>
+            </>
           )}
           <footer className="pane-foot">
             CounterCall · Cloud9 × JetBrains Sky's The Limit 2026 · CounterCall isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games and VALORANT are trademarks of Riot Games, Inc.
           </footer>
         </section>
       </main>
+      )}
 
-      <RoundClock
+      {mode !== 'self-scout' && <RoundClock
         operatorSpots={report?.operatorSpots ?? []}
         pairedSyncs={report?.pairedUtilitySyncs ?? []}
         focusCallout={focusCallout}
@@ -940,7 +1008,7 @@ export function App() {
               })
             : []
         }
-      />
+      />}
 
       <CommandPalette
         open={palette !== null}

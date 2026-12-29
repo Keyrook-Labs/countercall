@@ -7,13 +7,14 @@ import { reportKey } from '../api';
 import { wfForTag, wfScore, type TimeoutLevel } from '../brief';
 import { composeDossier, contactWindow, roundsSeen, sniperShare, type DossierPage, type DossierSide } from '../dossier';
 import { ciRange, ciText, money, pct, plural, shortTeam, sideShort, titleCase, wilson } from '../format';
-import type { CounterCard, LeagueBenchmark, TeamMapReport } from '../types';
+import type { CounterCard, LeagueBenchmark, SelfScoutAudit, TeamMapReport } from '../types';
 import { NEEDS_SERIES, oneSeriesNote, perchShare, trendLabel, type HalfRead, type PerchCall } from './adaptation';
 import { PAIR_RULE, ANCHOR_RULE, anchorText } from './anchors';
 import { calledIn, calledStamp, phaseLabel, type CalloutLog } from './calloutLog';
 import { bestPick, type WfRow } from './calibration';
 import { escapeMd } from './markdown';
 import type { HazardChange, RouteComparison, RouteScore } from './routeCompare';
+import { ownWatchMarkdown } from './selfScout';
 
 export { escapeMd };
 
@@ -38,6 +39,7 @@ export interface ScoutingPackInput {
   comparison?: PinnedComparison | null;
   /** Callouts checked off in the 60s timeout. Only this team and map's entries are listed. */
   calloutLog?: CalloutLog;
+  ownWatches?: SelfScoutAudit[];
 }
 
 export interface ScoutingPack {
@@ -402,6 +404,7 @@ export function buildScoutingPack(input: ScoutingPackInput): ScoutingPack {
     pinned && pinned.teamId === team.teamId && pinned.mapKey.toLowerCase() === mapKey.toLowerCase() ? pinned : null;
 
   const called = calledInTimeout(input);
+  const ownWatch = ownWatchMarkdown((input.ownWatches ?? []).filter((audit) => audit.map === mapKey.toLowerCase()), '##');
 
   const sections: string[][] = [
     [
@@ -410,6 +413,7 @@ export function buildScoutingPack(input: ScoutingPackInput): ScoutingPack {
       ...(dossier.vsTeamName ? ['', md`Prep for ${dossier.vsTeamName}.`] : []),
     ],
     overview(page, input),
+    ...(ownWatch.length ? [ownWatch] : []),
     walkForward(page, dossier.league),
     adaptationDelta(page),
     operatorHazards(page),

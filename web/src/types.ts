@@ -30,6 +30,8 @@ export interface TeamItem {
   opRate: number;
   roundWinRate: number;
   isCloud9: boolean;
+  /** Cloud9 or Cloud9 GC, or their invented stand-in in the synthetic league. */
+  isOwnSquad?: boolean;
 }
 
 export interface TeamMapItem {
@@ -130,6 +132,10 @@ export interface PairedUtilitySync {
   du: number;
   dv: number;
   anchors?: AnchorMix;
+  sampleRounds?: number;
+  sampleWeapon?: 'operator' | 'sniper';
+  laterSeries?: number;
+  laterRepeats?: number;
 }
 
 export interface UtilitySpot {
@@ -371,6 +377,7 @@ export interface TeamMapReport {
     medianPlantTime: number | null;
   };
   timeoutBuckets?: Record<string, TimeoutBucket>;
+  habitLedger?: HabitLedger;
   validation: {
     operatorWalkForward: WalkForwardResult;
     utilityWalkForward: WalkForwardResult;
@@ -417,6 +424,7 @@ export interface LeagueBenchmark {
   mapMeta?: MapMetaRow[];
   operatorSpotRepeatability: Repeatability;
   openingUtilityRepeatability: Repeatability;
+  habitValidation?: HabitValidation;
 }
 
 export interface MapPoolSide {
@@ -454,4 +462,163 @@ export interface MapPoolResponse {
   source: 'live' | 'bundle' | 'derived';
   maps: MapPoolEntry[];
   honesty?: string;
+}
+
+/* ---------- Self-Scout (engine/selfscout.py) ---------- */
+
+/** Counts behind one repeated habit (engine/analytics.py:_habit_ledger). */
+export interface HabitLedgerEntry {
+  /** An Operator perch, or an opening cast from one callout. */
+  kind: 'op' | 'cast';
+  rounds: number;
+  seriesSeen: number;
+  /** Series after the first that showed it, and how many of those showed it again. */
+  laterSeries: number;
+  laterRepeats: number;
+  leagueRounds: number;
+  leagueOpportunities: number;
+  /** Bühlmann–Straub K in rounds; null when teams cannot be told apart. */
+  priorStrength: number | null;
+  callout: string;
+  agent: string | null;
+  ability: string | null;
+  abilityLabel: string | null;
+  category: string | null;
+  isPlaceable: boolean;
+  aimCoherence: number | null;
+  /** Recorded directions behind `aimCoherence`. */
+  aimN: number;
+  medianT: number | null;
+  p25T: number | null;
+  p75T: number | null;
+  /** Round numbers it showed on at least twice. */
+  roundNums: number[];
+  /** Mean cast origin; absent for Operator perches. */
+  u?: number;
+  v?: number;
+}
+
+export interface HabitLedger {
+  /** Operator rounds, and series with any. */
+  opOpportunities: number;
+  opSeries: number;
+  /** All rounds, and series. */
+  castOpportunities: number;
+  castSeries: number;
+  habits: HabitLedgerEntry[];
+}
+
+export type HabitKind = 'OP_PERCH' | 'SETUP' | 'UTILITY';
+
+export interface SelfScoutHabit {
+  id: string;
+  kind: HabitKind;
+  name: string;
+  callout: string;
+  agent: string | null;
+  ability: string | null;
+  abilityLabel: string | null;
+  category: string | null;
+  rounds: number;
+  opportunities: number;
+  ci: WilsonCI;
+  seriesSeen: number;
+  seriesTotal: number;
+  laterRepeats: number;
+  laterSeries: number;
+  /** Next-series predictability: team share blended with the league rate. */
+  score: number;
+  teamWeight: number;
+  leagueRate: number;
+  aimCoherence: number | null;
+  aimN: number;
+  medianT: number | null;
+  p25T: number | null;
+  p75T: number | null;
+  roundNums: number[];
+  readable: boolean;
+  flag: string | null;
+  u: number | null;
+  v: number | null;
+  adjustment: string;
+  shortAdjustment: string;
+  evidence: string;
+}
+
+export interface SelfScoutAudit {
+  team: TeamMapReport['team'];
+  map: string;
+  mapName: string;
+  side: string;
+  rounds: number;
+  seriesCount: number;
+  habits: SelfScoutHabit[];
+  readableCount: number;
+  verdict: 'READABLE' | 'MIXED' | 'THIN_SAMPLE';
+  headline: string;
+  /** Held-out record of the walk-forward predictor against this team. */
+  opponentRead: string;
+  /** Lines of the "Our own predictability watch" box. */
+  watch: string[];
+}
+
+export interface OpGap {
+  ours: WilsonCI;
+  theirs: WilsonCI;
+  diff: { diff: number; low: number; high: number };
+  verdict: 'WE_BUY_MORE' | 'THEY_BUY_MORE' | 'NO_CLEAR_GAP' | 'NO_SAMPLE';
+  summary: string;
+}
+
+export interface OpeningClash {
+  ours: SelfScoutHabit | null;
+  theirs: SelfScoutHabit | null;
+  /** Our median cast minus theirs. */
+  deltaSec: number | null;
+  verdict: 'CLASH' | 'THEIRS_FIRST' | 'OURS_FIRST' | 'NO_SAMPLE';
+  summary: string;
+}
+
+export interface MatchupCall {
+  rank: number;
+  kind: 'EXPLOIT' | 'DENY_SYNC' | 'BREAK_OWN';
+  title: string;
+  action: string;
+  evidence: string;
+  callout: string | null;
+  u: number | null;
+  v: number | null;
+}
+
+export interface MatchupDelta {
+  map: string;
+  mapName: string;
+  ourSide: string;
+  theirSide: string;
+  ourTeam: TeamMapReport['team'];
+  theirTeam: TeamMapReport['team'];
+  ourRounds: number;
+  theirRounds: number;
+  /** Their half against ours. */
+  opRate: OpGap;
+  /** Like for like: their buy rate on our side. */
+  sameSide: OpGap | null;
+  opPerch: { ours: SelfScoutHabit | null; theirs: SelfScoutHabit | null };
+  opening: OpeningClash;
+  calls: MatchupCall[];
+}
+
+/** Held-out record of the READABLE flag (engine/analytics.py:compute_habit_validation). */
+export interface FlagRecord {
+  cases: number;
+  cameBack: number;
+  cameBackCI: WilsonCI;
+  nextRate: number;
+}
+
+export interface HabitValidation {
+  bar: number;
+  operator: { flagged: FlagRecord; rest: FlagRecord; brier: Record<string, number> };
+  utility: { flagged: FlagRecord; rest: FlagRecord; brier: Record<string, number> };
+  all: { flagged: FlagRecord; rest: FlagRecord };
 }

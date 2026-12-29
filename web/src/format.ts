@@ -3,7 +3,14 @@ import type { WilsonCI } from './types';
 const Z95 = 1.959963984540054;
 
 function round4(x: number): number {
-  return Math.round(x * 10000) / 10000;
+  // Python rounds an exact tie to even. The only binary-exact half steps at
+  // four decimal places are odd multiples of 1/32.
+  const steps = Math.abs(x) * 32;
+  if (Number.isInteger(steps) && steps % 2 === 1) {
+    const lower = Math.floor(Math.abs(x) * 10000);
+    return Math.sign(x) * (lower + lower % 2) / 10000;
+  }
+  return Number(x.toFixed(4)) || 0;
 }
 
 /** Unrounded Wilson score interval. */

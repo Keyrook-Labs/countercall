@@ -5,7 +5,7 @@ import { adaptation, type Adaptation } from './lib/adaptation';
 import { contactCount, isMixed } from './lib/anchors';
 import { leagueRows, notScoredReason, teamRows, type WfRow } from './lib/calibration';
 import { DISCORD_LIMIT, fitLines } from './lib/discord';
-import { buildViewSearch } from './lib/urlState';
+import { EMPTY_VIEW, buildViewSearch } from './lib/urlState';
 import type { LeagueBenchmark, SniperHolder, TeamItem, TeamMapReport, WilsonCI } from './types';
 
 export const SYNTHETIC_WATERMARK = 'SYNTHETIC DEMO · NOT REAL MATCH DATA';
@@ -45,7 +45,7 @@ export function buildDossierHash(p: DossierParams): string {
 
 /** Absolute link that reopens this dossier; its workbench view points at the same team and first map. */
 export function buildDossierLink(loc: { origin: string; pathname: string }, p: DossierParams): string {
-  const view = buildViewSearch({ team: p.teamId, map: p.maps[0] ?? null, side: null, bucket: null });
+  const view = buildViewSearch({ ...EMPTY_VIEW, team: p.teamId, map: p.maps[0] ?? null, own: p.vsTeamId });
   return `${loc.origin}${loc.pathname}${view}${buildDossierHash(p)}`;
 }
 

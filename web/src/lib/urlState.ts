@@ -13,9 +13,11 @@ export interface ViewState {
   side: ViewSide | null;
   /** Timeout bucket. Present only when the view is in Tactical Timeout mode. */
   bucket: string | null;
+  view: 'self-scout' | 'execute' | null;
+  own: string | null;
 }
 
-export const EMPTY_VIEW: ViewState = { team: null, map: null, side: null, bucket: null };
+export const EMPTY_VIEW: ViewState = { team: null, map: null, side: null, bucket: null, view: null, own: null };
 
 const TEAM_RE = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/;
 const MAP_RE = /^[a-z][a-z0-9_-]{0,31}$/;
@@ -46,12 +48,18 @@ export function sanitizeMap(raw: string | null | undefined): string | null {
 }
 
 export function sanitizeSide(raw: string | null | undefined): ViewSide | null {
-  return SIDE_ALIASES[(raw ?? '').trim().toLowerCase()] ?? null;
+  const key = (raw ?? '').trim().toLowerCase();
+  return Object.prototype.hasOwnProperty.call(SIDE_ALIASES, key) ? SIDE_ALIASES[key] : null;
 }
 
 export function sanitizeBucket(raw: string | null | undefined): string | null {
   const v = (raw ?? '').trim().toLowerCase().replace(/-/g, '_');
   return BUCKET_KEYS.has(v) ? v : null;
+}
+
+function sanitizeView(raw: string): ViewState['view'] {
+  const value = raw.trim().toLowerCase();
+  return value === 'self-scout' || value === 'execute' ? value : null;
 }
 
 /** Parse `location.search` (with or without the leading `?`). Never throws. */
@@ -67,6 +75,8 @@ export function parseViewSearch(search: string | null | undefined): ViewState {
     map: sanitizeMap(first(q, 'map')),
     side: sanitizeSide(first(q, 'side')),
     bucket: sanitizeBucket(first(q, 'bucket')),
+    view: sanitizeView(first(q, 'view')),
+    own: sanitizeTeam(first(q, 'own')),
   };
 }
 
@@ -77,7 +87,7 @@ export function resolveKnown(requested: string | null, known: readonly string[])
   return known.find((k) => k === requested) ?? known.find((k) => k.toLowerCase() === lower) ?? null;
 }
 
-const VIEW_KEYS = ['team', 'map', 'side', 'bucket'] as const;
+const VIEW_KEYS = ['team', 'map', 'side', 'bucket', 'view', 'own'] as const;
 
 /**
  * Build the query string for a view. Unrelated query params already on the URL are kept,
@@ -91,6 +101,8 @@ export function buildViewSearch(view: ViewState, existingSearch = ''): string {
     map: sanitizeMap(view.map),
     side: sanitizeSide(view.side),
     bucket: sanitizeBucket(view.bucket),
+    view: sanitizeView(view.view ?? ''),
+    own: sanitizeTeam(view.own),
   };
   for (const k of VIEW_KEYS) {
     const v = clean[k];

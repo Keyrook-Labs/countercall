@@ -1,12 +1,12 @@
 {
   "name": "countercall-web",
   "private": true,
-  "version": "1.4.0",
+  "version": "1.5.0",
   "type": "module",
   "scripts": {
     "dev": "vite --port 5173",
     "build": "vite build",
-    "build:pages": "VITE_STATIC_DEMO=1 vite build --base=./ --outDir=../docs",
+    "build:pages": "VITE_STATIC_DEMO=1 vite build --base=./ --outDir=../docs --emptyOutDir",
     "preview": "vite preview --port 4173",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
