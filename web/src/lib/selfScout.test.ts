@@ -6,7 +6,7 @@ import bundle from '../data/synthetic-bundle.json';
 import { wilson } from '../format';
 import type { TeamMapReport } from '../types';
 import { buildScoutingPack } from './scoutingPack';
-import { habitPredictability, isReadable, matchupDelta, ownWatchMarkdown, pickOwnTeam, selfScoutAudit } from './selfScout';
+import { evidenceReplayPool, habitPredictability, isReadable, matchupDelta, ownWatchMarkdown, pickOwnTeam, selfScoutAudit } from './selfScout';
 
 const BUNDLE = bundle as unknown as SyntheticBundle;
 const { reports } = BUNDLE;
@@ -25,6 +25,29 @@ describe('Python and TypeScript Self-Scout parity', () => {
     }
     expect(selfScoutAudit(ours)).toEqual(audit);
     expect(matchupDelta(ours, reports[opponent], sameSide ? reports[sameSide] : null)).toEqual(matchup);
+  });
+
+  it('keeps exact game, round, anchor and seek data for the featured clip', () => {
+    const report = reports['SYN-GC|lotus|defender'];
+    const habit = selfScoutAudit(report).habits.find((h) => h.id === 'op|C Bend')!;
+    expect(habit.evidenceRounds).toHaveLength(3);
+    expect(new Set(habit.evidenceRounds.map((round) => round.seriesTag)).size).toBe(3);
+    const [round] = habit.evidenceRounds;
+    expect(round).toMatchObject({ seriesTag: 'S4', roundNumber: 4, anchorSec: 10.4, seekSec: 8.4, anchorKind: 'contact' });
+    const replay = evidenceReplayPool(report).find((r) => r.id === round.replayId)!;
+    expect(replay).toMatchObject({ seriesId: round.seriesId, gameId: round.gameId, roundNum: 4, side: 'defender' });
+    expect(replay.events).toContainEqual(expect.objectContaining({ t: 10.4, weapon: 'operator', teamId: 'SYN-GC' }));
+  });
+
+  it('keeps the evidence but discards a stale replay ID and clamps seeks before freeze end', () => {
+    const report = structuredClone(reports['SYN-GC|lotus|defender']);
+    const entry = report.habitLedger!.habits.find((h) => h.ability === 'rendezvous' && h.callout === 'C Bend')!;
+    const [round] = entry.evidenceRounds!;
+    round.anchorSec = 1.25;
+    evidenceReplayPool(report).find((r) => r.id === round.replayId)!.gameId = 'synthetic-other-game';
+    const habit = selfScoutAudit(report).habits.find((h) => h.id === 'cast|rendezvous|C Bend')!;
+    expect(habit.evidenceRounds[0]).toEqual({ ...round, replayId: null, seekSec: 0 });
+    expect(habit.evidenceRounds[1].replayId).not.toBeNull();
   });
 });
 

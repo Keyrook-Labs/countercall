@@ -573,6 +573,61 @@ def _timing(times: Sequence[float]) -> dict:
     }
 
 
+def _habit_rounds(
+    rows: Sequence[sqlite3.Row], time_column: str, series_tags: dict, replay_ids: dict
+) -> list[dict]:
+    """Choose up to three timed rounds, favoring playable clips and coverage across recent series."""
+    is_op = time_column == "first_action_t"
+    candidates: dict[tuple, dict] = {}
+    for row in rows:
+        anchor = row[time_column]
+        if anchor is None or not math.isfinite(anchor) or anchor < 0:
+            continue
+        sid, gid, number = row["series_id"], row["game_id"], row["round_num"]
+        tag = series_tags.get(sid)
+        if tag is None:
+            continue
+        key = (sid, gid, number)
+        kind = anchor_source(row["first_action_kind"]) if is_op else "cast"
+        if kind == "fallback":
+            continue
+        link = {
+            "seriesId": sid,
+            "gameId": gid,
+            "seriesTag": f"S{tag}",
+            "roundNumber": number,
+            "anchorSec": float(anchor),
+            "anchorKind": kind,
+            "replayId": replay_ids.get(key),
+        }
+        prior = candidates.get(key)
+        if prior is None or (kind != "contact", anchor) < (prior["anchorKind"] != "contact", prior["anchorSec"]):
+            candidates[key] = link
+
+    # Take one round per series before filling remaining slots from that same pool.
+    ranked = sorted(candidates.values(), key=lambda link: (
+        -series_tags[link["seriesId"]], link["anchorKind"] != "contact",
+        link["roundNumber"], link["gameId"],
+    ))
+    out = []
+    seen = set()
+    for playable in (True, False):
+        pool = [link for link in ranked if (link["replayId"] is not None) == playable]
+        first, rest = [], []
+        for link in pool:
+            (rest if link["seriesId"] in seen else first).append(link)
+            seen.add(link["seriesId"])
+        out.extend(first + rest)
+    return out[:3]
+
+
+def _cast_vector(map_key: str, casts: Sequence[sqlite3.Row]) -> dict:
+    x, y, vx, vy = (sum(c[column] for c in casts) / len(casts) for column in ("x", "y", "vx", "vy"))
+    u, v = world_to_uv(map_key, x, y)
+    du, dv = view_to_uv_delta(map_key, vx, vy, length_cm=1500.0)
+    return {"u": u, "v": v, "du": du, "dv": dv}
+
+
 def _habit_ledger(
     db_path: str,
     team_id: str,
@@ -582,6 +637,7 @@ def _habit_ledger(
     sniper_rows: Sequence[sqlite3.Row],
     cast_rows: Sequence[sqlite3.Row],
     replay_event_rows: Sequence[sqlite3.Row],
+    series_timeline: Sequence[dict],
 ) -> dict:
     """Per-habit counts for one team map-side: how often, in which series, against which league rate.
 
@@ -593,6 +649,26 @@ def _habit_ledger(
     op_rows = [s for s in sniper_rows if s["weapon"] == "operator"]
     opening = [c for c in cast_rows if c["t_round"] <= cutoff_s]
     holder_rounds = {(s["game_id"], s["round_num"], s["player_id"]) for s in op_rows}
+    series_tags = {s["seriesId"]: i for i, s in enumerate(series_timeline, 1)}
+    replay_ids = {}
+    opening_by_cast: dict[tuple, list] = defaultdict(list)
+    for c in opening:
+        key = (c["game_id"], c["round_num"], c["ability"], c["callout"], c["player_name"], round(c["t_round"], 1))
+        opening_by_cast[key].append(c)
+    paired_casts: dict[tuple[str, str], dict[str, dict]] = defaultdict(lambda: defaultdict(dict))
+    for s in op_rows:
+        perch = _sniper_callout(s)
+        if perch is None:
+            continue
+        try:
+            pairs = json.loads(s["paired_utils_json"] or "[]")
+        except json.JSONDecodeError:
+            continue
+        for cast in pairs:
+            ability, callout = cast["ability"], cast["callout"]
+            key = (s["game_id"], s["round_num"], ability, callout, cast.get("player"), cast["t"])
+            for c in opening_by_cast.get(key, []):
+                paired_casts[(ability, callout)][perch][c["id"]] = c
 
     kill_lines: dict[str, list] = defaultdict(list)
     for row in replay_event_rows:
@@ -600,6 +676,8 @@ def _habit_ledger(
             events = json.loads(row["events_json"])
         except json.JSONDecodeError:
             continue
+        if events:
+            replay_ids.setdefault((row["series_id"], row["game_id"], row["round_num"]), row["id"])
         for e in events:
             if (
                 e.get("kind") == "kill"
@@ -610,7 +688,9 @@ def _habit_ledger(
             ):
                 dx, dy = e["vx"] - e["kx"], e["vy"] - e["ky"]
                 if math.hypot(dx, dy) >= 100.0:
-                    kill_lines[nearest_callout(map_key, e["kx"], e["ky"])[0]].append((dx, dy))
+                    kill_lines[nearest_callout(map_key, e["kx"], e["ky"])[0]].append(
+                        {"dx": dx, "dy": dy, "source": "kill", "seriesId": row["series_id"]}
+                    )
 
     ledger: dict[str, Any] = {"habits": []}
     for kind, limit in (("op", LEDGER_OP_HABITS), ("cast", LEDGER_CAST_HABITS)):
@@ -640,11 +720,20 @@ def _habit_ledger(
                 mine = [s for s in op_rows if _sniper_callout(s) == habit]
                 at_rounds = {(s["game_id"], s["round_num"]) for s in mine}
                 views = [
-                    (c["vx"], c["vy"])
+                    {"dx": c["vx"], "dy": c["vy"], "source": "cast", "seriesId": c["series_id"]}
                     for c in cast_rows
                     if c["callout"] == habit and (c["game_id"], c["round_num"], c["player_id"]) in holder_rounds
                 ]
-                coherence, aims = mean_resultant_length(views + kill_lines.get(habit, []))
+                observations = views + kill_lines.get(habit, [])
+                coherence, aims = mean_resultant_length((o["dx"], o["dy"]) for o in observations)
+                positions = [(x, y) for s in mine for x, y in [_sniper_position(s)] if x is not None and y is not None]
+                if positions:
+                    x, y = (sum(axis) / len(positions) for axis in zip(*positions))
+                    entry["u"], entry["v"] = world_to_uv(map_key, x, y)
+                if line := dominant_sightline(observations):
+                    heading = line.pop("heading")
+                    line["du"], line["dv"] = view_to_uv_delta(map_key, math.cos(heading), math.sin(heading), length_cm=1500.0)
+                    entry["sightline"] = line
                 times = [float(s["first_action_t"]) for s in mine if s["first_action_t"] is not None]
                 entry.update(callout=habit, agent=None, ability=None, abilityLabel=None, category=None, isPlaceable=False)
             else:
@@ -657,7 +746,14 @@ def _habit_ledger(
                     key = (c["game_id"], c["round_num"])
                     first_cast[key] = min(float(c["t_round"]), first_cast.get(key, math.inf))
                 times = list(first_cast.values())
-                u, v = world_to_uv(map_key, sum(c["x"] for c in mine) / len(mine), sum(c["y"] for c in mine) / len(mine))
+                pairings = {}
+                for perch, matched in paired_casts.get(habit, {}).items():
+                    casts = list(matched.values())
+                    pairings[perch] = {
+                        **_cast_vector(map_key, casts),
+                        "rounds": len({(c["game_id"], c["round_num"]) for c in casts}),
+                        "evidenceRounds": _habit_rounds(casts, "t_round", series_tags, replay_ids),
+                    }
                 entry.update(
                     callout=callout,
                     agent=mine[0]["agent"],
@@ -665,12 +761,15 @@ def _habit_ledger(
                     abilityLabel=ability_label(ability),
                     category=ability_category(ability),
                     isPlaceable=ability in PLACEABLE_ABILITIES,
-                    u=u,
-                    v=v,
+                    pairedOpenings=pairings,
+                    **_cast_vector(map_key, mine),
                 )
             # Coherence needs two directions: one direction always reads as 1.
             entry.update(aimCoherence=coherence if aims >= 2 else None, aimN=aims, **_timing(times))
             entry["roundNums"] = _common_round_numbers(at_rounds)
+            entry["evidenceRounds"] = _habit_rounds(
+                mine, "first_action_t" if kind == "op" else "t_round", series_tags, replay_ids
+            )
             ledger["habits"].append(entry)
     return ledger
 
@@ -949,6 +1048,8 @@ def build_team_map_report(
     map_key: str,
     side: str = "defender",
     phase_max_t: float = 35.0,
+    *,
+    replay_limit: int = 12,
 ) -> dict:
     """Summarize a team's sniper positions, utility casts, and round tendencies."""
     mkey = map_key.lower()
@@ -990,20 +1091,10 @@ def build_team_map_report(
             (team_id, mkey, *side_filter, phase_max_t),
         ).fetchall()
 
-        replay_rows = conn.execute(
+        replay_event_rows = conn.execute(
             f"""
             SELECT id, series_id, game_id, round_num, opponent_id, side, has_operator, summary, events_json
             FROM round_replays
-            WHERE team_id = ? AND map = ? AND side IN ({placeholders})
-            ORDER BY has_operator DESC, id DESC
-            LIMIT 12
-            """,
-            (team_id, mkey, *side_filter),
-        ).fetchall()
-
-        replay_event_rows = conn.execute(
-            f"""
-            SELECT series_id, events_json FROM round_replays
             WHERE team_id = ? AND map = ? AND side IN ({placeholders})
             ORDER BY series_id, game_id, round_num, id
             """,
@@ -1439,9 +1530,24 @@ def build_team_map_report(
         ),
     }
 
+    habit_ledger = _habit_ledger(
+        db_path, team_id, mkey, side_l, phase_max_t, sniper_rows, cast_rows, replay_event_rows, series_timeline
+    )
+    # Keep the regular replay sample and add the clips cited by the habit ledger.
+    replay_rows = sorted(replay_event_rows, key=lambda rr: (-rr["has_operator"], -rr["id"]))[:replay_limit]
+    included = {rr["id"] for rr in replay_rows}
+    evidence_ids = {
+        link["replayId"]
+        for habit in habit_ledger["habits"]
+        for observation in (habit, *habit.get("pairedOpenings", {}).values())
+        for link in observation["evidenceRounds"]
+        if link["replayId"] is not None
+    }
+    additional = evidence_ids - included
+    evidence_rows = [rr for rr in replay_event_rows if rr["id"] in additional]
     # Prepare compact 2D replays with UV pre-computed for instant Canvas/SVG playback
     replays = []
-    for rr in replay_rows:
+    for rr in (*replay_rows, *evidence_rows):
         evs_raw = json.loads(rr["events_json"])
         evs_uv = []
         for e in evs_raw:
@@ -1461,6 +1567,7 @@ def build_team_map_report(
             {
                 "id": rr["id"],
                 "seriesId": rr["series_id"],
+                "gameId": rr["game_id"],
                 "roundNum": rr["round_num"],
                 "opponent": team_names.get(rr["opponent_id"], rr["opponent_id"]),
                 "side": rr["side"],
@@ -1501,9 +1608,7 @@ def build_team_map_report(
             "medianPlantTime": round(median(plant_times), 1) if plant_times else None,
         },
         "timeoutBuckets": timeout_buckets,
-        "habitLedger": _habit_ledger(
-            db_path, team_id, mkey, side_l, phase_max_t, sniper_rows, cast_rows, replay_event_rows
-        ),
+        "habitLedger": habit_ledger,
         "validation": {
             "operatorWalkForward": op_validation,
             "utilityWalkForward": util_validation,
@@ -1513,7 +1618,8 @@ def build_team_map_report(
                 else "GRID ability supplements provide Cast Origin & Aim Ray at cast time; landing spots are never fabricated."
             ),
         },
-        "replays": replays,
+        "replays": replays[:len(replay_rows)],
+        "evidenceReplays": replays[len(replay_rows):],
     }
 
 

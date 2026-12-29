@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUpRight, BookOpen, Check, ChevronDown, Copy, FileText, LayoutGrid, Link2 } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, BookOpen, Check, ChevronDown, Copy, FileText, LayoutGrid, Link2 } from 'lucide-react';
 import {
   evaluateExecutePlanClient,
   isOpHazard,
@@ -31,7 +31,7 @@ import { MapPoolMatrix, MapPoolStrip } from './components/MapPool';
 import { MethodologyDrawer } from './components/MethodologyDrawer';
 import { RoundClock, type ReplaySpeed } from './components/RoundClock';
 import { ScoutPanel, type MatchupStatus } from './components/ScoutPanel';
-import { SelfScoutView } from './components/SelfScoutView';
+import { SelfScoutView, type EvidenceJump } from './components/SelfScoutView';
 import { TacticalMap, type MapLayer, type MapSim } from './components/TacticalMap';
 import { TimeoutPanel } from './components/TimeoutPanel';
 import { useTimeoutClock } from './components/TimeoutClock';
@@ -50,7 +50,7 @@ import {
   type RoutePlan,
 } from './lib/routeCompare';
 import { buildScoutingPack, type PinnedComparison, type ScoutingPack } from './lib/scoutingPack';
-import { matchupDelta, pickOwnTeam, selfScoutAudit } from './lib/selfScout';
+import { evidenceReplayPool, matchesEvidenceRound, matchupDelta, pickOwnTeam, selfScoutAudit } from './lib/selfScout';
 import { buildCadence } from './lib/timeoutCadence';
 import type { TimeoutPhaseKey } from './lib/timeoutClock';
 import { buildViewLink, buildViewPath, parseViewSearch, resolveKnown, type ViewState } from './lib/urlState';
@@ -169,6 +169,9 @@ export function App() {
 
   const [selectedReplayId, setSelectedReplayId] = useState<number | null>(null);
   const [replayTime, setReplayTime] = useState<number | null>(null);
+  const [evidenceJump, setEvidenceJump] = useState<(EvidenceJump & { scope: string }) | null>(null);
+  const backToSelfScout = useRef<HTMLButtonElement>(null);
+  const evidenceTrigger = useRef<HTMLButtonElement | null>(null);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState<ReplaySpeed>(1);
 
@@ -385,6 +388,8 @@ export function App() {
   }, [ownMapKey, ownId, selectedMap]);
   const ownReports = ownMapState?.key === ownMapKey ? ownMapState.reports : null;
   const ownReport = ownReports?.[ourSide] ?? null;
+  const ownReplays = useMemo(() => ownReport ? evidenceReplayPool(ownReport) : [], [ownReport]);
+  const selfScoutScope = `${currentKey}|${ownId ?? ''}`;
   const ownAudit = useMemo(() => ownReport?.habitLedger ? selfScoutAudit(ownReport) : null, [ownReport]);
   const delta = useMemo(() => {
     if (!ownAudit || !ownReport || !report?.habitLedger || ownId === scoutId || !report.sample.roundsCount) return null;
@@ -415,24 +420,33 @@ export function App() {
     : 'loading';
   const matchup = matchupState?.key === matchupKey ? matchupState.data : null;
 
-  const activeReplay = useMemo(
-    () => (report && selectedReplayId !== null ? report.replays.find((r) => r.id === selectedReplayId) ?? null : null),
-    [report, selectedReplayId]
-  );
+  const evidenceReplay = mode === 'self-scout' && evidenceJump?.scope === selfScoutScope ? evidenceJump : null;
+  const replayReport = evidenceReplay ? ownReport : report;
+  const activeReplay = (evidenceReplay ? ownReplays : report?.replays)?.find((r) => r.id === selectedReplayId) ?? null;
+  const watchingEvidence = !!(evidenceReplay && activeReplay);
+  useEffect(() => {
+    if (watchingEvidence) backToSelfScout.current?.focus();
+    else if (evidenceTrigger.current) {
+      evidenceTrigger.current.focus({ preventScroll: true });
+      evidenceTrigger.current = null;
+    }
+  }, [watchingEvidence]);
+  useEffect(() => setEvidenceJump(null), [selfScoutScope]);
+
   const replayMaxT = useMemo(() => {
     if (!activeReplay || activeReplay.events.length === 0) return 45;
-    return Math.max(25, Math.ceil(Math.max(...activeReplay.events.map((e) => e.t)) + 2));
-  }, [activeReplay]);
+    return Math.max(25, Math.ceil(Math.max(evidenceReplay?.round.anchorSec ?? 0, ...activeReplay.events.map((e) => e.t)) + 2));
+  }, [activeReplay, evidenceReplay]);
   const timeline = useMemo(
     () =>
-      report && activeReplay
+      replayReport && activeReplay
         ? replayTimeline(activeReplay.events, {
-            callouts: report.map.callouts,
-            scoutedTeamId: report.team.teamId,
-            syncs: report.pairedUtilitySyncs,
+            callouts: replayReport.map.callouts,
+            scoutedTeamId: replayReport.team.teamId,
+            syncs: replayReport.pairedUtilitySyncs,
           })
         : [],
-    [report, activeReplay]
+    [replayReport, activeReplay]
   );
   const jumpToEvent = useCallback(
     (eventT: number) => {
@@ -447,8 +461,19 @@ export function App() {
     setSelectedReplayId(id);
     setReplayTime(id !== null ? 0 : null);
     setPlaying(false);
+    setEvidenceJump(null);
     // Selecting a replay while on Timeout or Execute switches back to Scout so live overlays are never masked.
     if (id !== null && mode !== 'scout') setMode('scout');
+  };
+
+  const watchEvidence = (jump: EvidenceJump, trigger: HTMLButtonElement) => {
+    if (!ownReplays.some((replay) => replay.id === jump.replayId && matchesEvidenceRound(replay, jump.round))) return;
+    sim.reset();
+    evidenceTrigger.current = trigger;
+    setEvidenceJump({ ...jump, scope: selfScoutScope });
+    setSelectedReplayId(jump.replayId);
+    setReplayTime(jump.round.seekSec);
+    setPlaying(false);
   };
 
   const changeMode = (m: Mode) => {
@@ -562,6 +587,8 @@ export function App() {
         setPalette(null);
         setPoolOpen(false);
         setMethodOpen(false);
+      } else if (watchingEvidence) {
+        selectReplay(null);
       } else {
         setFocusCallout(null);
         if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
@@ -673,7 +700,7 @@ export function App() {
   );
 
   return (
-    <div className={mode === 'self-scout' ? 'app app-self-scout' : 'app'}>
+    <div className={mode === 'self-scout' && !watchingEvidence ? 'app app-self-scout' : 'app'}>
       <header className="topbar">
         <div className="brand">
           <BrandMark />
@@ -732,12 +759,16 @@ export function App() {
       </header>
 
       {mode === 'self-scout' ? (
-        <main className="self-workbench">
+        <main className="self-workbench" hidden={watchingEvidence}>
           {journey}
           <SelfScoutView
+            key={selfScoutScope}
             audit={ownAudit}
             delta={delta}
-            mapName={report?.map.name ?? selectedMap}
+            map={ownReport?.map ?? report?.map ?? null}
+            mapName={ownReport?.map.name ?? report?.map.name ?? selectedMap}
+            ownReport={ownReport}
+            ownReplays={ownReplays}
             ownTeam={teamById(ownId)}
             opponent={scoutTeam}
             ownSide={ourSide}
@@ -751,6 +782,7 @@ export function App() {
             linkLabel={LINK_LABELS[linkState]}
             canCopy={!!report && (!ownMapKey || !!ownReports)}
             onBuildPack={buildPack}
+            onWatch={watchEvidence}
           />
         </main>
       ) : (
@@ -972,15 +1004,53 @@ export function App() {
       </main>
       )}
 
-      {mode !== 'self-scout' && <RoundClock
+      {watchingEvidence && replayReport && activeReplay && evidenceReplay && (
+        <main className="stage ss-replay-stage" aria-label="Self-Scout round replay">
+          <section className="stage-map" aria-label="Tactical map">
+            <TacticalMap
+              mapKey={replayReport.map.key}
+              mapName={replayReport.map.name}
+              callouts={replayReport.map.callouts}
+              operatorSpots={[]}
+              pairedSyncs={[]}
+              utilitySpots={[]}
+              replayEvents={activeReplay.events}
+              replayTime={replayTime}
+              replayTimeline={timeline}
+              replayTeams={{
+                scoutedId: replayReport.team.teamId,
+                scouted: shortTeam(replayReport.team.name),
+                opponent: shortTeam(activeReplay.opponent),
+              }}
+              onJumpToEvent={jumpToEvent}
+            />
+          </section>
+          <section className="stage-pane ss-replay-pane">
+            <button ref={backToSelfScout} type="button" className="btn btn-quiet ss-back" onClick={() => selectReplay(null)}>
+              <ArrowLeft size={14} aria-hidden="true" /> Back to Self-Scout
+            </button>
+            <div className="ss-label">Our squad · {activeReplay.side === 'defender' ? 'DEF' : 'ATK'}</div>
+            <h1 className="display-32">2D Round Replay</h1>
+            <p className="ss-replay-team">{shortTeam(replayReport.team.name)} · {replayReport.map.name}</p>
+            <div className="ss-replay-evidence">
+              <span className="ss-label num">{evidenceReplay.round.seriesTag} · R{activeReplay.roundNum} · vs {shortTeam(activeReplay.opponent)}</span>
+              <h2>{evidenceReplay.habit.name}</h2>
+              <p>{evidenceReplay.round.anchorKind === 'contact' ? 'Recorded Op contact' : 'Recorded cast'} · T+{Number(evidenceReplay.round.anchorSec.toFixed(2))}s</p>
+              <p className="ss-evidence">{evidenceReplay.habit.evidence}</p>
+            </div>
+          </section>
+        </main>
+      )}
+
+      {(mode !== 'self-scout' || watchingEvidence) && <RoundClock
         operatorSpots={report?.operatorSpots ?? []}
         pairedSyncs={report?.pairedUtilitySyncs ?? []}
         focusCallout={focusCallout}
         executeMode={mode === 'execute' && !!report}
         executePace={pace}
         onChangePace={setPace}
-        replays={report?.replays ?? []}
-        seriesTimeline={report?.seriesTimeline ?? []}
+        replays={watchingEvidence && activeReplay ? [activeReplay] : replayReport?.replays ?? []}
+        seriesTimeline={replayReport?.seriesTimeline ?? []}
         selectedReplayId={activeReplay ? selectedReplayId : null}
         onSelectReplay={selectReplay}
         replayTime={replayTime}
@@ -990,7 +1060,7 @@ export function App() {
         onPlayingChange={setPlaying}
         timeline={timeline}
         onJumpToEvent={jumpToEvent}
-        scoutedTeamId={report?.team.teamId}
+        scoutedTeamId={replayReport?.team.teamId}
         speed={speed}
         onSpeed={setSpeed}
         simT={simActive ? sim.t : null}

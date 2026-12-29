@@ -1,10 +1,11 @@
-import React, { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type {
   ExecuteHazard,
   MapCallout,
   OperatorSpot,
   PairedUtilitySync,
   ReplayEvent,
+  SelfScoutHabit,
   SniperHolder,
   UtilitySpot,
   WalkForwardResult,
@@ -22,6 +23,12 @@ import { sameRoute, tagAnchor, type Route } from '../lib/routeCompare';
 import { ReplayStrip, type ReplayTeams } from './ReplayStrip';
 
 export type MapLayer = 'operators' | 'sync' | 'utilities';
+
+export interface SelfScoutMarker {
+  id: string;
+  group: 'ours' | 'theirs';
+  habit: SelfScoutHabit;
+}
 
 /** What the map draws during execute playback: the squad and the scored hazards it has met. */
 export interface MapSim {
@@ -71,6 +78,13 @@ export interface TacticalMapProps {
   sim?: MapSim | null;
   /** Pinned Plan A, drawn dashed under the live route (Plan B). */
   ghostRoute?: Route | null;
+  selfScout?: {
+    markers: SelfScoutMarker[];
+    activeId: string | null;
+    selectedId: string | null;
+    onPreview: (id: string | null) => void;
+    onSelect: (id: string) => void;
+  };
 }
 
 const MAP_ICON_UUIDS: Record<string, string> = {
@@ -159,7 +173,7 @@ const Glyph: React.FC<{ shape: ReturnType<typeof glyphShape>; cx: number; cy: nu
   }
 };
 
-const AimRay: React.FC<{ id: string; u: number; v: number; du: number; dv: number; tone: 'tell' | 'util'; width?: number }> = ({
+const AimRay: React.FC<{ id: string; u: number; v: number; du: number; dv: number; tone: 'tell' | 'util' | 'self'; width?: number }> = ({
   id,
   u,
   v,
@@ -173,7 +187,7 @@ const AimRay: React.FC<{ id: string; u: number; v: number; du: number; dv: numbe
   const y1 = px(v);
   const x2 = px(u + du * RAY_SCALE);
   const y2 = px(v + dv * RAY_SCALE);
-  const color = tone === 'tell' ? 'var(--tell)' : 'var(--m-util)';
+  const color = { tell: 'var(--tell)', util: 'var(--m-util)', self: 'var(--ss-marker)' }[tone];
   return (
     <>
       <defs>
@@ -243,7 +257,9 @@ function hullPath(hull: Pt[]): string {
 }
 
 /** Recorded Operator aim as a tapered wedge. It fades out because only the direction is recorded. */
-const SightWedge: React.FC<{ id: string; w: Wedge; className: string; ink?: boolean }> = ({ id, w, className, ink = false }) => {
+const SightWedge: React.FC<{ id: string; w: Wedge; className: string; ink?: boolean; color?: string }> = ({
+  id, w, className, ink = false, color = 'var(--threat)',
+}) => {
   const ox = px(w.origin[0]);
   const oy = px(w.origin[1]);
   const len = px(w.length);
@@ -254,13 +270,13 @@ const SightWedge: React.FC<{ id: string; w: Wedge; className: string; ink?: bool
     <g className={`sight ${className}`}>
       <defs>
         <radialGradient id={`${id}-f`} gradientUnits="userSpaceOnUse" cx={ox} cy={oy} r={len}>
-          <stop offset="0" style={{ stopColor: 'var(--threat)', stopOpacity: ink ? 0.9 : 0.75 }} />
-          <stop offset="0.65" style={{ stopColor: 'var(--threat)', stopOpacity: ink ? 0.62 : 0.42 }} />
-          <stop offset="1" style={{ stopColor: 'var(--threat)', stopOpacity: ink ? 0.18 : 0.04 }} />
+          <stop offset="0" style={{ stopColor: color, stopOpacity: ink ? 0.9 : 0.75 }} />
+          <stop offset="0.65" style={{ stopColor: color, stopOpacity: ink ? 0.62 : 0.42 }} />
+          <stop offset="1" style={{ stopColor: color, stopOpacity: ink ? 0.18 : 0.04 }} />
         </radialGradient>
         <linearGradient id={`${id}-e`} gradientUnits="userSpaceOnUse" x1={ox} y1={oy} x2={tx} y2={ty}>
-          <stop offset="0" style={{ stopColor: 'var(--threat)', stopOpacity: 1 }} />
-          <stop offset="1" style={{ stopColor: 'var(--threat)', stopOpacity: 0.05 }} />
+          <stop offset="0" style={{ stopColor: color, stopOpacity: 1 }} />
+          <stop offset="1" style={{ stopColor: color, stopOpacity: 0.05 }} />
         </linearGradient>
       </defs>
       <path className="sight-fill" d={`M${ox} ${oy}L${ax} ${ay}A${len} ${len} 0 0 1 ${bx} ${by}Z`} fill={`url(#${id}-f)`} />
@@ -494,6 +510,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
   onDeleteWaypoint,
   sim = null,
   ghostRoute = null,
+  selfScout,
 }) => {
   const isPrint = variant === 'print';
   const k = isPrint ? PRINT_SCALE : 1;
@@ -516,6 +533,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
     const id = MAP_ICON_UUIDS[mapKey.toLowerCase()];
     return id ? `https://media.valorant-api.com/maps/${id}/displayicon.png` : null;
   }, [mapKey]);
+  useEffect(() => setImgFailed(false), [mapImgUrl]);
 
   const filteredUtils = useMemo(() => {
     const base = utilitySpots.filter(
@@ -648,6 +666,21 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
         };
 
   const taken: Box[] = [];
+  const scoutMarkers = (selfScout?.markers ?? []).flatMap((marker, index) => {
+    const { habit } = marker;
+    if (habit.u === null || habit.v === null) return [];
+    const u = habit.u, v = habit.v;
+    const x = px(u), y = px(v);
+    const op = habit.kind === 'OP_PERCH';
+    const candidates = [0, 26, 48, 70].flatMap((r) => (r ? BEACON_OFFSETS : [[0, 0]]).map(([dx, dy]) => ({
+      x: clampBox(x + dx / 46 * r, 14, SIZE - 14),
+      y: clampBox(y + dy / 46 * r, 14, SIZE - 14),
+    })));
+    const badge = candidates.find((at) => !taken.some((b) => overlaps(b, boxAt(at.x, at.y, 14)))) ?? candidates[0];
+    taken.push(boxAt(badge.x, badge.y, 14));
+    const wedge = op ? sightlineWedge({ u, v, sightline: habit.sightline }) : null;
+    return [{ ...marker, index, u, v, x, y, op, wedge, badge }];
+  });
   if (!inReplay) {
     if (layers.operators) operatorSpots.forEach((o) => taken.push(boxAt(px(o.u), px(o.v), nodeRadius(o.count))));
     if (layers.sync) shownSyncs.forEach((p) => taken.push(boxAt(px(p.u), px(p.v), 8 * k)));
@@ -715,6 +748,12 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
     taken.push(box(at));
     return at;
   };
+  const scoutTags = new Map(scoutMarkers.map(({ id, habit, badge, wedge, op }) => {
+    const aims = wedge && habit.sightline ? ` · ${habit.sightline.n}/${habit.sightline.total} aims` : '';
+    const title = op ? `${habit.callout} Op` : habit.abilityLabel;
+    const text = `${title} · n=${habit.rounds}${aims}`;
+    return [id, { text, ...placeLabel(badge.x, badge.y, 12, text.length * 7, badge.x > SIZE * .62) }];
+  }));
 
   /** Labels placed after this keep off the route, `half` map units either side. */
   const keepOff = (path: Route, half: number) =>
@@ -802,7 +841,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
         });
 
   return (
-    <div className={`tmap ${isPrint ? 'tmap--print' : ''}`}>
+    <div className={`tmap ${isPrint ? 'tmap--print' : ''} ${selfScout ? 'tmap--self-scout' : ''}`}>
       {!isPrint && (
         <div className="tmap-bar">
           <div className="tmap-bar-left">
@@ -880,7 +919,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
           ref={svgRef}
           viewBox={`0 0 ${SIZE} ${SIZE}`}
           className={`tmap-svg ${plotting ? 'is-plotting' : ''} ${dragIdx !== null ? 'is-dragging' : ''}`}
-          role="img"
+          role={selfScout ? 'group' : 'img'}
           aria-label={`${mapName} minimap`}
           onClick={isPrint ? undefined : handleClick}
           onPointerMove={isPrint ? undefined : handlePointerMove}
@@ -986,6 +1025,52 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
               </g>
             </g>
           ))}
+
+          {selfScout && (
+            <g className="ss-map-overlays">
+              {scoutMarkers.map(({ id, index, group, habit, wedge, u, v, op }) => (
+                <g key={id} aria-hidden="true" data-habit-vector={id} className={`ss-map-mark ss-map-${group} ${op ? 'ss-map-op' : 'ss-map-cast'} ${selfScout.activeId && selfScout.activeId !== id ? 'is-dim' : ''}`}>
+                  {wedge && <SightWedge id={`${uid}-ss-wedge-${index}`} w={wedge} className="" color="var(--ss-marker)" />}
+                  {!op && <AimRay id={`${uid}-ss-ray-${index}`} u={u} v={v} du={habit.du ?? 0} dv={habit.dv ?? 0} tone="self" width={2.5} />}
+                </g>
+              ))}
+              {scoutMarkers.map(({ id, group, habit, op, x, y, badge }) => {
+                const active = selfScout.activeId === id;
+                const tag = scoutTags.get(id)!;
+                return (
+                  <g
+                    key={id}
+                    className={`ss-map-mark ss-map-${group} ${op ? 'ss-map-op' : 'ss-map-cast'} ${active ? 'is-focus' : ''} ${selfScout.activeId && !active ? 'is-dim' : ''}`}
+                    data-habit-id={id}
+                    tabIndex={0}
+                    role="button"
+                    aria-label={`${group === 'ours' ? 'Our squad' : 'Opponent'} · ${habit.name}`}
+                    aria-pressed={selfScout.selectedId === id}
+                    onMouseEnter={() => selfScout.onPreview(id)}
+                    onMouseLeave={() => selfScout.onPreview(null)}
+                    onFocus={() => selfScout.onPreview(id)}
+                    onBlur={() => selfScout.onPreview(null)}
+                    onClick={() => selfScout.onSelect(id)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        selfScout.onSelect(id);
+                      }
+                    }}
+                  >
+                    {(badge.x !== x || badge.y !== y) && (
+                      <><line className="ss-map-leader" x1={x} y1={y} x2={badge.x} y2={badge.y} /><circle className="ss-map-origin" cx={x} cy={y} r={3} /></>
+                    )}
+                    {active && <circle className="ss-map-focus-ring" cx={x} cy={y} r={19} />}
+                    <Glyph shape={op ? 'circle' : glyphShape(habit.category ?? 'other', habit.kind === 'SETUP')}
+                      cx={badge.x} cy={badge.y} r={op ? 8 : 7} className="ss-map-glyph" />
+                    <circle className="ss-map-hit" cx={badge.x} cy={badge.y} r={13} />
+                    {tag && <text className="ss-map-tag" x={tag.x} y={tag.y}>{tag.text}</text>}
+                  </g>
+                );
+              })}
+            </g>
+          )}
 
           {!inReplay && (
             <>

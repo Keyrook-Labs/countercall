@@ -1,4 +1,4 @@
-# CounterCall · Best AI-Powered Workflow Story
+# CounterCall v1.6.0 · Best AI-Powered Workflow Story
 
 **Cloud9 × JetBrains Sky’s The Limit 2026 · $1,000 JetBrains AI Workflow Bonus**
 
@@ -11,7 +11,8 @@ The project’s [agent instructions](AGENTS.md) and [Junie guidelines](.junie/gu
 | Task given to the agent | How we can check the result |
 | --- | --- |
 | Find our repeating habits and attach a concrete adjustment | Python groups distinct rounds by perch or opening cast origin. The flag requires four opportunities, two observed series, and both an observed frequency and a blended score of at least one in three. The UI shows Wilson intervals, recorded aim consistency, and later-series recurrence. [Ledger and holdout](engine/analytics.py) |
-| Keep the same coaching answer in Python and the static browser | Four shared golden cases cover a readable perch and setup, an Op-rate gap in each direction, an opening-timing clash, and a missing half. Both suites compare full results, including the three coaching calls and evidence text. [Golden fixture](tests/golden_self_scout.json) · [Python test](tests/test_self_scout.py) · [Vitest test](web/src/lib/selfScout.test.ts) |
+| Keep the same coaching answer in Python and the static browser | Four shared golden cases cover a readable perch and setup, an Op-rate gap in each direction, an opening-timing clash, and a missing half. Both suites compare the full results, including exact evidence round links, replay IDs and pre-anchor seek times. [Golden fixture](tests/golden_self_scout.json) · [Python test](tests/test_self_scout.py) · [Vitest test](web/src/lib/selfScout.test.ts) |
+| Take a coach from the map to the moment behind a call | The workbench test selects a habit, checks its focus ring on the shared minimap, opens the squad’s replay at the exact seek time, and returns to the selected habit. It also exercises the jump against mocked local API responses. [Workbench test](web/src/App.selfScout.test.tsx) |
 | Keep GRID material local while shipping a one-click demo | The exporter builds from a fresh temporary synthetic SQLite database. Pytest compares the checked-in JSON byte for byte with a fresh export and checks demo identities, the built artifact inventory and the git index. [Exporter](engine/export_demo.py) · [Release guards](tests/test_self_scout.py) |
 
 ## What changed when we checked the output
@@ -22,4 +23,4 @@ The project’s [agent instructions](AGENTS.md) and [Junie guidelines](.junie/gu
 
 ## Reproduce the workflow
 
-Open the project in a JetBrains IDE and run **Pytest Suite** and **Vitest Suite**. Then open the [30-second judge route](JUDGE.md) and follow the C Bend habit through the audit, Matchup Delta and Markdown pack. The prior [JetBrains Air engineering log](docs_dev/JETBRAINS_AI_WORKFLOW.md) documents the earlier ingest, rolling-validation and layout iterations that established these checks.
+Open the project in a JetBrains IDE and run **Pytest Suite** and **Vitest Suite**. Follow the C Bend habit from its map marker into **Watch S4 · R4 (T+10.4s)**, then return to the audit and export the Markdown pack. The earlier engineering log documents the ingest, rolling validation and layout iterations that established these checks. [30-second judge route](JUDGE.md) · [JetBrains Air engineering log](docs_dev/JETBRAINS_AI_WORKFLOW.md)

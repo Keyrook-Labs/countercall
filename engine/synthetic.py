@@ -460,7 +460,7 @@ def _play_side(
             vx_pos, vy_pos = habits.victim_position(rng, ox, oy, watch_c)
             events.append(
                 {
-                    "t": round(op_t + 0.8, 1), "kind": "kill", "teamId": tid, "side": side,
+                    "t": op_t, "kind": "kill", "teamId": tid, "side": side,
                     "killer": pname, "victim": opp["roster"][0][1], "weapon": weapon,
                     "firstKill": True, "kx": round(ox, 1), "ky": round(oy, 1),
                     "vx": round(vx_pos, 1), "vy": round(vy_pos, 1),

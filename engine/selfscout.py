@@ -55,11 +55,31 @@ def _cast_name(agent: str, label: str) -> str:
     return f"{_cap(agent)} {label}"
 
 
+def _replay_index(report: dict) -> dict:
+    return {r["id"]: r for key in ("replays", "evidenceReplays") for r in report.get(key, [])}
+
+
+def _evidence_rounds(entry: dict, replays: dict) -> list[dict]:
+    links = []
+    for round_ in (entry.get("evidenceRounds") or [])[:3]:
+        anchor = round_["anchorSec"]
+        replay = replays.get(round_["replayId"])
+        linked = replay is not None and replay["events"] and (
+            replay["seriesId"], replay.get("gameId"), replay["roundNum"]
+        ) == (round_["seriesId"], round_["gameId"], round_["roundNumber"])
+        links.append({**round_, "replayId": round_["replayId"] if linked else None, "seekSec": max(0.0, anchor - 2.0)})
+    return links
+
+
 def _scored_habits(report: dict) -> list[dict]:
     """Every ledger habit with its interval, next-series score and READABLE flag, most readable first."""
     ledger = report.get("habitLedger") or {}
-    spots = {s["callout"]: s for s in reversed(report.get("operatorSpots", []))}
+    spots = (
+        {s["callout"]: s for s in reversed(report.get("operatorSpots", []))}
+        if report["operatorProfile"]["operatorRounds"] >= 3 else {}
+    )
     callouts = {c["label"]: c for c in report.get("map", {}).get("callouts", [])}
+    replays = _replay_index(report)
     out: list[dict] = []
     for entry in ledger.get("habits", []):
         op = entry["kind"] == "op"
@@ -70,7 +90,7 @@ def _scored_habits(report: dict) -> list[dict]:
         )
         readable = is_readable(rounds, opportunities, entry["seriesSeen"], score)
         if op:
-            at = spots.get(entry["callout"]) or callouts.get(entry["callout"])
+            at = spots.get(entry["callout"]) or (entry if "u" in entry else callouts.get(entry["callout"]))
             kind, name = "OP_PERCH", f"{entry['callout']} Op perch"
             habit_id = f"op|{entry['callout']}"
         else:
@@ -104,10 +124,14 @@ def _scored_habits(report: dict) -> list[dict]:
                 "p25T": entry["p25T"],
                 "p75T": entry["p75T"],
                 "roundNums": entry["roundNums"],
+                "evidenceRounds": _evidence_rounds(entry, replays),
                 "readable": readable,
                 "flag": READABLE_FLAG if readable else None,
                 "u": at["u"] if at else None,
                 "v": at["v"] if at else None,
+                "sightline": (at or {}).get("sightline") or entry.get("sightline"),
+                "du": entry.get("du"),
+                "dv": entry.get("dv"),
             }
         )
     out.sort(key=lambda h: (not h["readable"], -h["score"], -h["rounds"], h["id"]))
@@ -298,6 +322,27 @@ def _lead(habits: list[dict], op: bool) -> Optional[dict]:
     return next((h for h in habits if (h["kind"] == "OP_PERCH") == op), None)
 
 
+def _paired_opening(report: dict, perch: Optional[dict], habits: list[dict]) -> Optional[dict]:
+    if perch is None:
+        return None
+    callout = perch["callout"]
+    pairs = {
+        f"cast|{entry['ability']}|{entry['callout']}": entry["pairedOpenings"][callout]
+        for entry in (report.get("habitLedger") or {}).get("habits", [])
+        if callout in entry.get("pairedOpenings", {})
+    }
+    habit = max(habits, key=lambda h: pairs.get(h["id"], {}).get("rounds", 0))
+    pair = pairs.get(habit["id"])
+    if not pair:
+        return None
+    replays = _replay_index(report)
+    return {
+        "habit": {**habit, **{key: pair[key] for key in ("u", "v", "du", "dv")},
+                  "evidenceRounds": _evidence_rounds(pair, replays)},
+        "ci": wilson_interval(pair["rounds"], perch["rounds"]).to_dict(),
+    }
+
+
 def _clash(ours: Optional[dict], theirs: Optional[dict]) -> dict:
     if not ours or not theirs or ours["medianT"] is None or theirs["medianT"] is None:
         return {
@@ -430,6 +475,7 @@ def matchup_delta(ours: dict, theirs: dict, theirs_same_side: Optional[dict] = N
     `theirs_same_side` (their report on our side) adds a like-for-like Op rate comparison.
     """
     our_audit, their_audit = self_scout_audit(ours), self_scout_audit(theirs)
+    their_perch = _lead(their_audit["habits"], True)
     return {
         "map": ours["map"]["key"],
         "mapName": ours["map"]["name"],
@@ -441,7 +487,8 @@ def matchup_delta(ours: dict, theirs: dict, theirs_same_side: Optional[dict] = N
         "theirRounds": theirs["sample"]["roundsCount"],
         "opRate": _op_gap(ours, theirs),
         "sameSide": _op_gap(ours, theirs_same_side) if theirs_same_side else None,
-        "opPerch": {"ours": _lead(our_audit["habits"], True), "theirs": _lead(their_audit["habits"], True)},
+        "opPerch": {"ours": _lead(our_audit["habits"], True), "theirs": their_perch},
         "opening": _clash(_lead(our_audit["habits"], False), _lead(their_audit["habits"], False)),
+        "pairedOpening": _paired_opening(theirs, their_perch, their_audit["habits"]),
         "calls": [_exploit_call(their_audit), _deny_call(theirs, their_audit), _break_call(our_audit)],
     }

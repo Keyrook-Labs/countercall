@@ -52,10 +52,54 @@
             3,
             4
           ],
+          "evidenceRounds": [
+            {
+              "seriesId": "900013",
+              "gameId": "SYN-G-25",
+              "seriesTag": "S4",
+              "roundNumber": 4,
+              "anchorSec": 10.4,
+              "anchorKind": "contact",
+              "replayId": 241,
+              "seekSec": 8.4
+            },
+            {
+              "seriesId": "900011",
+              "gameId": "SYN-G-21",
+              "seriesTag": "S3",
+              "roundNumber": 4,
+              "anchorSec": 14.0,
+              "anchorKind": "cast",
+              "replayId": 201,
+              "seekSec": 12.0
+            },
+            {
+              "seriesId": "900010",
+              "gameId": "SYN-G-20",
+              "seriesTag": "S2",
+              "roundNumber": 4,
+              "anchorSec": 7.3,
+              "anchorKind": "contact",
+              "replayId": 191,
+              "seekSec": 5.3
+            }
+          ],
           "readable": true,
           "flag": "READABLE BY OPPONENT · BREAK HABIT",
           "u": 0.0725,
           "v": 0.5048,
+          "sightline": {
+            "halfAngleDeg": 5.0,
+            "n": 15,
+            "total": 17,
+            "kills": 1,
+            "casts": 14,
+            "seriesCount": 4,
+            "du": 0.1061,
+            "dv": -0.02
+          },
+          "du": null,
+          "dv": null,
           "adjustment": "Rotate first contact to A Door, or fake it with Astra Nebula from C Lobby and hold elsewhere. Break it on R3 and R4, where you showed it most.",
           "shortAdjustment": "rotate to A Door",
           "evidence": "15/17 Op rounds (88%, 95% CI 66–97%) · 4/4 series · repeated in 3/3 later series · next-series score 88% · aim R 0.86 (n=17)"
@@ -94,10 +138,45 @@
             4,
             12
           ],
+          "evidenceRounds": [
+            {
+              "seriesId": "900013",
+              "gameId": "SYN-G-25",
+              "seriesTag": "S4",
+              "roundNumber": 4,
+              "anchorSec": 11.5,
+              "anchorKind": "cast",
+              "replayId": 241,
+              "seekSec": 9.5
+            },
+            {
+              "seriesId": "900011",
+              "gameId": "SYN-G-21",
+              "seriesTag": "S3",
+              "roundNumber": 4,
+              "anchorSec": 16.5,
+              "anchorKind": "cast",
+              "replayId": 201,
+              "seekSec": 14.5
+            },
+            {
+              "seriesId": "900010",
+              "gameId": "SYN-G-20",
+              "seriesTag": "S2",
+              "roundNumber": 4,
+              "anchorSec": 8.7,
+              "anchorKind": "cast",
+              "replayId": 191,
+              "seekSec": 6.699999999999999
+            }
+          ],
           "readable": true,
           "flag": "READABLE BY OPPONENT · BREAK HABIT",
           "u": 0.0758,
           "v": 0.5123,
+          "sightline": null,
+          "du": 0.106,
+          "dv": -0.0206,
           "adjustment": "Move the Rendezvous (TP) off C Bend on some rounds: you already cast it from A Door.",
           "shortAdjustment": "move it to A Door",
           "evidence": "32/48 rounds (67%, 95% CI 53–78%) · 4/4 series · repeated in 3/3 later series · next-series score 67% · aim R 1.00 (n=32)"
@@ -136,10 +215,45 @@
             5,
             7
           ],
+          "evidenceRounds": [
+            {
+              "seriesId": "900011",
+              "gameId": "SYN-G-21",
+              "seriesTag": "S3",
+              "roundNumber": 4,
+              "anchorSec": 11.5,
+              "anchorKind": "cast",
+              "replayId": 201,
+              "seekSec": 9.5
+            },
+            {
+              "seriesId": "900010",
+              "gameId": "SYN-G-20",
+              "seriesTag": "S2",
+              "roundNumber": 4,
+              "anchorSec": 8.4,
+              "anchorKind": "cast",
+              "replayId": 191,
+              "seekSec": 6.4
+            },
+            {
+              "seriesId": "900007",
+              "gameId": "SYN-G-14",
+              "seriesTag": "S1",
+              "roundNumber": 7,
+              "anchorSec": 5.0,
+              "anchorKind": "cast",
+              "replayId": 133,
+              "seekSec": 3.0
+            }
+          ],
           "readable": true,
           "flag": "READABLE BY OPPONENT · BREAK HABIT",
           "u": 0.3418,
           "v": 0.8192,
+          "sightline": null,
+          "du": -0.0413,
+          "dv": -0.0998,
           "adjustment": "Move the Nebula off C Lobby on some rounds: you already cast it from C Hall.",
           "shortAdjustment": "move it to C Hall",
           "evidence": "29/48 rounds (60%, 95% CI 46–73%) · 4/4 series · repeated in 3/3 later series · next-series score 59% · aim R 0.76 (n=29)"
@@ -178,10 +292,45 @@
             4,
             5
           ],
+          "evidenceRounds": [
+            {
+              "seriesId": "900011",
+              "gameId": "SYN-G-21",
+              "seriesTag": "S3",
+              "roundNumber": 4,
+              "anchorSec": 5.7,
+              "anchorKind": "cast",
+              "replayId": 201,
+              "seekSec": 3.7
+            },
+            {
+              "seriesId": "900010",
+              "gameId": "SYN-G-20",
+              "seriesTag": "S2",
+              "roundNumber": 4,
+              "anchorSec": 5.2,
+              "anchorKind": "cast",
+              "replayId": 191,
+              "seekSec": 3.2
+            },
+            {
+              "seriesId": "900007",
+              "gameId": "SYN-G-14",
+              "seriesTag": "S1",
+              "roundNumber": 4,
+              "anchorSec": 3.5,
+              "anchorKind": "cast",
+              "replayId": 131,
+              "seekSec": 1.5
+            }
+          ],
           "readable": true,
           "flag": "READABLE BY OPPONENT · BREAK HABIT",
           "u": 0.3452,
           "v": 0.6408,
+          "sightline": null,
+          "du": -0.0778,
+          "dv": -0.0749,
           "adjustment": "Move the Turret off C Mound on some rounds: you already cast it from C Lobby.",
           "shortAdjustment": "move it to C Lobby",
           "evidence": "27/48 rounds (56%, 95% CI 42–69%) · 4/4 series · repeated in 3/3 later series · next-series score 56% · aim R 0.57 (n=27)"
@@ -220,10 +369,45 @@
             1,
             4
           ],
+          "evidenceRounds": [
+            {
+              "seriesId": "900013",
+              "gameId": "SYN-G-25",
+              "seriesTag": "S4",
+              "roundNumber": 4,
+              "anchorSec": 7.5,
+              "anchorKind": "cast",
+              "replayId": 241,
+              "seekSec": 5.5
+            },
+            {
+              "seriesId": "900011",
+              "gameId": "SYN-G-21",
+              "seriesTag": "S3",
+              "roundNumber": 4,
+              "anchorSec": 15.3,
+              "anchorKind": "cast",
+              "replayId": 201,
+              "seekSec": 13.3
+            },
+            {
+              "seriesId": "900010",
+              "gameId": "SYN-G-20",
+              "seriesTag": "S2",
+              "roundNumber": 4,
+              "anchorSec": 8.4,
+              "anchorKind": "cast",
+              "replayId": 191,
+              "seekSec": 6.4
+            }
+          ],
           "readable": true,
           "flag": "READABLE BY OPPONENT · BREAK HABIT",
           "u": 0.3455,
           "v": 0.8134,
+          "sightline": null,
+          "du": -0.0367,
+          "dv": -0.1016,
           "adjustment": "Move the ZERO/point off C Lobby on some rounds: you already cast it from C Hall.",
           "shortAdjustment": "move it to C Hall",
           "evidence": "25/48 rounds (52%, 95% CI 38–66%) · 4/4 series · repeated in 3/3 later series · next-series score 51% · aim R 0.73 (n=25)"
@@ -262,10 +446,45 @@
             4,
             5
           ],
+          "evidenceRounds": [
+            {
+              "seriesId": "900013",
+              "gameId": "SYN-G-25",
+              "seriesTag": "S4",
+              "roundNumber": 4,
+              "anchorSec": 9.6,
+              "anchorKind": "cast",
+              "replayId": 241,
+              "seekSec": 7.6
+            },
+            {
+              "seriesId": "900011",
+              "gameId": "SYN-G-21",
+              "seriesTag": "S3",
+              "roundNumber": 4,
+              "anchorSec": 13.6,
+              "anchorKind": "cast",
+              "replayId": 201,
+              "seekSec": 11.6
+            },
+            {
+              "seriesId": "900010",
+              "gameId": "SYN-G-20",
+              "seriesTag": "S2",
+              "roundNumber": 4,
+              "anchorSec": 4.8,
+              "anchorKind": "cast",
+              "replayId": 191,
+              "seekSec": 2.8
+            }
+          ],
           "readable": true,
           "flag": "READABLE BY OPPONENT · BREAK HABIT",
           "u": 0.3386,
           "v": 0.8187,
+          "sightline": null,
+          "du": -0.0457,
+          "dv": -0.0979,
           "adjustment": "Move the Haunt off C Lobby on some rounds: you already cast it from C Hall.",
           "shortAdjustment": "move it to C Hall",
           "evidence": "23/48 rounds (48%, 95% CI 34–62%) · 4/4 series · repeated in 3/3 later series · next-series score 47% · aim R 0.77 (n=23)"
@@ -304,10 +523,45 @@
             6,
             10
           ],
+          "evidenceRounds": [
+            {
+              "seriesId": "900011",
+              "gameId": "SYN-G-21",
+              "seriesTag": "S3",
+              "roundNumber": 10,
+              "anchorSec": 11.3,
+              "anchorKind": "cast",
+              "replayId": 205,
+              "seekSec": 9.3
+            },
+            {
+              "seriesId": "900010",
+              "gameId": "SYN-G-20",
+              "seriesTag": "S2",
+              "roundNumber": 7,
+              "anchorSec": 9.2,
+              "anchorKind": "cast",
+              "replayId": 193,
+              "seekSec": 7.199999999999999
+            },
+            {
+              "seriesId": "900007",
+              "gameId": "SYN-G-14",
+              "seriesTag": "S1",
+              "roundNumber": 10,
+              "anchorSec": 10.8,
+              "anchorKind": "cast",
+              "replayId": 135,
+              "seekSec": 8.8
+            }
+          ],
           "readable": false,
           "flag": null,
           "u": 0.1493,
           "v": 0.3458,
+          "sightline": null,
+          "du": -0.0084,
+          "dv": 0.1077,
           "adjustment": "Give the Haunt a second origin: C Hall is the one your rounds repeat. The middle half of casts fall at T+9–11s: vary the timing.",
           "shortAdjustment": "add a second origin",
           "evidence": "11/48 rounds (23%, 95% CI 13–37%) · 4/4 series · repeated in 3/3 later series · next-series score 22% · aim R 0.71 (n=11)"
@@ -345,10 +599,45 @@
           "roundNums": [
             1
           ],
+          "evidenceRounds": [
+            {
+              "seriesId": "900011",
+              "gameId": "SYN-G-21",
+              "seriesTag": "S3",
+              "roundNumber": 7,
+              "anchorSec": 10.1,
+              "anchorKind": "cast",
+              "replayId": 203,
+              "seekSec": 8.1
+            },
+            {
+              "seriesId": "900013",
+              "gameId": "SYN-G-25",
+              "seriesTag": "S4",
+              "roundNumber": 2,
+              "anchorSec": 9.2,
+              "anchorKind": "cast",
+              "replayId": null,
+              "seekSec": 7.199999999999999
+            },
+            {
+              "seriesId": "900010",
+              "gameId": "SYN-G-20",
+              "seriesTag": "S2",
+              "roundNumber": 3,
+              "anchorSec": 13.7,
+              "anchorKind": "cast",
+              "replayId": null,
+              "seekSec": 11.7
+            }
+          ],
           "readable": false,
           "flag": null,
           "u": 0.8358,
           "v": 0.5094,
+          "sightline": null,
+          "du": 0.0099,
+          "dv": -0.1075,
           "adjustment": "Give the Rendezvous (TP) a second origin: A Door is the one your rounds repeat.",
           "shortAdjustment": "add a second origin",
           "evidence": "8/48 rounds (17%, 95% CI 9–30%) · 4/4 series · repeated in 3/3 later series · next-series score 16% · aim R 0.99 (n=8)"
@@ -386,10 +675,45 @@
           "roundNums": [
             8
           ],
+          "evidenceRounds": [
+            {
+              "seriesId": "900013",
+              "gameId": "SYN-G-25",
+              "seriesTag": "S4",
+              "roundNumber": 1,
+              "anchorSec": 14.6,
+              "anchorKind": "cast",
+              "replayId": null,
+              "seekSec": 12.6
+            },
+            {
+              "seriesId": "900011",
+              "gameId": "SYN-G-21",
+              "seriesTag": "S3",
+              "roundNumber": 8,
+              "anchorSec": 4.8,
+              "anchorKind": "cast",
+              "replayId": null,
+              "seekSec": 2.8
+            },
+            {
+              "seriesId": "900007",
+              "gameId": "SYN-G-14",
+              "seriesTag": "S1",
+              "roundNumber": 5,
+              "anchorSec": 7.2,
+              "anchorKind": "cast",
+              "replayId": null,
+              "seekSec": 5.2
+            }
+          ],
           "readable": false,
           "flag": null,
           "u": 0.1491,
           "v": 0.3507,
+          "sightline": null,
+          "du": -0.028,
+          "dv": 0.1043,
           "adjustment": "Move the ZERO/point off C Hall on some rounds: you already cast it from C Mound.",
           "shortAdjustment": "move it to C Mound",
           "evidence": "7/48 rounds (15%, 95% CI 7–27%) · 3/4 series · repeated in 2/3 later series · next-series score 13% · aim R 0.84 (n=7)"
@@ -427,10 +751,35 @@
           "roundNums": [
             9
           ],
+          "evidenceRounds": [
+            {
+              "seriesId": "900013",
+              "gameId": "SYN-G-25",
+              "seriesTag": "S4",
+              "roundNumber": 9,
+              "anchorSec": 10.0,
+              "anchorKind": "contact",
+              "replayId": null,
+              "seekSec": 8.0
+            },
+            {
+              "seriesId": "900011",
+              "gameId": "SYN-G-21",
+              "seriesTag": "S3",
+              "roundNumber": 9,
+              "anchorSec": 10.4,
+              "anchorKind": "contact",
+              "replayId": null,
+              "seekSec": 8.4
+            }
+          ],
           "readable": false,
           "flag": null,
           "u": 0.8305,
           "v": 0.5209,
+          "sightline": null,
+          "du": null,
+          "dv": null,
           "adjustment": "Script an off-angle away from A Door. Break it on R9, where you showed it most.",
           "shortAdjustment": "script a second spot",
           "evidence": "2/17 Op rounds (12%, 95% CI 3–34%) · 2/4 series · repeated in 1/1 later series · next-series score 13%"
@@ -468,10 +817,45 @@
           "roundNums": [
             4
           ],
+          "evidenceRounds": [
+            {
+              "seriesId": "900013",
+              "gameId": "SYN-G-25",
+              "seriesTag": "S4",
+              "roundNumber": 4,
+              "anchorSec": 10.4,
+              "anchorKind": "cast",
+              "replayId": 241,
+              "seekSec": 8.4
+            },
+            {
+              "seriesId": "900007",
+              "gameId": "SYN-G-14",
+              "seriesTag": "S1",
+              "roundNumber": 4,
+              "anchorSec": 7.9,
+              "anchorKind": "cast",
+              "replayId": 131,
+              "seekSec": 5.9
+            },
+            {
+              "seriesId": "900010",
+              "gameId": "SYN-G-20",
+              "seriesTag": "S2",
+              "roundNumber": 5,
+              "anchorSec": 4.5,
+              "anchorKind": "cast",
+              "replayId": null,
+              "seekSec": 2.5
+            }
+          ],
           "readable": false,
           "flag": null,
           "u": 0.1487,
           "v": 0.3593,
+          "sightline": null,
+          "du": -0.0098,
+          "dv": 0.1076,
           "adjustment": "Give the Nebula a second origin: C Hall is the one your rounds repeat. The middle half of casts fall at T+7–9s: vary the timing.",
           "shortAdjustment": "add a second origin",
           "evidence": "4/48 rounds (8%, 95% CI 3–20%) · 3/4 series · repeated in 2/3 later series · next-series score 7% · aim R 0.73 (n=4)"
@@ -509,10 +893,45 @@
           "roundNums": [
             7
           ],
+          "evidenceRounds": [
+            {
+              "seriesId": "900013",
+              "gameId": "SYN-G-25",
+              "seriesTag": "S4",
+              "roundNumber": 7,
+              "anchorSec": 15.9,
+              "anchorKind": "cast",
+              "replayId": 243,
+              "seekSec": 13.9
+            },
+            {
+              "seriesId": "900011",
+              "gameId": "SYN-G-21",
+              "seriesTag": "S3",
+              "roundNumber": 7,
+              "anchorSec": 12.3,
+              "anchorKind": "cast",
+              "replayId": 203,
+              "seekSec": 10.3
+            },
+            {
+              "seriesId": "900013",
+              "gameId": "SYN-G-25",
+              "seriesTag": "S4",
+              "roundNumber": 10,
+              "anchorSec": 10.1,
+              "anchorKind": "cast",
+              "replayId": 245,
+              "seekSec": 8.1
+            }
+          ],
           "readable": false,
           "flag": null,
           "u": 0.3434,
           "v": 0.6444,
+          "sightline": null,
+          "du": -0.0846,
+          "dv": -0.0671,
           "adjustment": "Move the ZERO/point off C Mound on some rounds: you already cast it from C Hall. The middle half of casts fall at T+11–12s: vary the timing.",
           "shortAdjustment": "move it to C Hall",
           "evidence": "5/48 rounds (10%, 95% CI 5–22%) · 2/4 series · repeated in 1/1 later series · next-series score 7% · aim R 0.67 (n=5)"
@@ -627,10 +1046,54 @@
             3,
             4
           ],
+          "evidenceRounds": [
+            {
+              "seriesId": "900013",
+              "gameId": "SYN-G-25",
+              "seriesTag": "S4",
+              "roundNumber": 4,
+              "anchorSec": 10.4,
+              "anchorKind": "contact",
+              "replayId": 241,
+              "seekSec": 8.4
+            },
+            {
+              "seriesId": "900011",
+              "gameId": "SYN-G-21",
+              "seriesTag": "S3",
+              "roundNumber": 4,
+              "anchorSec": 14.0,
+              "anchorKind": "cast",
+              "replayId": 201,
+              "seekSec": 12.0
+            },
+            {
+              "seriesId": "900010",
+              "gameId": "SYN-G-20",
+              "seriesTag": "S2",
+              "roundNumber": 4,
+              "anchorSec": 7.3,
+              "anchorKind": "contact",
+              "replayId": 191,
+              "seekSec": 5.3
+            }
+          ],
           "readable": true,
           "flag": "READABLE BY OPPONENT · BREAK HABIT",
           "u": 0.0725,
           "v": 0.5048,
+          "sightline": {
+            "halfAngleDeg": 5.0,
+            "n": 15,
+            "total": 17,
+            "kills": 1,
+            "casts": 14,
+            "seriesCount": 4,
+            "du": 0.1061,
+            "dv": -0.02
+          },
+          "du": null,
+          "dv": null,
           "adjustment": "Rotate first contact to A Door, or fake it with Astra Nebula from C Lobby and hold elsewhere. Break it on R3 and R4, where you showed it most.",
           "shortAdjustment": "rotate to A Door",
           "evidence": "15/17 Op rounds (88%, 95% CI 66–97%) · 4/4 series · repeated in 3/3 later series · next-series score 88% · aim R 0.86 (n=17)"
@@ -669,10 +1132,54 @@
             9,
             10
           ],
+          "evidenceRounds": [
+            {
+              "seriesId": "900011",
+              "gameId": "SYN-G-21",
+              "seriesTag": "S3",
+              "roundNumber": 10,
+              "anchorSec": 8.6,
+              "anchorKind": "cast",
+              "replayId": 206,
+              "seekSec": 6.6
+            },
+            {
+              "seriesId": "900007",
+              "gameId": "SYN-G-14",
+              "seriesTag": "S1",
+              "roundNumber": 10,
+              "anchorSec": 12.4,
+              "anchorKind": "cast",
+              "replayId": 136,
+              "seekSec": 10.4
+            },
+            {
+              "seriesId": "900013",
+              "gameId": "SYN-G-25",
+              "seriesTag": "S4",
+              "roundNumber": 9,
+              "anchorSec": 10.7,
+              "anchorKind": "contact",
+              "replayId": null,
+              "seekSec": 8.7
+            }
+          ],
           "readable": true,
           "flag": "READABLE BY OPPONENT · BREAK HABIT",
           "u": 0.6963,
           "v": 0.6013,
+          "sightline": {
+            "halfAngleDeg": 10.4,
+            "n": 5,
+            "total": 5,
+            "kills": 0,
+            "casts": 5,
+            "seriesCount": 4,
+            "du": 0.0915,
+            "dv": -0.0574
+          },
+          "du": null,
+          "dv": null,
           "adjustment": "Rotate first contact to B Pillars, or fake it with Omen Dark Cover from A Main and hold elsewhere. Break it on R9 and R10, where you showed it most.",
           "shortAdjustment": "rotate to B Pillars",
           "evidence": "5/8 Op rounds (63%, 95% CI 31–86%) · 4/4 series · repeated in 3/3 later series · next-series score 61% · aim R 0.99 (n=5)"
@@ -713,10 +1220,45 @@
             4,
             12
           ],
+          "evidenceRounds": [
+            {
+              "seriesId": "900013",
+              "gameId": "SYN-G-25",
+              "seriesTag": "S4",
+              "roundNumber": 4,
+              "anchorSec": 11.5,
+              "anchorKind": "cast",
+              "replayId": 241,
+              "seekSec": 9.5
+            },
+            {
+              "seriesId": "900011",
+              "gameId": "SYN-G-21",
+              "seriesTag": "S3",
+              "roundNumber": 4,
+              "anchorSec": 16.5,
+              "anchorKind": "cast",
+              "replayId": 201,
+              "seekSec": 14.5
+            },
+            {
+              "seriesId": "900010",
+              "gameId": "SYN-G-20",
+              "seriesTag": "S2",
+              "roundNumber": 4,
+              "anchorSec": 8.7,
+              "anchorKind": "cast",
+              "replayId": 191,
+              "seekSec": 6.699999999999999
+            }
+          ],
           "readable": true,
           "flag": "READABLE BY OPPONENT · BREAK HABIT",
           "u": 0.0758,
           "v": 0.5123,
+          "sightline": null,
+          "du": 0.106,
+          "dv": -0.0206,
           "adjustment": "Move the Rendezvous (TP) off C Bend on some rounds: you already cast it from A Door.",
           "shortAdjustment": "move it to A Door",
           "evidence": "32/48 rounds (67%, 95% CI 53–78%) · 4/4 series · repeated in 3/3 later series · next-series score 67% · aim R 1.00 (n=32)"
@@ -755,10 +1297,45 @@
             2,
             9
           ],
+          "evidenceRounds": [
+            {
+              "seriesId": "900011",
+              "gameId": "SYN-G-21",
+              "seriesTag": "S3",
+              "roundNumber": 7,
+              "anchorSec": 13.5,
+              "anchorKind": "cast",
+              "replayId": 204,
+              "seekSec": 11.5
+            },
+            {
+              "seriesId": "900010",
+              "gameId": "SYN-G-20",
+              "seriesTag": "S2",
+              "roundNumber": 4,
+              "anchorSec": 5.6,
+              "anchorKind": "cast",
+              "replayId": 192,
+              "seekSec": 3.5999999999999996
+            },
+            {
+              "seriesId": "900011",
+              "gameId": "SYN-G-21",
+              "seriesTag": "S3",
+              "roundNumber": 10,
+              "anchorSec": 8.4,
+              "anchorKind": "cast",
+              "replayId": 206,
+              "seekSec": 6.4
+            }
+          ],
           "readable": false,
           "flag": null,
           "u": 0.7563,
           "v": 0.536,
+          "sightline": null,
+          "du": 0.0996,
+          "dv": -0.0418,
           "adjustment": "Give the Dark Cover a second origin: A Main is the one your rounds repeat.",
           "shortAdjustment": "add a second origin",
           "evidence": "17/48 rounds (35%, 95% CI 23–50%) · 3/4 series · repeated in 2/3 later series · next-series score 32% · aim R 0.97 (n=17)"
@@ -766,6 +1343,92 @@
         "deltaSec": 3.9,
         "verdict": "THEIRS_FIRST",
         "summary": "Their Omen Dark Cover (T+9s) is cast 3.9s before our Chamber Rendezvous (TP) (T+13s)."
+      },
+      "pairedOpening": {
+        "habit": {
+          "id": "cast|dark-cover|A Main",
+          "kind": "UTILITY",
+          "name": "Omen Dark Cover from A Main",
+          "callout": "A Main",
+          "agent": "omen",
+          "ability": "dark-cover",
+          "abilityLabel": "Dark Cover",
+          "category": "smoke",
+          "rounds": 17,
+          "opportunities": 48,
+          "ci": {
+            "k": 17,
+            "n": 48,
+            "rate": 0.3542,
+            "low": 0.2343,
+            "high": 0.4956
+          },
+          "seriesSeen": 3,
+          "seriesTotal": 4,
+          "laterRepeats": 2,
+          "laterSeries": 3,
+          "score": 0.3219291116566045,
+          "teamWeight": 0.856962781131825,
+          "leagueRate": 0.12878787878787878,
+          "aimCoherence": 0.968,
+          "aimN": 17,
+          "medianT": 8.6,
+          "p25T": 7.7,
+          "p75T": 11.6,
+          "roundNums": [
+            2,
+            9
+          ],
+          "evidenceRounds": [
+            {
+              "seriesId": "900011",
+              "gameId": "SYN-G-21",
+              "seriesTag": "S3",
+              "roundNumber": 10,
+              "anchorSec": 8.4,
+              "anchorKind": "cast",
+              "replayId": 206,
+              "seekSec": 6.4
+            },
+            {
+              "seriesId": "900010",
+              "gameId": "SYN-G-20",
+              "seriesTag": "S2",
+              "roundNumber": 9,
+              "anchorSec": 8.6,
+              "anchorKind": "cast",
+              "replayId": null,
+              "seekSec": 6.6
+            },
+            {
+              "seriesId": "900011",
+              "gameId": "SYN-G-21",
+              "seriesTag": "S3",
+              "roundNumber": 9,
+              "anchorSec": 11.4,
+              "anchorKind": "cast",
+              "replayId": null,
+              "seekSec": 9.4
+            }
+          ],
+          "readable": false,
+          "flag": null,
+          "u": 0.7602,
+          "v": 0.526,
+          "sightline": null,
+          "du": 0.1004,
+          "dv": -0.0397,
+          "adjustment": "Give the Dark Cover a second origin: A Main is the one your rounds repeat.",
+          "shortAdjustment": "add a second origin",
+          "evidence": "17/48 rounds (35%, 95% CI 23–50%) · 3/4 series · repeated in 2/3 later series · next-series score 32% · aim R 0.97 (n=17)"
+        },
+        "ci": {
+          "k": 3,
+          "n": 5,
+          "rate": 0.6,
+          "low": 0.2307,
+          "high": 0.8824
+        }
       },
       "calls": [
         {
@@ -854,10 +1517,45 @@
             16,
             21
           ],
+          "evidenceRounds": [
+            {
+              "seriesId": "900013",
+              "gameId": "SYN-G-25",
+              "seriesTag": "S4",
+              "roundNumber": 16,
+              "anchorSec": 12.7,
+              "anchorKind": "cast",
+              "replayId": 247,
+              "seekSec": 10.7
+            },
+            {
+              "seriesId": "900011",
+              "gameId": "SYN-G-21",
+              "seriesTag": "S3",
+              "roundNumber": 16,
+              "anchorSec": 12.4,
+              "anchorKind": "cast",
+              "replayId": 207,
+              "seekSec": 10.4
+            },
+            {
+              "seriesId": "900010",
+              "gameId": "SYN-G-20",
+              "seriesTag": "S2",
+              "roundNumber": 16,
+              "anchorSec": 8.4,
+              "anchorKind": "cast",
+              "replayId": 197,
+              "seekSec": 6.4
+            }
+          ],
           "readable": true,
           "flag": "READABLE BY OPPONENT · BREAK HABIT",
           "u": 0.6921,
           "v": 0.5993,
+          "sightline": null,
+          "du": -0.0089,
+          "dv": -0.1076,
           "adjustment": "Move the Nebula off A Root on some rounds: you already cast it from A Main.",
           "shortAdjustment": "move it to A Main",
           "evidence": "28/40 rounds (70%, 95% CI 55–82%) · 4/4 series · repeated in 3/3 later series · next-series score 70% · aim R 0.61 (n=28)"
@@ -896,10 +1594,45 @@
             16,
             17
           ],
+          "evidenceRounds": [
+            {
+              "seriesId": "900013",
+              "gameId": "SYN-G-25",
+              "seriesTag": "S4",
+              "roundNumber": 16,
+              "anchorSec": 4.8,
+              "anchorKind": "cast",
+              "replayId": 247,
+              "seekSec": 2.8
+            },
+            {
+              "seriesId": "900010",
+              "gameId": "SYN-G-20",
+              "seriesTag": "S2",
+              "roundNumber": 16,
+              "anchorSec": 4.3,
+              "anchorKind": "cast",
+              "replayId": 197,
+              "seekSec": 2.3
+            },
+            {
+              "seriesId": "900007",
+              "gameId": "SYN-G-14",
+              "seriesTag": "S1",
+              "roundNumber": 16,
+              "anchorSec": 6.3,
+              "anchorKind": "cast",
+              "replayId": 137,
+              "seekSec": 4.3
+            }
+          ],
           "readable": true,
           "flag": "READABLE BY OPPONENT · BREAK HABIT",
           "u": 0.8964,
           "v": 0.2329,
+          "sightline": null,
+          "du": -0.0882,
+          "dv": 0.0624,
           "adjustment": "Move the Turret off A Drop on some rounds: you already cast it from A Main.",
           "shortAdjustment": "move it to A Main",
           "evidence": "25/40 rounds (63%, 95% CI 47–76%) · 4/4 series · repeated in 3/3 later series · next-series score 62% · aim R 0.89 (n=25)"
@@ -938,10 +1671,45 @@
             14,
             18
           ],
+          "evidenceRounds": [
+            {
+              "seriesId": "900013",
+              "gameId": "SYN-G-25",
+              "seriesTag": "S4",
+              "roundNumber": 19,
+              "anchorSec": 10.6,
+              "anchorKind": "cast",
+              "replayId": 249,
+              "seekSec": 8.6
+            },
+            {
+              "seriesId": "900010",
+              "gameId": "SYN-G-20",
+              "seriesTag": "S2",
+              "roundNumber": 19,
+              "anchorSec": 7.8,
+              "anchorKind": "cast",
+              "replayId": 199,
+              "seekSec": 5.8
+            },
+            {
+              "seriesId": "900007",
+              "gameId": "SYN-G-14",
+              "seriesTag": "S1",
+              "roundNumber": 16,
+              "anchorSec": 10.8,
+              "anchorKind": "cast",
+              "replayId": 137,
+              "seekSec": 8.8
+            }
+          ],
           "readable": true,
           "flag": "READABLE BY OPPONENT · BREAK HABIT",
           "u": 0.695,
           "v": 0.6006,
+          "sightline": null,
+          "du": -0.0405,
+          "dv": -0.1001,
           "adjustment": "Move the Haunt off A Root on some rounds: you already cast it from A Main.",
           "shortAdjustment": "move it to A Main",
           "evidence": "21/40 rounds (53%, 95% CI 38–67%) · 4/4 series · repeated in 3/3 later series · next-series score 51% · aim R 0.64 (n=21)"
@@ -980,10 +1748,45 @@
             17,
             19
           ],
+          "evidenceRounds": [
+            {
+              "seriesId": "900011",
+              "gameId": "SYN-G-21",
+              "seriesTag": "S3",
+              "roundNumber": 16,
+              "anchorSec": 15.7,
+              "anchorKind": "cast",
+              "replayId": 207,
+              "seekSec": 13.7
+            },
+            {
+              "seriesId": "900010",
+              "gameId": "SYN-G-20",
+              "seriesTag": "S2",
+              "roundNumber": 16,
+              "anchorSec": 12.8,
+              "anchorKind": "cast",
+              "replayId": 197,
+              "seekSec": 10.8
+            },
+            {
+              "seriesId": "900007",
+              "gameId": "SYN-G-14",
+              "seriesTag": "S1",
+              "roundNumber": 19,
+              "anchorSec": 8.2,
+              "anchorKind": "cast",
+              "replayId": 139,
+              "seekSec": 6.199999999999999
+            }
+          ],
           "readable": true,
           "flag": "READABLE BY OPPONENT · BREAK HABIT",
           "u": 0.6891,
           "v": 0.6019,
+          "sightline": null,
+          "du": -0.052,
+          "dv": -0.0947,
           "adjustment": "Move the ZERO/point off A Root on some rounds: you already cast it from A Main.",
           "shortAdjustment": "move it to A Main",
           "evidence": "21/40 rounds (53%, 95% CI 38–67%) · 4/4 series · repeated in 3/3 later series · next-series score 51% · aim R 0.66 (n=21)"
@@ -1022,10 +1825,45 @@
             13,
             14
           ],
+          "evidenceRounds": [
+            {
+              "seriesId": "900013",
+              "gameId": "SYN-G-25",
+              "seriesTag": "S4",
+              "roundNumber": 16,
+              "anchorSec": 13.3,
+              "anchorKind": "cast",
+              "replayId": 247,
+              "seekSec": 11.3
+            },
+            {
+              "seriesId": "900011",
+              "gameId": "SYN-G-21",
+              "seriesTag": "S3",
+              "roundNumber": 16,
+              "anchorSec": 8.7,
+              "anchorKind": "cast",
+              "replayId": 207,
+              "seekSec": 6.699999999999999
+            },
+            {
+              "seriesId": "900011",
+              "gameId": "SYN-G-21",
+              "seriesTag": "S3",
+              "roundNumber": 19,
+              "anchorSec": 14.5,
+              "anchorKind": "cast",
+              "replayId": 209,
+              "seekSec": 12.5
+            }
+          ],
           "readable": false,
           "flag": null,
           "u": 0.7531,
           "v": 0.5424,
+          "sightline": null,
+          "du": 0.0513,
+          "dv": -0.095,
           "adjustment": "Move the Rendezvous (TP) off A Main on some rounds: you already cast it from C Gravel.",
           "shortAdjustment": "move it to C Gravel",
           "evidence": "16/40 rounds (40%, 95% CI 26–55%) · 2/4 series · repeated in 1/1 later series · next-series score 26% · aim R 1.00 (n=16)"
@@ -1063,10 +1901,45 @@
           "roundNums": [
             13
           ],
+          "evidenceRounds": [
+            {
+              "seriesId": "900007",
+              "gameId": "SYN-G-14",
+              "seriesTag": "S1",
+              "roundNumber": 19,
+              "anchorSec": 4.8,
+              "anchorKind": "cast",
+              "replayId": 139,
+              "seekSec": 2.8
+            },
+            {
+              "seriesId": "900013",
+              "gameId": "SYN-G-25",
+              "seriesTag": "S4",
+              "roundNumber": 15,
+              "anchorSec": 7.7,
+              "anchorKind": "cast",
+              "replayId": null,
+              "seekSec": 5.7
+            },
+            {
+              "seriesId": "900011",
+              "gameId": "SYN-G-21",
+              "seriesTag": "S3",
+              "roundNumber": 13,
+              "anchorSec": 8.7,
+              "anchorKind": "cast",
+              "replayId": null,
+              "seekSec": 6.699999999999999
+            }
+          ],
           "readable": false,
           "flag": null,
           "u": 0.753,
           "v": 0.5356,
+          "sightline": null,
+          "du": -0.1027,
+          "dv": -0.0333,
           "adjustment": "Give the Nebula a second origin: A Main is the one your rounds repeat.",
           "shortAdjustment": "add a second origin",
           "evidence": "8/40 rounds (20%, 95% CI 11–35%) · 4/4 series · repeated in 3/3 later series · next-series score 19% · aim R 0.52 (n=8)"
@@ -1104,10 +1977,45 @@
           "roundNums": [
             13
           ],
+          "evidenceRounds": [
+            {
+              "seriesId": "900007",
+              "gameId": "SYN-G-14",
+              "seriesTag": "S1",
+              "roundNumber": 16,
+              "anchorSec": 12.6,
+              "anchorKind": "cast",
+              "replayId": 137,
+              "seekSec": 10.6
+            },
+            {
+              "seriesId": "900013",
+              "gameId": "SYN-G-25",
+              "seriesTag": "S4",
+              "roundNumber": 13,
+              "anchorSec": 15.3,
+              "anchorKind": "cast",
+              "replayId": null,
+              "seekSec": 13.3
+            },
+            {
+              "seriesId": "900011",
+              "gameId": "SYN-G-21",
+              "seriesTag": "S3",
+              "roundNumber": 14,
+              "anchorSec": 12.5,
+              "anchorKind": "cast",
+              "replayId": null,
+              "seekSec": 10.5
+            }
+          ],
           "readable": false,
           "flag": null,
           "u": 0.753,
           "v": 0.5315,
+          "sightline": null,
+          "du": -0.108,
+          "dv": -0.0001,
           "adjustment": "Give the ZERO/point a second origin: A Main is the one your rounds repeat.",
           "shortAdjustment": "add a second origin",
           "evidence": "7/40 rounds (18%, 95% CI 9–32%) · 4/4 series · repeated in 3/3 later series · next-series score 16% · aim R 0.67 (n=7)"
@@ -1146,10 +2054,45 @@
             16,
             18
           ],
+          "evidenceRounds": [
+            {
+              "seriesId": "900010",
+              "gameId": "SYN-G-20",
+              "seriesTag": "S2",
+              "roundNumber": 16,
+              "anchorSec": 8.2,
+              "anchorKind": "cast",
+              "replayId": 197,
+              "seekSec": 6.199999999999999
+            },
+            {
+              "seriesId": "900007",
+              "gameId": "SYN-G-14",
+              "seriesTag": "S1",
+              "roundNumber": 16,
+              "anchorSec": 11.5,
+              "anchorKind": "cast",
+              "replayId": 137,
+              "seekSec": 9.5
+            },
+            {
+              "seriesId": "900010",
+              "gameId": "SYN-G-20",
+              "seriesTag": "S2",
+              "roundNumber": 19,
+              "anchorSec": 15.0,
+              "anchorKind": "cast",
+              "replayId": 199,
+              "seekSec": 13.0
+            }
+          ],
           "readable": false,
           "flag": null,
           "u": 0.3252,
           "v": 0.2766,
+          "sightline": null,
+          "du": 0.1068,
+          "dv": 0.0163,
           "adjustment": "Move the Rendezvous (TP) off C Gravel on some rounds: you already cast it from A Main.",
           "shortAdjustment": "move it to A Main",
           "evidence": "8/40 rounds (20%, 95% CI 11–35%) · 2/4 series · repeated in 1/3 later series · next-series score 13% · aim R 1.00 (n=8)"
@@ -1188,10 +2131,45 @@
             21,
             22
           ],
+          "evidenceRounds": [
+            {
+              "seriesId": "900010",
+              "gameId": "SYN-G-20",
+              "seriesTag": "S2",
+              "roundNumber": 14,
+              "anchorSec": 7.9,
+              "anchorKind": "cast",
+              "replayId": null,
+              "seekSec": 5.9
+            },
+            {
+              "seriesId": "900007",
+              "gameId": "SYN-G-14",
+              "seriesTag": "S1",
+              "roundNumber": 20,
+              "anchorSec": 14.4,
+              "anchorKind": "cast",
+              "replayId": null,
+              "seekSec": 12.4
+            },
+            {
+              "seriesId": "900010",
+              "gameId": "SYN-G-20",
+              "seriesTag": "S2",
+              "roundNumber": 15,
+              "anchorSec": 12.0,
+              "anchorKind": "cast",
+              "replayId": null,
+              "seekSec": 10.0
+            }
+          ],
           "readable": false,
           "flag": null,
           "u": 0.3195,
           "v": 0.4321,
+          "sightline": null,
+          "du": 0.1067,
+          "dv": -0.0164,
           "adjustment": "Move the Rendezvous (TP) off C Waterfall on some rounds: you already cast it from A Main.",
           "shortAdjustment": "move it to A Main",
           "evidence": "8/40 rounds (20%, 95% CI 11–35%) · 2/4 series · repeated in 1/3 later series · next-series score 12% · aim R 1.00 (n=8)"
@@ -1229,10 +2207,45 @@
           "roundNums": [
             16
           ],
+          "evidenceRounds": [
+            {
+              "seriesId": "900011",
+              "gameId": "SYN-G-21",
+              "seriesTag": "S3",
+              "roundNumber": 16,
+              "anchorSec": 13.4,
+              "anchorKind": "cast",
+              "replayId": 207,
+              "seekSec": 11.4
+            },
+            {
+              "seriesId": "900010",
+              "gameId": "SYN-G-20",
+              "seriesTag": "S2",
+              "roundNumber": 16,
+              "anchorSec": 6.6,
+              "anchorKind": "cast",
+              "replayId": 197,
+              "seekSec": 4.6
+            },
+            {
+              "seriesId": "900013",
+              "gameId": "SYN-G-25",
+              "seriesTag": "S4",
+              "roundNumber": 21,
+              "anchorSec": 5.9,
+              "anchorKind": "cast",
+              "replayId": null,
+              "seekSec": 3.9000000000000004
+            }
+          ],
           "readable": false,
           "flag": null,
           "u": 0.7596,
           "v": 0.5415,
+          "sightline": null,
+          "du": -0.1059,
+          "dv": 0.021,
           "adjustment": "Give the Haunt a second origin: A Main is the one your rounds repeat.",
           "shortAdjustment": "add a second origin",
           "evidence": "5/40 rounds (13%, 95% CI 5–26%) · 4/4 series · repeated in 3/3 later series · next-series score 12% · aim R 0.19 (n=5)"
@@ -1325,10 +2338,54 @@
           "roundNums": [
             16
           ],
+          "evidenceRounds": [
+            {
+              "seriesId": "900010",
+              "gameId": "SYN-G-20",
+              "seriesTag": "S2",
+              "roundNumber": 16,
+              "anchorSec": 12.4,
+              "anchorKind": "contact",
+              "replayId": 198,
+              "seekSec": 10.4
+            },
+            {
+              "seriesId": "900007",
+              "gameId": "SYN-G-14",
+              "seriesTag": "S1",
+              "roundNumber": 16,
+              "anchorSec": 13.1,
+              "anchorKind": "contact",
+              "replayId": 138,
+              "seekSec": 11.1
+            },
+            {
+              "seriesId": "900013",
+              "gameId": "SYN-G-25",
+              "seriesTag": "S4",
+              "roundNumber": 15,
+              "anchorSec": 9.6,
+              "anchorKind": "cast",
+              "replayId": null,
+              "seekSec": 7.6
+            }
+          ],
           "readable": false,
           "flag": null,
           "u": 0.8303,
           "v": 0.5166,
+          "sightline": {
+            "halfAngleDeg": 11.7,
+            "n": 6,
+            "total": 6,
+            "kills": 2,
+            "casts": 4,
+            "seriesCount": 3,
+            "du": -0.1033,
+            "dv": 0.0316
+          },
+          "du": null,
+          "dv": null,
           "adjustment": "Rotate first contact to A Stairs, or fake it with Omen Dark Cover from A Tree and hold elsewhere. Break it on R16, where you showed it most.",
           "shortAdjustment": "rotate to A Stairs",
           "evidence": "4/13 Op rounds (31%, 95% CI 13–58%) · 3/4 series · repeated in 2/3 later series · next-series score 25% · aim R 0.99 (n=6)"
@@ -1369,10 +2426,45 @@
             16,
             21
           ],
+          "evidenceRounds": [
+            {
+              "seriesId": "900013",
+              "gameId": "SYN-G-25",
+              "seriesTag": "S4",
+              "roundNumber": 16,
+              "anchorSec": 12.7,
+              "anchorKind": "cast",
+              "replayId": 247,
+              "seekSec": 10.7
+            },
+            {
+              "seriesId": "900011",
+              "gameId": "SYN-G-21",
+              "seriesTag": "S3",
+              "roundNumber": 16,
+              "anchorSec": 12.4,
+              "anchorKind": "cast",
+              "replayId": 207,
+              "seekSec": 10.4
+            },
+            {
+              "seriesId": "900010",
+              "gameId": "SYN-G-20",
+              "seriesTag": "S2",
+              "roundNumber": 16,
+              "anchorSec": 8.4,
+              "anchorKind": "cast",
+              "replayId": 197,
+              "seekSec": 6.4
+            }
+          ],
           "readable": true,
           "flag": "READABLE BY OPPONENT · BREAK HABIT",
           "u": 0.6921,
           "v": 0.5993,
+          "sightline": null,
+          "du": -0.0089,
+          "dv": -0.1076,
           "adjustment": "Move the Nebula off A Root on some rounds: you already cast it from A Main.",
           "shortAdjustment": "move it to A Main",
           "evidence": "28/40 rounds (70%, 95% CI 55–82%) · 4/4 series · repeated in 3/3 later series · next-series score 70% · aim R 0.61 (n=28)"
@@ -1411,10 +2503,45 @@
             18,
             20
           ],
+          "evidenceRounds": [
+            {
+              "seriesId": "900011",
+              "gameId": "SYN-G-21",
+              "seriesTag": "S3",
+              "roundNumber": 16,
+              "anchorSec": 2.3,
+              "anchorKind": "cast",
+              "replayId": 208,
+              "seekSec": 0.2999999999999998
+            },
+            {
+              "seriesId": "900010",
+              "gameId": "SYN-G-20",
+              "seriesTag": "S2",
+              "roundNumber": 19,
+              "anchorSec": 4.2,
+              "anchorKind": "cast",
+              "replayId": 200,
+              "seekSec": 2.2
+            },
+            {
+              "seriesId": "900007",
+              "gameId": "SYN-G-14",
+              "seriesTag": "S1",
+              "roundNumber": 16,
+              "anchorSec": 3.3,
+              "anchorKind": "cast",
+              "replayId": 138,
+              "seekSec": 1.2999999999999998
+            }
+          ],
           "readable": true,
           "flag": "READABLE BY OPPONENT · BREAK HABIT",
           "u": 0.146,
           "v": 0.4397,
+          "sightline": null,
+          "du": 0.1032,
+          "dv": 0.0318,
           "adjustment": "Move the Trapwire off C Site on some rounds: you already cast it from C Hall. The middle half of casts fall at T+4–6s: vary the timing.",
           "shortAdjustment": "move it to C Hall",
           "evidence": "24/40 rounds (60%, 95% CI 45–74%) · 4/4 series · repeated in 3/3 later series · next-series score 60% · aim R 0.81 (n=24)"
@@ -1422,6 +2549,92 @@
         "deltaSec": 4.1,
         "verdict": "THEIRS_FIRST",
         "summary": "Their Cypher Trapwire (T+5s) is cast 4.1s before our Astra Nebula (T+9s)."
+      },
+      "pairedOpening": {
+        "habit": {
+          "id": "cast|dark-cover|A Tree",
+          "kind": "UTILITY",
+          "name": "Omen Dark Cover from A Tree",
+          "callout": "A Tree",
+          "agent": "omen",
+          "ability": "dark-cover",
+          "abilityLabel": "Dark Cover",
+          "category": "smoke",
+          "rounds": 17,
+          "opportunities": 40,
+          "ci": {
+            "k": 17,
+            "n": 40,
+            "rate": 0.425,
+            "low": 0.2851,
+            "high": 0.578
+          },
+          "seriesSeen": 4,
+          "seriesTotal": 4,
+          "laterRepeats": 3,
+          "laterSeries": 3,
+          "score": 0.4193333981136919,
+          "teamWeight": 0.9689630104152422,
+          "leagueRate": 0.24242424242424243,
+          "aimCoherence": 0.99,
+          "aimN": 17,
+          "medianT": 9.7,
+          "p25T": 7.0,
+          "p75T": 12.9,
+          "roundNums": [
+            15,
+            22
+          ],
+          "evidenceRounds": [
+            {
+              "seriesId": "900007",
+              "gameId": "SYN-G-14",
+              "seriesTag": "S1",
+              "roundNumber": 16,
+              "anchorSec": 15.0,
+              "anchorKind": "cast",
+              "replayId": 138,
+              "seekSec": 13.0
+            },
+            {
+              "seriesId": "900013",
+              "gameId": "SYN-G-25",
+              "seriesTag": "S4",
+              "roundNumber": 15,
+              "anchorSec": 9.4,
+              "anchorKind": "cast",
+              "replayId": null,
+              "seekSec": 7.4
+            },
+            {
+              "seriesId": "900010",
+              "gameId": "SYN-G-20",
+              "seriesTag": "S2",
+              "roundNumber": 18,
+              "anchorSec": 12.9,
+              "anchorKind": "cast",
+              "replayId": null,
+              "seekSec": 10.9
+            }
+          ],
+          "readable": true,
+          "flag": "READABLE BY OPPONENT · BREAK HABIT",
+          "u": 0.8675,
+          "v": 0.4726,
+          "sightline": null,
+          "du": -0.0934,
+          "dv": 0.0542,
+          "adjustment": "Move the Dark Cover off A Tree on some rounds: you already cast it from A Root.",
+          "shortAdjustment": "move it to A Root",
+          "evidence": "17/40 rounds (43%, 95% CI 29–58%) · 4/4 series · repeated in 3/3 later series · next-series score 42% · aim R 0.99 (n=17)"
+        },
+        "ci": {
+          "k": 3,
+          "n": 4,
+          "rate": 0.75,
+          "low": 0.3006,
+          "high": 0.9544
+        }
       },
       "calls": [
         {
@@ -1510,10 +2723,45 @@
             14,
             16
           ],
+          "evidenceRounds": [
+            {
+              "seriesId": "900004",
+              "gameId": "SYN-G-8",
+              "seriesTag": "S2",
+              "roundNumber": 16,
+              "anchorSec": 4.1,
+              "anchorKind": "cast",
+              "replayId": 77,
+              "seekSec": 2.0999999999999996
+            },
+            {
+              "seriesId": "900001",
+              "gameId": "SYN-G-2",
+              "seriesTag": "S1",
+              "roundNumber": 16,
+              "anchorSec": 4.9,
+              "anchorKind": "cast",
+              "replayId": 17,
+              "seekSec": 2.9000000000000004
+            },
+            {
+              "seriesId": "900004",
+              "gameId": "SYN-G-8",
+              "seriesTag": "S2",
+              "roundNumber": 14,
+              "anchorSec": 5.4,
+              "anchorKind": "cast",
+              "replayId": null,
+              "seekSec": 3.4000000000000004
+            }
+          ],
           "readable": true,
           "flag": "READABLE BY OPPONENT · BREAK HABIT",
           "u": 0.3093,
           "v": 0.43,
+          "sightline": null,
+          "du": 0.0594,
+          "dv": -0.0902,
           "adjustment": "Move the Trapwire off C Waterfall on some rounds: you already cast it from A Root.",
           "shortAdjustment": "move it to A Root",
           "evidence": "14/20 rounds (70%, 95% CI 48–85%) · 2/2 series · repeated in 1/1 later series · next-series score 69% · aim R 0.59 (n=14)"
@@ -1552,10 +2800,45 @@
             16,
             19
           ],
+          "evidenceRounds": [
+            {
+              "seriesId": "900004",
+              "gameId": "SYN-G-8",
+              "seriesTag": "S2",
+              "roundNumber": 16,
+              "anchorSec": 11.2,
+              "anchorKind": "cast",
+              "replayId": 77,
+              "seekSec": 9.2
+            },
+            {
+              "seriesId": "900001",
+              "gameId": "SYN-G-2",
+              "seriesTag": "S1",
+              "roundNumber": 16,
+              "anchorSec": 5.5,
+              "anchorKind": "cast",
+              "replayId": 17,
+              "seekSec": 3.5
+            },
+            {
+              "seriesId": "900004",
+              "gameId": "SYN-G-8",
+              "seriesTag": "S2",
+              "roundNumber": 19,
+              "anchorSec": 14.4,
+              "anchorKind": "cast",
+              "replayId": 79,
+              "seekSec": 12.4
+            }
+          ],
           "readable": true,
           "flag": "READABLE BY OPPONENT · BREAK HABIT",
           "u": 0.8087,
           "v": 0.6009,
+          "sightline": null,
+          "du": -0.1023,
+          "dv": -0.0346,
           "adjustment": "Move the Flashpoint off A Rubble on some rounds: you already cast it from A Root.",
           "shortAdjustment": "move it to A Root",
           "evidence": "13/20 rounds (65%, 95% CI 43–82%) · 2/2 series · repeated in 1/1 later series · next-series score 59% · aim R 0.98 (n=13)"
@@ -1594,10 +2877,45 @@
             13,
             15
           ],
+          "evidenceRounds": [
+            {
+              "seriesId": "900004",
+              "gameId": "SYN-G-8",
+              "seriesTag": "S2",
+              "roundNumber": 16,
+              "anchorSec": 14.2,
+              "anchorKind": "cast",
+              "replayId": 77,
+              "seekSec": 12.2
+            },
+            {
+              "seriesId": "900001",
+              "gameId": "SYN-G-2",
+              "seriesTag": "S1",
+              "roundNumber": 16,
+              "anchorSec": 5.1,
+              "anchorKind": "cast",
+              "replayId": 17,
+              "seekSec": 3.0999999999999996
+            },
+            {
+              "seriesId": "900004",
+              "gameId": "SYN-G-8",
+              "seriesTag": "S2",
+              "roundNumber": 19,
+              "anchorSec": 14.8,
+              "anchorKind": "cast",
+              "replayId": 79,
+              "seekSec": 12.8
+            }
+          ],
           "readable": true,
           "flag": "READABLE BY OPPONENT · BREAK HABIT",
           "u": 0.8164,
           "v": 0.5996,
+          "sightline": null,
+          "du": -0.1014,
+          "dv": -0.0372,
           "adjustment": "Give the Dark Cover a second origin: A Rubble is the one your rounds repeat.",
           "shortAdjustment": "add a second origin",
           "evidence": "12/20 rounds (60%, 95% CI 39–78%) · 2/2 series · repeated in 1/1 later series · next-series score 57% · aim R 0.99 (n=12)"
@@ -1636,10 +2954,45 @@
             16,
             19
           ],
+          "evidenceRounds": [
+            {
+              "seriesId": "900004",
+              "gameId": "SYN-G-8",
+              "seriesTag": "S2",
+              "roundNumber": 16,
+              "anchorSec": 5.1,
+              "anchorKind": "cast",
+              "replayId": 77,
+              "seekSec": 3.0999999999999996
+            },
+            {
+              "seriesId": "900001",
+              "gameId": "SYN-G-2",
+              "seriesTag": "S1",
+              "roundNumber": 16,
+              "anchorSec": 3.8,
+              "anchorKind": "cast",
+              "replayId": 17,
+              "seekSec": 1.7999999999999998
+            },
+            {
+              "seriesId": "900004",
+              "gameId": "SYN-G-8",
+              "seriesTag": "S2",
+              "roundNumber": 19,
+              "anchorSec": 10.8,
+              "anchorKind": "cast",
+              "replayId": 79,
+              "seekSec": 8.8
+            }
+          ],
           "readable": true,
           "flag": "READABLE BY OPPONENT · BREAK HABIT",
           "u": 0.8118,
           "v": 0.602,
+          "sightline": null,
+          "du": -0.1015,
+          "dv": -0.0368,
           "adjustment": "Move the Recon Bolt off A Rubble on some rounds: you already cast it from A Root.",
           "shortAdjustment": "move it to A Root",
           "evidence": "9/20 rounds (45%, 95% CI 26–66%) · 2/2 series · repeated in 1/1 later series · next-series score 41% · aim R 0.99 (n=9)"
@@ -1678,10 +3031,45 @@
             14,
             17
           ],
+          "evidenceRounds": [
+            {
+              "seriesId": "900004",
+              "gameId": "SYN-G-8",
+              "seriesTag": "S2",
+              "roundNumber": 14,
+              "anchorSec": 6.5,
+              "anchorKind": "cast",
+              "replayId": null,
+              "seekSec": 4.5
+            },
+            {
+              "seriesId": "900001",
+              "gameId": "SYN-G-2",
+              "seriesTag": "S1",
+              "roundNumber": 14,
+              "anchorSec": 11.8,
+              "anchorKind": "cast",
+              "replayId": null,
+              "seekSec": 9.8
+            },
+            {
+              "seriesId": "900004",
+              "gameId": "SYN-G-8",
+              "seriesTag": "S2",
+              "roundNumber": 17,
+              "anchorSec": 9.9,
+              "anchorKind": "cast",
+              "replayId": null,
+              "seekSec": 7.9
+            }
+          ],
           "readable": true,
           "flag": "READABLE BY OPPONENT · BREAK HABIT",
           "u": 0.6953,
           "v": 0.6033,
+          "sightline": null,
+          "du": -0.0975,
+          "dv": -0.0466,
           "adjustment": "Give the Dark Cover a second origin: A Root is the one your rounds repeat.",
           "shortAdjustment": "add a second origin",
           "evidence": "7/20 rounds (35%, 95% CI 18–57%) · 2/2 series · repeated in 1/1 later series · next-series score 35% · aim R 0.99 (n=7)"
@@ -1717,10 +3105,44 @@
           "p25T": 11.4,
           "p75T": 11.8,
           "roundNums": [],
+          "evidenceRounds": [
+            {
+              "seriesId": "900004",
+              "gameId": "SYN-G-8",
+              "seriesTag": "S2",
+              "roundNumber": 18,
+              "anchorSec": 12.0,
+              "anchorKind": "contact",
+              "replayId": null,
+              "seekSec": 10.0
+            },
+            {
+              "seriesId": "900001",
+              "gameId": "SYN-G-2",
+              "seriesTag": "S1",
+              "roundNumber": 15,
+              "anchorSec": 11.2,
+              "anchorKind": "contact",
+              "replayId": null,
+              "seekSec": 9.2
+            }
+          ],
           "readable": false,
           "flag": null,
-          "u": 0.3511,
-          "v": 0.375,
+          "u": 0.3626,
+          "v": 0.3764,
+          "sightline": {
+            "halfAngleDeg": 5.0,
+            "n": 2,
+            "total": 2,
+            "kills": 0,
+            "casts": 2,
+            "seriesCount": 2,
+            "du": 0.108,
+            "dv": -0.0023
+          },
+          "du": null,
+          "dv": null,
           "adjustment": "Script an off-angle away from C Link, or fake it with Breach Flashpoint from A Root and hold elsewhere.",
           "shortAdjustment": "script a second spot",
           "evidence": "2/2 Op rounds (100%, 95% CI 34–100%) · 2/2 series · repeated in 1/1 later series · next-series score 100% · aim R 1.00 (n=2)"
@@ -1756,10 +3178,45 @@
           "p25T": 6.8,
           "p75T": 10.2,
           "roundNums": [],
+          "evidenceRounds": [
+            {
+              "seriesId": "900004",
+              "gameId": "SYN-G-8",
+              "seriesTag": "S2",
+              "roundNumber": 15,
+              "anchorSec": 14.9,
+              "anchorKind": "cast",
+              "replayId": null,
+              "seekSec": 12.9
+            },
+            {
+              "seriesId": "900001",
+              "gameId": "SYN-G-2",
+              "seriesTag": "S1",
+              "roundNumber": 18,
+              "anchorSec": 10.2,
+              "anchorKind": "cast",
+              "replayId": null,
+              "seekSec": 8.2
+            },
+            {
+              "seriesId": "900004",
+              "gameId": "SYN-G-8",
+              "seriesTag": "S2",
+              "roundNumber": 22,
+              "anchorSec": 5.6,
+              "anchorKind": "cast",
+              "replayId": null,
+              "seekSec": 3.5999999999999996
+            }
+          ],
           "readable": false,
           "flag": null,
           "u": 0.6999,
           "v": 0.5994,
+          "sightline": null,
+          "du": -0.0949,
+          "dv": -0.0515,
           "adjustment": "Give the Recon Bolt a second origin: A Root is the one your rounds repeat.",
           "shortAdjustment": "add a second origin",
           "evidence": "5/20 rounds (25%, 95% CI 11–47%) · 2/2 series · repeated in 1/1 later series · next-series score 24% · aim R 0.98 (n=5)"
@@ -1795,10 +3252,45 @@
           "p25T": 8.0,
           "p75T": 10.1,
           "roundNums": [],
+          "evidenceRounds": [
+            {
+              "seriesId": "900004",
+              "gameId": "SYN-G-8",
+              "seriesTag": "S2",
+              "roundNumber": 14,
+              "anchorSec": 9.3,
+              "anchorKind": "cast",
+              "replayId": null,
+              "seekSec": 7.300000000000001
+            },
+            {
+              "seriesId": "900004",
+              "gameId": "SYN-G-8",
+              "seriesTag": "S2",
+              "roundNumber": 15,
+              "anchorSec": 10.3,
+              "anchorKind": "cast",
+              "replayId": null,
+              "seekSec": 8.3
+            },
+            {
+              "seriesId": "900004",
+              "gameId": "SYN-G-8",
+              "seriesTag": "S2",
+              "roundNumber": 17,
+              "anchorSec": 3.9,
+              "anchorKind": "cast",
+              "replayId": null,
+              "seekSec": 1.9
+            }
+          ],
           "readable": false,
           "flag": null,
           "u": 0.6923,
           "v": 0.6021,
+          "sightline": null,
+          "du": -0.09,
+          "dv": -0.0597,
           "adjustment": "Give the Flashpoint a second origin: A Root is the one your rounds repeat.",
           "shortAdjustment": "add a second origin",
           "evidence": "4/20 rounds (20%, 95% CI 8–42%) · 1/2 series · next-series score 11% · aim R 1.00 (n=4)"
@@ -1834,10 +3326,45 @@
           "p25T": 3.3,
           "p75T": 4.8,
           "roundNums": [],
+          "evidenceRounds": [
+            {
+              "seriesId": "900001",
+              "gameId": "SYN-G-2",
+              "seriesTag": "S1",
+              "roundNumber": 15,
+              "anchorSec": 5.4,
+              "anchorKind": "cast",
+              "replayId": null,
+              "seekSec": 3.4000000000000004
+            },
+            {
+              "seriesId": "900001",
+              "gameId": "SYN-G-2",
+              "seriesTag": "S1",
+              "roundNumber": 17,
+              "anchorSec": 2.4,
+              "anchorKind": "cast",
+              "replayId": null,
+              "seekSec": 0.3999999999999999
+            },
+            {
+              "seriesId": "900001",
+              "gameId": "SYN-G-2",
+              "seriesTag": "S1",
+              "roundNumber": 18,
+              "anchorSec": 4.3,
+              "anchorKind": "cast",
+              "replayId": null,
+              "seekSec": 2.3
+            }
+          ],
           "readable": false,
           "flag": null,
           "u": 0.6908,
           "v": 0.592,
+          "sightline": null,
+          "du": -0.1032,
+          "dv": -0.032,
           "adjustment": "Give the Trapwire a second origin: A Root is the one your rounds repeat. The middle half of casts fall at T+3–5s: vary the timing.",
           "shortAdjustment": "add a second origin",
           "evidence": "3/20 rounds (15%, 95% CI 5–36%) · 1/2 series · repeated in 0/1 later series · next-series score 8% · aim R 0.98 (n=3)"
@@ -1927,10 +3454,44 @@
           "p25T": 11.4,
           "p75T": 11.8,
           "roundNums": [],
+          "evidenceRounds": [
+            {
+              "seriesId": "900004",
+              "gameId": "SYN-G-8",
+              "seriesTag": "S2",
+              "roundNumber": 18,
+              "anchorSec": 12.0,
+              "anchorKind": "contact",
+              "replayId": null,
+              "seekSec": 10.0
+            },
+            {
+              "seriesId": "900001",
+              "gameId": "SYN-G-2",
+              "seriesTag": "S1",
+              "roundNumber": 15,
+              "anchorSec": 11.2,
+              "anchorKind": "contact",
+              "replayId": null,
+              "seekSec": 9.2
+            }
+          ],
           "readable": false,
           "flag": null,
-          "u": 0.3511,
-          "v": 0.375,
+          "u": 0.3626,
+          "v": 0.3764,
+          "sightline": {
+            "halfAngleDeg": 5.0,
+            "n": 2,
+            "total": 2,
+            "kills": 0,
+            "casts": 2,
+            "seriesCount": 2,
+            "du": 0.108,
+            "dv": -0.0023
+          },
+          "du": null,
+          "dv": null,
           "adjustment": "Script an off-angle away from C Link, or fake it with Breach Flashpoint from A Root and hold elsewhere.",
           "shortAdjustment": "script a second spot",
           "evidence": "2/2 Op rounds (100%, 95% CI 34–100%) · 2/2 series · repeated in 1/1 later series · next-series score 100% · aim R 1.00 (n=2)"
@@ -1968,10 +3529,54 @@
           "roundNums": [
             18
           ],
+          "evidenceRounds": [
+            {
+              "seriesId": "900004",
+              "gameId": "SYN-G-8",
+              "seriesTag": "S2",
+              "roundNumber": 16,
+              "anchorSec": 8.1,
+              "anchorKind": "contact",
+              "replayId": 78,
+              "seekSec": 6.1
+            },
+            {
+              "seriesId": "900001",
+              "gameId": "SYN-G-2",
+              "seriesTag": "S1",
+              "roundNumber": 18,
+              "anchorSec": 8.3,
+              "anchorKind": "contact",
+              "replayId": null,
+              "seekSec": 6.300000000000001
+            },
+            {
+              "seriesId": "900004",
+              "gameId": "SYN-G-8",
+              "seriesTag": "S2",
+              "roundNumber": 18,
+              "anchorSec": 12.4,
+              "anchorKind": "contact",
+              "replayId": null,
+              "seekSec": 10.4
+            }
+          ],
           "readable": true,
           "flag": "READABLE BY OPPONENT · BREAK HABIT",
           "u": 0.3404,
           "v": 0.6397,
+          "sightline": {
+            "halfAngleDeg": 5.0,
+            "n": 4,
+            "total": 4,
+            "kills": 0,
+            "casts": 4,
+            "seriesCount": 2,
+            "du": 0.0943,
+            "dv": -0.0526
+          },
+          "du": null,
+          "dv": null,
           "adjustment": "Script an off-angle away from C Mound, or fake it with Sova Recon Bolt from B Main and hold elsewhere. Break it on R18, where you showed it most.",
           "shortAdjustment": "script a second spot",
           "evidence": "5/5 Op rounds (100%, 95% CI 57–100%) · 2/2 series · repeated in 1/1 later series · next-series score 100% · aim R 1.00 (n=4)"
@@ -2012,10 +3617,45 @@
             14,
             16
           ],
+          "evidenceRounds": [
+            {
+              "seriesId": "900004",
+              "gameId": "SYN-G-8",
+              "seriesTag": "S2",
+              "roundNumber": 16,
+              "anchorSec": 4.1,
+              "anchorKind": "cast",
+              "replayId": 77,
+              "seekSec": 2.0999999999999996
+            },
+            {
+              "seriesId": "900001",
+              "gameId": "SYN-G-2",
+              "seriesTag": "S1",
+              "roundNumber": 16,
+              "anchorSec": 4.9,
+              "anchorKind": "cast",
+              "replayId": 17,
+              "seekSec": 2.9000000000000004
+            },
+            {
+              "seriesId": "900004",
+              "gameId": "SYN-G-8",
+              "seriesTag": "S2",
+              "roundNumber": 14,
+              "anchorSec": 5.4,
+              "anchorKind": "cast",
+              "replayId": null,
+              "seekSec": 3.4000000000000004
+            }
+          ],
           "readable": true,
           "flag": "READABLE BY OPPONENT · BREAK HABIT",
           "u": 0.3093,
           "v": 0.43,
+          "sightline": null,
+          "du": 0.0594,
+          "dv": -0.0902,
           "adjustment": "Move the Trapwire off C Waterfall on some rounds: you already cast it from A Root.",
           "shortAdjustment": "move it to A Root",
           "evidence": "14/20 rounds (70%, 95% CI 48–85%) · 2/2 series · repeated in 1/1 later series · next-series score 69% · aim R 0.59 (n=14)"
@@ -2054,10 +3694,45 @@
             14,
             15
           ],
+          "evidenceRounds": [
+            {
+              "seriesId": "900004",
+              "gameId": "SYN-G-8",
+              "seriesTag": "S2",
+              "roundNumber": 16,
+              "anchorSec": 3.7,
+              "anchorKind": "cast",
+              "replayId": 78,
+              "seekSec": 1.7000000000000002
+            },
+            {
+              "seriesId": "900001",
+              "gameId": "SYN-G-2",
+              "seriesTag": "S1",
+              "roundNumber": 16,
+              "anchorSec": 3.9,
+              "anchorKind": "cast",
+              "replayId": 18,
+              "seekSec": 1.9
+            },
+            {
+              "seriesId": "900004",
+              "gameId": "SYN-G-8",
+              "seriesTag": "S2",
+              "roundNumber": 19,
+              "anchorSec": 3.0,
+              "anchorKind": "cast",
+              "replayId": 80,
+              "seekSec": 1.0
+            }
+          ],
           "readable": true,
           "flag": "READABLE BY OPPONENT · BREAK HABIT",
           "u": 0.3395,
           "v": 0.8148,
+          "sightline": null,
+          "du": -0.0346,
+          "dv": -0.1023,
           "adjustment": "Move the Trapwire off C Lobby on some rounds: you already cast it from A Main.",
           "shortAdjustment": "move it to A Main",
           "evidence": "15/20 rounds (75%, 95% CI 53–89%) · 2/2 series · repeated in 1/1 later series · next-series score 75% · aim R 0.94 (n=15)"
@@ -2065,6 +3740,92 @@
         "deltaSec": 0.8,
         "verdict": "CLASH",
         "summary": "Clash: their Cypher Trapwire (T+4s) and our Cypher Trapwire (T+5s) are cast within 2s of each other."
+      },
+      "pairedOpening": {
+        "habit": {
+          "id": "cast|recon-bolt|B Main",
+          "kind": "UTILITY",
+          "name": "Sova Recon Bolt from B Main",
+          "callout": "B Main",
+          "agent": "sova",
+          "ability": "recon-bolt",
+          "abilityLabel": "Recon Bolt",
+          "category": "recon",
+          "rounds": 14,
+          "opportunities": 20,
+          "ci": {
+            "k": 14,
+            "n": 20,
+            "rate": 0.7,
+            "low": 0.481,
+            "high": 0.8545
+          },
+          "seriesSeen": 2,
+          "seriesTotal": 2,
+          "laterRepeats": 1,
+          "laterSeries": 1,
+          "score": 0.691559598962307,
+          "teamWeight": 0.9857891207018434,
+          "leagueRate": 0.10606060606060606,
+          "aimCoherence": 0.923,
+          "aimN": 14,
+          "medianT": 12.0,
+          "p25T": 9.8,
+          "p75T": 14.4,
+          "roundNums": [
+            13,
+            16
+          ],
+          "evidenceRounds": [
+            {
+              "seriesId": "900004",
+              "gameId": "SYN-G-8",
+              "seriesTag": "S2",
+              "roundNumber": 16,
+              "anchorSec": 9.5,
+              "anchorKind": "cast",
+              "replayId": 78,
+              "seekSec": 7.5
+            },
+            {
+              "seriesId": "900001",
+              "gameId": "SYN-G-2",
+              "seriesTag": "S1",
+              "roundNumber": 18,
+              "anchorSec": 6.4,
+              "anchorKind": "cast",
+              "replayId": null,
+              "seekSec": 4.4
+            },
+            {
+              "seriesId": "900004",
+              "gameId": "SYN-G-8",
+              "seriesTag": "S2",
+              "roundNumber": 22,
+              "anchorSec": 11.8,
+              "anchorKind": "cast",
+              "replayId": null,
+              "seekSec": 9.8
+            }
+          ],
+          "readable": true,
+          "flag": "READABLE BY OPPONENT · BREAK HABIT",
+          "u": 0.4375,
+          "v": 0.5608,
+          "sightline": null,
+          "du": -0.0864,
+          "dv": 0.0648,
+          "adjustment": "Give the Recon Bolt a second origin: B Main is the one your rounds repeat.",
+          "shortAdjustment": "add a second origin",
+          "evidence": "14/20 rounds (70%, 95% CI 48–85%) · 2/2 series · repeated in 1/1 later series · next-series score 69% · aim R 0.92 (n=14)"
+        },
+        "ci": {
+          "k": 4,
+          "n": 5,
+          "rate": 0.8,
+          "low": 0.3755,
+          "high": 0.9638
+        }
       },
       "calls": [
         {
@@ -2205,10 +3966,54 @@
           "roundNums": [
             18
           ],
+          "evidenceRounds": [
+            {
+              "seriesId": "900004",
+              "gameId": "SYN-G-8",
+              "seriesTag": "S2",
+              "roundNumber": 16,
+              "anchorSec": 8.1,
+              "anchorKind": "contact",
+              "replayId": 78,
+              "seekSec": 6.1
+            },
+            {
+              "seriesId": "900001",
+              "gameId": "SYN-G-2",
+              "seriesTag": "S1",
+              "roundNumber": 18,
+              "anchorSec": 8.3,
+              "anchorKind": "contact",
+              "replayId": null,
+              "seekSec": 6.300000000000001
+            },
+            {
+              "seriesId": "900004",
+              "gameId": "SYN-G-8",
+              "seriesTag": "S2",
+              "roundNumber": 18,
+              "anchorSec": 12.4,
+              "anchorKind": "contact",
+              "replayId": null,
+              "seekSec": 10.4
+            }
+          ],
           "readable": true,
           "flag": "READABLE BY OPPONENT · BREAK HABIT",
           "u": 0.3404,
           "v": 0.6397,
+          "sightline": {
+            "halfAngleDeg": 5.0,
+            "n": 4,
+            "total": 4,
+            "kills": 0,
+            "casts": 4,
+            "seriesCount": 2,
+            "du": 0.0943,
+            "dv": -0.0526
+          },
+          "du": null,
+          "dv": null,
           "adjustment": "Script an off-angle away from C Mound, or fake it with Sova Recon Bolt from B Main and hold elsewhere. Break it on R18, where you showed it most.",
           "shortAdjustment": "script a second spot",
           "evidence": "5/5 Op rounds (100%, 95% CI 57–100%) · 2/2 series · repeated in 1/1 later series · next-series score 100% · aim R 1.00 (n=4)"
@@ -2250,10 +4055,45 @@
             14,
             15
           ],
+          "evidenceRounds": [
+            {
+              "seriesId": "900004",
+              "gameId": "SYN-G-8",
+              "seriesTag": "S2",
+              "roundNumber": 16,
+              "anchorSec": 3.7,
+              "anchorKind": "cast",
+              "replayId": 78,
+              "seekSec": 1.7000000000000002
+            },
+            {
+              "seriesId": "900001",
+              "gameId": "SYN-G-2",
+              "seriesTag": "S1",
+              "roundNumber": 16,
+              "anchorSec": 3.9,
+              "anchorKind": "cast",
+              "replayId": 18,
+              "seekSec": 1.9
+            },
+            {
+              "seriesId": "900004",
+              "gameId": "SYN-G-8",
+              "seriesTag": "S2",
+              "roundNumber": 19,
+              "anchorSec": 3.0,
+              "anchorKind": "cast",
+              "replayId": 80,
+              "seekSec": 1.0
+            }
+          ],
           "readable": true,
           "flag": "READABLE BY OPPONENT · BREAK HABIT",
           "u": 0.3395,
           "v": 0.8148,
+          "sightline": null,
+          "du": -0.0346,
+          "dv": -0.1023,
           "adjustment": "Move the Trapwire off C Lobby on some rounds: you already cast it from A Main.",
           "shortAdjustment": "move it to A Main",
           "evidence": "15/20 rounds (75%, 95% CI 53–89%) · 2/2 series · repeated in 1/1 later series · next-series score 75% · aim R 0.94 (n=15)"
@@ -2261,6 +4101,92 @@
         "deltaSec": null,
         "verdict": "NO_SAMPLE",
         "summary": "No repeated opening cast on one of the sides."
+      },
+      "pairedOpening": {
+        "habit": {
+          "id": "cast|recon-bolt|B Main",
+          "kind": "UTILITY",
+          "name": "Sova Recon Bolt from B Main",
+          "callout": "B Main",
+          "agent": "sova",
+          "ability": "recon-bolt",
+          "abilityLabel": "Recon Bolt",
+          "category": "recon",
+          "rounds": 14,
+          "opportunities": 20,
+          "ci": {
+            "k": 14,
+            "n": 20,
+            "rate": 0.7,
+            "low": 0.481,
+            "high": 0.8545
+          },
+          "seriesSeen": 2,
+          "seriesTotal": 2,
+          "laterRepeats": 1,
+          "laterSeries": 1,
+          "score": 0.691559598962307,
+          "teamWeight": 0.9857891207018434,
+          "leagueRate": 0.10606060606060606,
+          "aimCoherence": 0.923,
+          "aimN": 14,
+          "medianT": 12.0,
+          "p25T": 9.8,
+          "p75T": 14.4,
+          "roundNums": [
+            13,
+            16
+          ],
+          "evidenceRounds": [
+            {
+              "seriesId": "900004",
+              "gameId": "SYN-G-8",
+              "seriesTag": "S2",
+              "roundNumber": 16,
+              "anchorSec": 9.5,
+              "anchorKind": "cast",
+              "replayId": 78,
+              "seekSec": 7.5
+            },
+            {
+              "seriesId": "900001",
+              "gameId": "SYN-G-2",
+              "seriesTag": "S1",
+              "roundNumber": 18,
+              "anchorSec": 6.4,
+              "anchorKind": "cast",
+              "replayId": null,
+              "seekSec": 4.4
+            },
+            {
+              "seriesId": "900004",
+              "gameId": "SYN-G-8",
+              "seriesTag": "S2",
+              "roundNumber": 22,
+              "anchorSec": 11.8,
+              "anchorKind": "cast",
+              "replayId": null,
+              "seekSec": 9.8
+            }
+          ],
+          "readable": true,
+          "flag": "READABLE BY OPPONENT · BREAK HABIT",
+          "u": 0.4375,
+          "v": 0.5608,
+          "sightline": null,
+          "du": -0.0864,
+          "dv": 0.0648,
+          "adjustment": "Give the Recon Bolt a second origin: B Main is the one your rounds repeat.",
+          "shortAdjustment": "add a second origin",
+          "evidence": "14/20 rounds (70%, 95% CI 48–85%) · 2/2 series · repeated in 1/1 later series · next-series score 69% · aim R 0.92 (n=14)"
+        },
+        "ci": {
+          "k": 4,
+          "n": 5,
+          "rate": 0.8,
+          "low": 0.3755,
+          "high": 0.9638
+        }
       },
       "calls": [
         {

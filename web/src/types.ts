@@ -247,6 +247,7 @@ export interface ReplayEvent {
 export interface RoundReplay {
   id: number;
   seriesId: string;
+  gameId?: string;
   roundNum: number;
   opponent: string;
   side: string;
@@ -384,6 +385,7 @@ export interface TeamMapReport {
     spatialHonestyNote: string;
   };
   replays: RoundReplay[];
+  evidenceReplays?: RoundReplay[];
 }
 
 export interface MatchupReport {
@@ -466,6 +468,20 @@ export interface MapPoolResponse {
 
 /* ---------- Self-Scout (engine/selfscout.py) ---------- */
 
+export interface HabitRoundAnchor {
+  seriesId: string;
+  gameId: string;
+  seriesTag: string;
+  roundNumber: number;
+  anchorSec: number;
+  anchorKind: 'contact' | 'cast';
+  replayId: number | null;
+}
+
+export interface HabitEvidenceRound extends HabitRoundAnchor {
+  seekSec: number;
+}
+
 /** Counts behind one repeated habit (engine/analytics.py:_habit_ledger). */
 export interface HabitLedgerEntry {
   /** An Operator perch, or an opening cast from one callout. */
@@ -493,9 +509,21 @@ export interface HabitLedgerEntry {
   p75T: number | null;
   /** Round numbers it showed on at least twice. */
   roundNums: number[];
-  /** Mean cast origin; absent for Operator perches. */
+  /** Calibrated mean cast origin or Operator perch. */
   u?: number;
   v?: number;
+  du?: number;
+  dv?: number;
+  sightline?: OpSightline;
+  pairedOpenings?: Record<string, {
+    rounds: number;
+    u: number;
+    v: number;
+    du: number;
+    dv: number;
+    evidenceRounds: HabitRoundAnchor[];
+  }>;
+  evidenceRounds?: HabitRoundAnchor[];
 }
 
 export interface HabitLedger {
@@ -536,10 +564,14 @@ export interface SelfScoutHabit {
   p25T: number | null;
   p75T: number | null;
   roundNums: number[];
+  evidenceRounds: HabitEvidenceRound[];
   readable: boolean;
   flag: string | null;
   u: number | null;
   v: number | null;
+  sightline: OpSightline | null;
+  du: number | null;
+  dv: number | null;
   adjustment: string;
   shortAdjustment: string;
   evidence: string;
@@ -605,6 +637,7 @@ export interface MatchupDelta {
   sameSide: OpGap | null;
   opPerch: { ours: SelfScoutHabit | null; theirs: SelfScoutHabit | null };
   opening: OpeningClash;
+  pairedOpening: { habit: SelfScoutHabit; ci: WilsonCI } | null;
   calls: MatchupCall[];
 }
 

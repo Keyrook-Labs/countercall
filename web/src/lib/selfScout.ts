@@ -5,11 +5,13 @@
  */
 import { newcombeDiff, shortTeam, sideShort, titleCase, wilson } from '../format';
 import type {
+  HabitEvidenceRound,
   HabitLedgerEntry,
   MatchupCall,
   MatchupDelta,
   OpeningClash,
   OpGap,
+  RoundReplay,
   SelfScoutAudit,
   SelfScoutHabit,
   TeamItem,
@@ -71,11 +73,31 @@ const castName = (agent: string, label: string): string => `${titleCase(agent)} 
 
 type Scored = Omit<SelfScoutHabit, 'adjustment' | 'shortAdjustment' | 'evidence'>;
 
+export function evidenceReplayPool(report: TeamMapReport): RoundReplay[] {
+  return [...report.replays, ...(report.evidenceReplays ?? [])];
+}
+
+export function matchesEvidenceRound(replay: RoundReplay, round: HabitEvidenceRound): boolean {
+  return replay.gameId === round.gameId && replay.seriesId === round.seriesId && replay.roundNum === round.roundNumber
+    && replay.events.length > 0;
+}
+
+function evidenceRounds(entry: Pick<HabitLedgerEntry, 'evidenceRounds'>, replays: Map<number, RoundReplay>): HabitEvidenceRound[] {
+  return (entry.evidenceRounds ?? []).slice(0, 3).map((round) => {
+    const evidence = { ...round, seekSec: Math.max(0, round.anchorSec - 2) };
+    const replay = evidence.replayId === null ? undefined : replays.get(evidence.replayId);
+    if (!replay || !matchesEvidenceRound(replay, evidence)) evidence.replayId = null;
+    return evidence;
+  });
+}
+
 /** Every ledger habit with its interval, next-series score and READABLE flag, most readable first. */
 function scoredHabits(report: TeamMapReport): Scored[] {
   const ledger = report.habitLedger;
-  const spots = new Map([...report.operatorSpots].reverse().map((s) => [s.callout, s]));
+  const spots = new Map((report.operatorProfile.operatorRounds >= 3 ? [...report.operatorSpots].reverse() : [])
+    .map((s) => [s.callout, s]));
   const callouts = new Map(report.map.callouts.map((c) => [c.label, c]));
+  const replays = new Map(evidenceReplayPool(report).map((r) => [r.id, r]));
   const out = (ledger?.habits ?? []).map((entry: HabitLedgerEntry): Scored => {
     const op = entry.kind === 'op';
     const opportunities = (op ? ledger!.opOpportunities : ledger!.castOpportunities) ?? 0;
@@ -87,7 +109,8 @@ function scoredHabits(report: TeamMapReport): Scored[] {
       entry.priorStrength
     );
     const readable = isReadable(entry.rounds, opportunities, entry.seriesSeen, score);
-    const at = op ? spots.get(entry.callout) ?? callouts.get(entry.callout) : entry;
+    const spot = op ? spots.get(entry.callout) : undefined;
+    const at = op && entry.u === undefined ? spot ?? callouts.get(entry.callout) : spot ?? entry;
     return {
       id: op ? `op|${entry.callout}` : `cast|${entry.ability}|${entry.callout}`,
       kind: op ? 'OP_PERCH' : entry.isPlaceable ? 'SETUP' : 'UTILITY',
@@ -113,10 +136,14 @@ function scoredHabits(report: TeamMapReport): Scored[] {
       p25T: entry.p25T,
       p75T: entry.p75T,
       roundNums: entry.roundNums,
+      evidenceRounds: evidenceRounds(entry, replays),
       readable,
       flag: readable ? READABLE_FLAG : null,
       u: at?.u ?? null,
       v: at?.v ?? null,
+      sightline: spot?.sightline ?? entry.sightline ?? null,
+      du: entry.du ?? null,
+      dv: entry.dv ?? null,
     };
   });
   return out.sort(
@@ -420,6 +447,22 @@ function breakCall(audit: SelfScoutAudit): MatchupCall {
 export function matchupDelta(ours: TeamMapReport, theirs: TeamMapReport, theirsSameSide: TeamMapReport | null = null): MatchupDelta {
   const ourAudit = selfScoutAudit(ours);
   const theirAudit = selfScoutAudit(theirs);
+  const theirPerch = lead(theirAudit.habits, true);
+  let pairedOpening: MatchupDelta['pairedOpening'] = null;
+  if (theirPerch) {
+    const entries = new Map(theirs.habitLedger?.habits.map((entry) => [`cast|${entry.ability}|${entry.callout}`, entry]));
+    const replays = new Map(evidenceReplayPool(theirs).map((replay) => [replay.id, replay]));
+    for (const habit of theirAudit.habits) {
+      const pair = entries.get(habit.id)?.pairedOpenings?.[theirPerch.callout];
+      if (pair && pair.rounds > (pairedOpening?.ci.k ?? 0)) {
+        const { u, v, du, dv } = pair;
+        pairedOpening = {
+          habit: { ...habit, u, v, du, dv, evidenceRounds: evidenceRounds(pair, replays) },
+          ci: wilson(pair.rounds, theirPerch.rounds),
+        };
+      }
+    }
+  }
   return {
     map: ours.map.key,
     mapName: ours.map.name,
@@ -431,8 +474,9 @@ export function matchupDelta(ours: TeamMapReport, theirs: TeamMapReport, theirsS
     theirRounds: theirs.sample.roundsCount,
     opRate: opGap(ours, theirs),
     sameSide: theirsSameSide ? opGap(ours, theirsSameSide) : null,
-    opPerch: { ours: lead(ourAudit.habits, true), theirs: lead(theirAudit.habits, true) },
+    opPerch: { ours: lead(ourAudit.habits, true), theirs: theirPerch },
     opening: openingClash(lead(ourAudit.habits, false), lead(theirAudit.habits, false)),
+    pairedOpening,
     calls: [exploitCall(theirAudit), denyCall(theirs, theirAudit), breakCall(ourAudit)],
   };
 }

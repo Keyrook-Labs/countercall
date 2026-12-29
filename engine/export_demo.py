@@ -61,9 +61,7 @@ def export_static_demo_bundle(out_path: pathlib.Path) -> dict:
             for mrow in team_maps[tid]:
                 mkey = mrow["map"]
                 for side in ("defender", "attacker"):
-                    rep = build_team_map_report(db_str, tid, mkey, side=side, phase_max_t=35.0)
-                    # Trim replay events slightly for compact bundle while preserving full fidelity
-                    rep["replays"] = rep["replays"][:4]
+                    rep = build_team_map_report(db_str, tid, mkey, side=side, phase_max_t=35.0, replay_limit=4)
                     reports[f"{tid}|{mkey}|{side}"] = rep
 
         # Precompute head-to-head matchups for our 2 demo squads

@@ -14,7 +14,7 @@ export interface Wedge {
   length: number;
 }
 
-export function sightlineWedge(spot: OperatorSpot): Wedge | null {
+export function sightlineWedge(spot: Pick<OperatorSpot, 'u' | 'v' | 'sightline'>): Wedge | null {
   const s = spot.sightline;
   if (!s) return null;
   const length = Math.hypot(s.du, s.dv) * SIGHTLINE_REACH;

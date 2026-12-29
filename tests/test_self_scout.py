@@ -43,6 +43,63 @@ def test_self_scout_and_matchup_golden(demo, case):
     assert matchup_delta(ours, load(case["opponent"]), load(case["sameSide"]) if case["sameSide"] else None) == case["matchup"]
 
 
+def test_featured_watch_round_uses_recorded_contact_and_exact_loaded_clip(demo):
+    report = build_team_map_report(demo, "SYN-GC", "lotus", "defender", replay_limit=0)
+    habit = next(h for h in self_scout_audit(report)["habits"] if h["id"] == "op|C Bend")
+    featured = habit["evidenceRounds"][0]
+    assert (featured["seriesTag"], featured["roundNumber"], featured["anchorKind"]) == ("S4", 4, "contact")
+    assert featured["anchorSec"] == 10.4
+    assert featured["seekSec"] == 8.4
+    assert len(habit["evidenceRounds"]) == len({r["seriesId"] for r in habit["evidenceRounds"]}) == 3
+    replay = next(r for r in report["evidenceReplays"] if r["id"] == featured["replayId"])
+    assert replay["gameId"] == featured["gameId"]
+    assert replay["seriesId"] == featured["seriesId"]
+    assert replay["roundNum"] == featured["roundNumber"]
+    assert any(e["t"] == featured["anchorSec"] and e.get("weapon") == "operator" and e.get("teamId") == "SYN-GC"
+               for e in replay["events"])
+    with sqlite3.connect(demo) as conn:
+        assert conn.execute(
+            """SELECT first_action_t FROM sniper_rounds
+               WHERE team_id = 'SYN-GC' AND game_id = ? AND round_num = ? AND weapon = 'operator'
+                 AND first_action_callout = 'C Bend'""",
+            (featured["gameId"], featured["roundNumber"]),
+        ).fetchone() == (featured["anchorSec"],)
+
+
+def test_evidence_survives_unavailable_replay_and_clamps_early_anchor(demo):
+    report = build_team_map_report(demo, "SYN-GC", "lotus", "defender")
+    entry = next(h for h in report["habitLedger"]["habits"] if h["ability"] == "rendezvous" and h["callout"] == "C Bend")
+    first = entry["evidenceRounds"][0]
+    first["anchorSec"] = 1.25
+    replay = next(r for r in report["replays"] + report["evidenceReplays"] if r["id"] == first["replayId"])
+    # The same series and round can occur in a different game. A stale ID must never cross-link it.
+    replay["gameId"] = "synthetic-other-game"
+    habit = next(h for h in self_scout_audit(report)["habits"] if h["id"] == "cast|rendezvous|C Bend")
+    assert habit["evidenceRounds"][0] == {**first, "seekSec": 0, "replayId": None}
+    assert habit["evidenceRounds"][1]["replayId"] is not None
+
+
+def test_opponent_opening_evidence_is_from_rounds_paired_with_the_leading_perch(demo):
+    ours = build_team_map_report(demo, "SYN-GC", "lotus", "defender")
+    theirs = build_team_map_report(demo, "SYN-AUR", "lotus", "attacker")
+    paired = matchup_delta(ours, theirs)["pairedOpening"]
+    habit = paired["habit"]
+    assert habit["id"] == "cast|dark-cover|A Main"
+    assert (paired["ci"]["k"], paired["ci"]["n"]) == (3, 5)
+    assert len(habit["evidenceRounds"]) == 3
+    with sqlite3.connect(demo) as conn:
+        for evidence in habit["evidenceRounds"]:
+            (raw,) = conn.execute(
+                """SELECT paired_utils_json FROM sniper_rounds WHERE team_id = 'SYN-AUR' AND weapon = 'operator'
+                   AND game_id = ? AND round_num = ? AND first_action_callout = 'A Root'""",
+                (evidence["gameId"], evidence["roundNumber"]),
+            ).fetchone()
+            assert any(
+                (cast["ability"], cast["callout"], cast["t"]) == ("dark-cover", "A Main", evidence["anchorSec"])
+                for cast in json.loads(raw)
+            )
+
+
 @pytest.mark.parametrize("team, map_key", [("SYN-GC", "lotus"), ("SYN-C9", "haven")])
 def test_own_profile_is_delivered_by_normal_api(demo, monkeypatch, team, map_key):
     monkeypatch.setattr(api, "resolve_db_path", lambda: demo)
@@ -148,6 +205,8 @@ def test_public_artifacts_only_contain_fictional_identity_records():
     teams = {t["team_id"]: t["name"] for t in SYNTHETIC_TEAMS}
     players = {p[1] for t in SYNTHETIC_TEAMS for p in t["roster"]}
     series = {str(900001 + i) for i in range(len(SERIES_CALENDAR))}
+    games = {f"SYN-G-{i}" for i in range(1, 1 + sum(len(maps) for _, _, maps in SERIES_CALENDAR))}
+    supplied_games = set()
     bundle = json.loads(BUNDLE_PATH.read_text())
     assert {t["teamId"]: t["name"] for t in bundle["teams"]} == teams
 
@@ -162,6 +221,9 @@ def test_public_artifacts_only_contain_fictional_identity_records():
                     assert node["name"] == teams[node["teamId"]]
             if "seriesId" in node:
                 assert node["seriesId"] in series
+            if "gameId" in node:
+                assert node["gameId"] in games
+                supplied_games.add(node["gameId"])
             if isinstance(node.get("opponent"), str):
                 assert node["opponent"] in teams.values()
             for key in {"player", "killer", "victim"} & node.keys():
@@ -187,6 +249,7 @@ def test_public_artifacts_only_contain_fictional_identity_records():
     js = next(p for p in assets if p.suffix == ".js").read_text()
     assert set(re.findall(r'"(?:player|killer|victim)":"([^"]+)"', js)) == players
     assert set(re.findall(r'"seriesId":"([^"]+)"', js)) == series
+    assert set(re.findall(r'"gameId":"([^"]+)"', js)) == supplied_games
     assert set(re.findall(r'"teamId":"([^"]+)"', js)) == set(teams)
 
 
