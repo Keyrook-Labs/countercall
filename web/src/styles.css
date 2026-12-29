@@ -1,6 +1,7 @@
 /* Tokens. Each accent has exactly one meaning:
    --threat: Operator · --c9: us / selection / focus · --tell: Op-sync utility · --valid: walk-forward validated
-   --urgent: final 10s of the 60s tactical timeout clock */
+   --urgent: final 10s of the 60s tactical timeout clock
+   --gain / --cost: a route delta in Plan B's favour or against it (Plan A vs Plan B only) */
 :root {
   --g0: #0a0b0e;
   --g1: #111318;
@@ -18,6 +19,8 @@
   --tell: #e5a93c;
   --valid: #2dd4a8;
   --urgent: #ffb84d;
+  --gain: #2dd4a8;
+  --cost: #ff4655;
 
   --f-display: 'Barlow Condensed', 'Arial Narrow', sans-serif;
   --f-ui: 'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
@@ -2082,6 +2085,233 @@ kbd {
   color: var(--ink-2);
 }
 
+/* Plan A vs Plan B: the delta reads first, then both routes, then what changed. */
+.abx {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--plate-face);
+  box-shadow: var(--bevel);
+}
+
+.abx.is-idle {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px;
+}
+
+.abx-quick {
+  border-color: rgba(0, 174, 239, 0.6);
+  font-weight: 600;
+}
+
+.abx-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.abx-delta {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 62px;
+  margin: 0;
+  line-height: 1;
+  color: var(--ink-2);
+}
+
+.abx-delta b {
+  font-family: var(--f-display);
+  font-weight: 700;
+  font-size: 34px;
+}
+
+.abx-delta span {
+  font-size: var(--t11);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.abx.is-safer .abx-delta {
+  color: var(--gain);
+}
+
+.abx.is-riskier .abx-delta {
+  color: var(--cost);
+}
+
+.abx-summary {
+  min-width: 0;
+}
+
+.abx-headline,
+.abx-stats,
+.abx-wait {
+  margin: 0;
+}
+
+.abx-headline {
+  font-size: var(--t14);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.abx-stats,
+.abx-wait {
+  font-size: var(--t11);
+  color: var(--ink-2);
+}
+
+.abx-summary .abx-stats {
+  margin-top: 3px;
+}
+
+.abx-plans {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.abx-plan {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--well);
+  box-shadow: var(--well-shade);
+}
+
+.abx-plan-id {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.3;
+}
+
+.abx-tag {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--f-display);
+  font-weight: 700;
+  font-size: var(--t12);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* The swatches match the map: Plan A dashed, Plan B solid. */
+.abx-tag i {
+  width: 18px;
+  border-top: 2px dashed var(--ink);
+}
+
+.abx-plan.is-b .abx-tag i {
+  border-top: 3px solid var(--c9);
+}
+
+.abx-route {
+  font-size: var(--t11);
+  color: var(--ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.abx-exp {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1.1;
+}
+
+.abx-exp b {
+  font-size: 17px;
+}
+
+.abx-exp small {
+  font-size: 9.5px;
+  color: var(--ink-3);
+}
+
+.abx-changes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.abx-changes li {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 1px 7px;
+  border: 1px solid var(--g3);
+  border-radius: 4px;
+  font-size: var(--t11);
+  white-space: nowrap;
+}
+
+.abx-changes li small {
+  color: var(--ink-3);
+}
+
+.abx-changes li.is-gain {
+  border-color: rgba(45, 212, 168, 0.45);
+}
+
+.abx-changes li.is-gain b {
+  color: var(--gain);
+}
+
+.abx-changes li.is-cost {
+  border-color: rgba(255, 70, 85, 0.45);
+}
+
+.abx-changes li.is-cost b {
+  color: var(--cost);
+}
+
+.abx-changes li.abx-more {
+  border-color: transparent;
+  padding-inline: 2px;
+}
+
+.abx-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+/* Scouting pack export */
+.pack-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-block: -10px;
+}
+
+.pack-bar-text {
+  min-width: 0;
+  margin: 0;
+  font-size: var(--t11);
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
 /* Tactical map */
 .tmap {
   display: flex;
@@ -2758,6 +2988,62 @@ kbd {
   stroke-dasharray: 6 6;
 }
 
+/* Pinned Plan A: a dashed ghost route under the live one. */
+.plan-a {
+  pointer-events: none;
+}
+
+.plan-a-casing,
+.plan-a-line {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 9 7;
+}
+
+.plan-a-casing {
+  stroke: var(--m-casing);
+  stroke-width: 6.5;
+}
+
+.plan-a-line {
+  stroke: var(--m-ink);
+  stroke-width: 3;
+}
+
+.plan-a-node {
+  fill: var(--m-casing);
+  stroke: var(--m-ink);
+  stroke-width: 1.75;
+  stroke-dasharray: 3 2;
+}
+
+.plan-tag {
+  pointer-events: none;
+}
+
+.plan-tag rect {
+  fill: #0d0f14;
+  stroke: var(--m-ink);
+  stroke-width: 1.25;
+}
+
+.plan-tag.is-a rect {
+  stroke-dasharray: 4 2.5;
+}
+
+.plan-tag.is-b rect {
+  stroke: var(--c9);
+}
+
+.plan-tag text {
+  font-family: var(--f-display);
+  font-weight: 700;
+  font-size: 11.5px;
+  letter-spacing: 0.06em;
+  fill: var(--m-ink);
+}
+
 .squad {
   pointer-events: none;
 }
@@ -3169,6 +3455,12 @@ button.rstrip-next:hover {
 .tmap-readout span {
   font-family: var(--f-ui);
   color: var(--ink-2);
+}
+
+.sw-plan-a {
+  width: 16px;
+  margin-left: 6px;
+  border-top: 2px dashed var(--ink);
 }
 
 /* Print variant map */
@@ -3881,11 +4173,12 @@ button.rstrip-next:hover {
   top: 0;
   z-index: 3;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  height: 48px;
+  min-height: 48px;
   margin: 0 -16px;
-  padding: 0 16px;
+  padding: 6px 16px;
   background: var(--g0);
   color: var(--g4);
   --ink: var(--g4);
@@ -3898,6 +4191,39 @@ button.rstrip-next:hover {
   margin-left: 8px;
   font-size: var(--t12);
   color: var(--ink-3);
+  white-space: nowrap;
+}
+
+/* The export status takes the page count's place so the toolbar stays on one line. */
+.dz-toolbar:has(.pack-status:not(:empty)) .dz-toolbar-meta {
+  display: none;
+}
+
+/* The status is also the toolbar's spacer: with a zero basis it never pushes a button to a new line. */
+.pack-status {
+  flex-basis: 0;
+  min-width: 0;
+  font-size: var(--t12);
+  color: var(--ink-2);
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 1180px) {
+  .dz-toolbar-meta {
+    display: none;
+  }
+}
+
+.pack-map {
+  height: 28px;
+  background: var(--g2);
+  border: 1px solid var(--g3);
+  color: var(--ink);
+  font-size: var(--t12);
+  padding: 0 4px;
 }
 
 .dossier > .empty {

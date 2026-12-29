@@ -727,7 +727,7 @@ def test_map_pool_api_no_store_and_loopback_cors(syn_db, monkeypatch):
         response = client.get("/api/map-pool", params=bad_params)
         assert response.status_code == 404
         assert response.headers["cache-control"] == "no-store"
-    assert client.get("/openapi.json").json()["info"]["version"] == "0.3.0"
+    assert client.get("/openapi.json").json()["info"]["version"] == "1.1.0"
 
 
 @pytest.mark.parametrize("coordinate", ["NaN", "Infinity", "-Infinity", -0.01, 1.01])

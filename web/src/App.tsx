@@ -18,7 +18,7 @@ import {
 import { COPY_LABELS, TIMEOUT_SITUATIONS, coachBriefMarkdown, createCopyFeedback, writeClipboard, type CopyState } from './brief';
 import { buildDossierHash, dossierMaps, parseDossierHash } from './dossier';
 import { shortTeam } from './format';
-import { buildPresetRoutes } from './presets';
+import { buildPresetRoutes, type PresetRoute } from './presets';
 import { pickDefaultMap, pickDefaultTeams } from './selection';
 import { CiWhisker, type WhiskerTone } from './components/CiWhisker';
 import { CommandPalette } from './components/CommandPalette';
@@ -34,6 +34,8 @@ import { TimeoutPanel } from './components/TimeoutPanel';
 import { useTimeoutClock } from './components/TimeoutClock';
 import { crossingState, hazardContacts, pointAt, progressAt } from './lib/executePlayback';
 import { replayTimeline, seekTime } from './lib/replayEvents';
+import { compareRoutes, nextAlternate, routeLabel, scopedPlan, type PinnedPlan, type RoutePlan } from './lib/routeCompare';
+import { buildScoutingPack, type PinnedComparison, type ScoutingPack } from './lib/scoutingPack';
 import { buildCadence } from './lib/timeoutCadence';
 import { buildViewLink, buildViewPath, parseViewSearch, resolveKnown, type ViewState } from './lib/urlState';
 import type {
@@ -138,6 +140,7 @@ export function App() {
   const [waypoints, setWaypoints] = useState<Waypoints>([]);
   const [pace, setPace] = useState(18);
   const [liveStress, setLiveStress] = useState<{ key: string; result: StressTestResult } | null>(null);
+  const [pinnedPlan, setPinnedPlan] = useState<PinnedPlan | null>(null);
   const seededRef = useRef('');
 
   const [matchupState, setMatchupState] = useState<{
@@ -258,6 +261,7 @@ export function App() {
     setReplayTime(null);
     setPlaying(false);
     setWaypoints([]);
+    setPinnedPlan(null);
     seededRef.current = '';
   }, [currentKey]);
 
@@ -296,6 +300,36 @@ export function App() {
     () => (report ? presets.map((p) => evaluateExecutePlanClient(report, p.waypoints, p.pace).exposureIndex) : []),
     [report, presets]
   );
+
+  // Plan A is the pinned route; Plan B is whatever is live. The scope check hides a plan from
+  // another team, map or side even on the render before it is cleared.
+  const planA = scopedPlan(pinnedPlan, currentKey);
+  const planB = useMemo<RoutePlan | null>(
+    () => (waypoints.length >= 2 ? { label: routeLabel(presets, waypoints), waypoints, pace } : null),
+    [presets, waypoints, pace]
+  );
+  const comparison = useMemo(() => (report && planA && planB ? compareRoutes(report, planA, planB) : null), [report, planA, planB]);
+  const alternate = nextAlternate(presets, waypoints, planA?.waypoints ?? null);
+  const applyPreset = (p: PresetRoute) => {
+    setWaypoints(p.waypoints);
+    setPace(p.pace);
+    setFocusCallout(null);
+  };
+  const pinPlanA = () => {
+    if (planB) setPinnedPlan({ ...planB, scope: currentKey });
+  };
+  const compareAlternate = () => {
+    if (!alternate) return;
+    if (!planA) pinPlanA();
+    applyPreset(alternate);
+  };
+  const swapPlans = () => {
+    if (!planA || !planB) return;
+    setPinnedPlan({ ...planB, scope: currentKey });
+    setWaypoints(planA.waypoints);
+    setPace(planA.pace);
+    setFocusCallout(null);
+  };
 
   const sim = useExecutePlayback(pace, `${currentKey}|${pace}|${JSON.stringify(waypoints)}`);
   const contacts = useMemo(
@@ -382,6 +416,27 @@ export function App() {
   );
   const clockLive = timeoutClock.view.status === 'running' || timeoutClock.view.status === 'paused';
   const phaseCallout = clockLive && cadence ? cadence[timeoutClock.view.phase.key].callout : null;
+
+  const pinnedComparison: PinnedComparison | null =
+    report && comparison
+      ? { teamId: report.team.teamId, mapKey: report.map.key, side, result: comparison }
+      : null;
+
+  /** The open report plus the other side of the same map. */
+  const buildPack = async (): Promise<ScoutingPack> => {
+    if (!report) throw new Error('No report loaded');
+    const otherReport = await fetchReport(report.team.teamId, report.map.key, side === 'defender' ? 'attacker' : 'defender', 35);
+    return buildScoutingPack({
+      team: report.team,
+      vsTeam: vsId ? squadTeam : null,
+      mapKey: report.map.key,
+      defense: side === 'defender' ? report : otherReport,
+      attack: side === 'attacker' ? report : otherReport,
+      benchmark,
+      isSynthetic: isDemo,
+      comparison: pinnedComparison,
+    });
+  };
 
   const view: ViewState = {
     team: scoutId || null,
@@ -483,7 +538,16 @@ export function App() {
   if (boot === 'error') return <div className="boot">Could not load teams. Check the API server or reload.</div>;
 
   if (dossierParams) {
-    return <DossierView params={dossierParams} teams={teams} benchmark={benchmark} isDemo={isDemo} onBack={closeDossier} />;
+    return (
+      <DossierView
+        params={dossierParams}
+        teams={teams}
+        benchmark={benchmark}
+        isDemo={isDemo}
+        comparison={pinnedComparison}
+        onBack={closeDossier}
+      />
+    );
   }
 
   const op = report?.operatorProfile;
@@ -606,6 +670,7 @@ export function App() {
               onMoveWaypoint={(i, u, v) => setWaypoints((w) => w.map((p, j) => (j === i ? [u, v] : p)))}
               onDeleteWaypoint={(i) => setWaypoints((w) => w.filter((_, j) => j !== i))}
               sim={mapSim}
+              ghostRoute={planA?.waypoints ?? null}
             />
           ) : (
             <div className="map-empty">
@@ -741,6 +806,8 @@ export function App() {
                   cadence={cadence}
                   onToggleClock={timeoutClock.toggle}
                   onResetClock={timeoutClock.reset}
+                  onBuildPack={buildPack}
+                  hasComparison={!!pinnedComparison}
                 />
               )}
               {mode === 'execute' && (
@@ -748,11 +815,7 @@ export function App() {
                   report={report}
                   presets={presets}
                   previews={previews}
-                  onApplyPreset={(p) => {
-                    setWaypoints(p.waypoints);
-                    setPace(p.pace);
-                    setFocusCallout(null);
-                  }}
+                  onApplyPreset={applyPreset}
                   waypoints={waypoints}
                   onSetWaypoints={setWaypoints}
                   pace={pace}
@@ -764,6 +827,13 @@ export function App() {
                   crossing={crossing}
                   focusCallout={focusCallout}
                   onFocus={setFocusCallout}
+                  planA={planA}
+                  comparison={comparison}
+                  canAlternate={!!alternate}
+                  onPinPlanA={pinPlanA}
+                  onCompareAlternate={compareAlternate}
+                  onSwapPlans={swapPlans}
+                  onClearPlanA={() => setPinnedPlan(null)}
                 />
               )}
             </>

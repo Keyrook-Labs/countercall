@@ -148,8 +148,15 @@ export interface DossierInput {
   benchmark?: LeagueBenchmark | null;
 }
 
+/** Rounds with at least one such cast out of the side's rounds, with its Wilson 95% CI. */
+export function roundsSeen(report: TeamMapReport, u: TeamMapReport['utilitySpots'][number]): string {
+  const total = report.sample.roundsCount;
+  const seen = Math.min(u.roundWinCI?.n ?? u.count, total);
+  return `${seen}/${total} rds (CI ${ciRange(wilson(seen, total))})`;
+}
+
 /** Recorded p25–p75 window, collapsed to one time when both round to the same second. */
-function contactWindow(p25: number, p75: number): string {
+export function contactWindow(p25: number, p75: number): string {
   const lo = Math.round(p25);
   const hi = Math.round(p75);
   return lo === hi ? `T+${lo}s` : `T+${lo}–${hi}s`;
@@ -159,7 +166,7 @@ function contactWindow(p25: number, p75: number): string {
 const pooled = (op: TeamMapReport['operatorProfile']) => op.operatorRounds < 3;
 
 /** Share of those sniper buys with its Wilson 95% CI; the denominator and label follow the pooling. */
-function sniperShare(count: number, op: TeamMapReport['operatorProfile']): string {
+export function sniperShare(count: number, op: TeamMapReport['operatorProfile']): string {
   const opOnly = !pooled(op);
   const pool = opOnly ? op.operatorRounds : op.operatorRounds + op.outlawRounds + op.marshalRounds;
   const n = Math.max(pool, count);
@@ -254,14 +261,12 @@ function sideCalls(side: 'defender' | 'attacker', report: TeamMapReport | null):
   const trap = report.utilitySpots.find((u) => u.isPlaceable && (u.roundWinCI?.n ?? u.count) >= 4);
   let setup: VoiceCallout | null = null;
   if (trap) {
-    const total = report.sample.roundsCount;
-    const seen = Math.min(trap.roundWinCI?.n ?? trap.count, total);
     const what = `${titleCase(trap.agent)} ${trap.abilityLabel}`;
     setup = {
       side: tag,
       kind: 'setup',
       say: defending ? `Clear the ${what} at ${trap.callout} before you commit.` : `Watch for their ${what} at ${trap.callout}.`,
-      evidence: `${seen}/${total} rds (CI ${ciRange(wilson(seen, total))}) · ${plural(trap.seriesCount, 'series', 'series')}`,
+      evidence: `${roundsSeen(report, trap)} · ${plural(trap.seriesCount, 'series', 'series')}`,
       wf: utilWF,
     };
   }

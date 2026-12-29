@@ -4,6 +4,8 @@ import { TIMEOUT_SITUATIONS, timeoutCall } from '../brief';
 import { liftsAbove } from '../format';
 import { CiWhisker } from './CiWhisker';
 import { TimeoutClock } from './TimeoutClock';
+import { ExportPackButton, usePackExport } from './ExportPack';
+import type { ScoutingPack } from '../lib/scoutingPack';
 import type { ClockView, TimeoutPhaseKey } from '../lib/timeoutClock';
 import type { CadenceLine } from '../lib/timeoutCadence';
 
@@ -17,6 +19,9 @@ interface Props {
   cadence: Record<TimeoutPhaseKey, CadenceLine>;
   onToggleClock: () => void;
   onResetClock: () => void;
+  onBuildPack: () => Promise<ScoutingPack>;
+  /** A pinned Plan A vs Plan B comparison goes into the pack. */
+  hasComparison: boolean;
 }
 
 export const TimeoutPanel: React.FC<Props> = ({
@@ -29,7 +34,10 @@ export const TimeoutPanel: React.FC<Props> = ({
   cadence,
   onToggleClock,
   onResetClock,
+  onBuildPack,
+  hasComparison,
 }) => {
+  const pack = usePackExport(onBuildPack);
   const buckets = report.timeoutBuckets ?? {};
   const baseline = buckets.all ?? null;
   const active = buckets[situationKey] ?? null;
@@ -46,6 +54,12 @@ export const TimeoutPanel: React.FC<Props> = ({
         focusCallout={focusCallout}
         onFocus={onFocus}
       />
+      <div className="pack-bar">
+        <p className="pack-bar-text" role="status">
+          {pack.status || `Matchday pack: both sides, walk-forward, adaptation${hasComparison ? ', Plan A vs B' : ''}`}
+        </p>
+        <ExportPackButton pack={pack} />
+      </div>
       <ul className="buckets" role="listbox" aria-label="Round state">
         {TIMEOUT_SITUATIONS.map((s, i) => {
           const b = buckets[s.key];

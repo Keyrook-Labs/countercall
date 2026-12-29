@@ -5,7 +5,7 @@
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-Zero--Login%20Preview-00AEEF?style=flat-square)](https://keyrook-labs.github.io/countercall/)
 [![Category 1](https://img.shields.io/badge/Cloud9%20x%20JetBrains-Category%201%20VAL%2FGC-FF4655?style=flat-square)](https://cloud9.devpost.com/)
 [![JetBrains Tools](https://img.shields.io/badge/Built%20with-JetBrains%20Air%20%26%20IDE-6B57FF?style=flat-square)](docs_dev/JETBRAINS_AI_WORKFLOW.md)
-[![Tests](https://img.shields.io/badge/Tests-168%20Passing-2DD4A8?style=flat-square)](#run-tests)
+[![Tests](https://img.shields.io/badge/Tests-207%20Passing-2DD4A8?style=flat-square)](#run-tests)
 [![Spatial Honesty](https://img.shields.io/badge/Spatial-Cast%20Origin%20%2B%20Aim%20Ray-E5A93C?style=flat-square)](docs_dev/METHODOLOGY.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](LICENSE)
 
@@ -17,13 +17,18 @@
 
 ![CounterCall 60s Tactical Timeout Clock in the final 10s: OP ALERT, UTILITY COUNTER and EXECUTE CALL cadence strip with sample sizes and Wilson CIs](docs_dev/screenshot-timeout.png)
 
-![Execute Lab playback on synthetic Haven defense: the squad marker crosses a recorded Operator sightline wedge at C Garage while its −15 term lights up in 100 − 15 − 12 − 6 − 6 = 61](docs_dev/screenshot-execute.png)
+![Execute Lab on synthetic Haven defense: the pinned Plan A route (dashed) crosses the recorded Operator sightline wedge at C Garage while Plan B goes around it, and the card reads +19 safer with penalty points, sample sizes, a Wilson CI and the hazards avoided and added](docs_dev/screenshot-execute.png)
 
 ![A4 landscape Coach Binder page for synthetic Aurora Red GC on Lotus: defense and attack minimaps with Operator aim wedges and lettered paired setups, three voice callouts with sample sizes and Wilson CIs, timeout Op probabilities, walk-forward scores for both sides, Op holders, and an early S1–S2 versus recent S3–S4 table under each side](docs_dev/screenshot-dossier.png)
 
 **Shareable coach view:** every view syncs to the URL (`?team=SYN-AUR&map=split&side=defender&bucket=eco`), and **Copy view link** next to **Copy brief** puts that permalink on the clipboard for Discord. Unknown teams, maps, sides or buckets fall back to the defaults, and the `#/dossier` hash route is left untouched.
 
 ---
+
+## New in v1.1
+
+- **Plan A vs Plan B in the Execute Lab.** **Pin as Plan A** keeps a route on the map as a dashed ghost under the live one (Plan B). The card shows the exposure delta (`+19 safer`, `−32 riskier` or `0 tied`), the Operator zones and utility that Plan B avoids or adds, the pace shift, the Op aim wedges each route enters, and the sample, Wilson 95% CI and walk-forward record behind the leading hazard. The delta is Plan B's safety score minus Plan A's, from the same golden-pinned stress-test. **Compare Default vs Alternate** sets up a comparison in one click, then **Compare Alternate**, **Swap A ↔ B** and **Clear Plan A** work on it. Changing team, map or side drops Plan A.
+- **Matchday scouting pack.** **Export Pack (.md)** on the 60s Timeout panel and the dossier downloads `countercall-<team>-<map>.md`: both sides' samples and intervals, walk-forward against chance and league map meta, early vs recent series, Operator and opening utility hazards, timeout counter-calls, and the pinned A/B comparison if there is one. Values from data are escaped, so they cannot ping `@everyone`, break a table or become a link. Discord does not render tables and caps messages at 2,000 characters, so attach the file there.
 
 ## New in v1.0
 
@@ -143,7 +148,7 @@ cd web && npm install && npm run build && cd ..
 # Backend ingest, statistics, map-pool, API, timeout, stress-test, sightline, series timeline, synthetic walk-forward & license tests (47 tests)
 .venv/bin/pytest -v
 
-# Frontend typecheck, golden parity, execute playback, replay labels, event seek and marker lanes, walk-forward, adaptation delta, dossier, map-pool, timeout clock, permalink & license boundary tests (121 tests)
+# Frontend typecheck, golden parity, execute playback, route A/B comparison, scouting pack and escaping, replay labels, event seek and marker lanes, walk-forward, adaptation delta, dossier, map-pool, timeout clock, permalink & license boundary tests (160 tests)
 cd web && npm run typecheck && npm test
 ```
 

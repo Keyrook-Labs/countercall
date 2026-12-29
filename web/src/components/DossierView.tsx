@@ -23,6 +23,8 @@ import {
   type PerchCall,
 } from '../lib/adaptation';
 import { rowDetail, type WfRow } from '../lib/calibration';
+import { buildScoutingPack, type PinnedComparison } from '../lib/scoutingPack';
+import { ExportPackButton, usePackExport } from './ExportPack';
 import { TacticalMap } from './TacticalMap';
 
 interface Props {
@@ -30,6 +32,8 @@ interface Props {
   teams: TeamItem[];
   benchmark: LeagueBenchmark | null;
   isDemo: boolean;
+  /** Plan A vs Plan B from the Execute Lab, added to the pack of the map it was pinned on. */
+  comparison: PinnedComparison | null;
   onBack: () => void;
 }
 
@@ -430,13 +434,29 @@ const Sheet: React.FC<{ dossier: Dossier; page: DossierPage; index: number }> = 
   );
 };
 
-export const DossierView: React.FC<Props> = ({ params, teams, benchmark, isDemo, onBack }) => {
+export const DossierView: React.FC<Props> = ({ params, teams, benchmark, isDemo, comparison, onBack }) => {
   const [dossier, setDossier] = useState<Dossier | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [briefState, copyBrief] = useCopyState();
   const [linkState, copyLink] = useCopyState();
   const fit = useSheetFit();
   const paramsKey = `${params.teamId}|${params.maps.join(',')}|${params.vsTeamId ?? ''}`;
+  // One pack per map; the first page (the map that was open) unless another is picked.
+  const [packMap, setPackMap] = useState('');
+  const packPage = dossier?.pages.find((p) => p.mapKey === packMap) ?? dossier?.pages[0] ?? null;
+  const pack = usePackExport(() => {
+    if (!dossier || !packPage) throw new Error('Dossier is still loading');
+    return buildScoutingPack({
+      team: { teamId: dossier.teamId, name: dossier.teamName },
+      vsTeam: params.vsTeamId && dossier.vsTeamName ? { teamId: params.vsTeamId, name: dossier.vsTeamName } : null,
+      mapKey: packPage.mapKey,
+      defense: packPage.defense.report,
+      attack: packPage.attack.report,
+      benchmark,
+      isSynthetic: dossier.isSynthetic,
+      comparison,
+    });
+  });
 
   useEffect(() => {
     const ctrl = new AbortController();
@@ -476,13 +496,29 @@ export const DossierView: React.FC<Props> = ({ params, teams, benchmark, isDemo,
         {dossier && dossier.pages.length > 0 && (
           <span className="dz-toolbar-meta">A4 landscape · {plural(dossier.pages.length, 'page')}</span>
         )}
-        <span className="spacer" />
+        <span className="spacer pack-status" role="status" title={pack.status || undefined}>
+          {pack.status}
+        </span>
         <button type="button" className="btn" onClick={() => dossier && copyBrief(dossier.discordBrief)} disabled={!dossier} aria-live="polite">
           {briefState === 'copied' ? <Check size={14} /> : <Copy size={14} />} {BRIEF_LABELS[briefState]}
         </button>
         <button type="button" className="btn" onClick={handleLink} disabled={!dossier} aria-live="polite">
           {linkState === 'copied' ? <Check size={14} /> : <Link2 size={14} />} {LINK_LABELS[linkState]}
         </button>
+        {dossier && dossier.pages.length > 1 && (
+          <select className="pack-map" value={packPage?.mapKey} onChange={(e) => setPackMap(e.target.value)} aria-label="Scouting pack map">
+            {dossier.pages.map((p) => (
+              <option key={p.mapKey} value={p.mapKey}>
+                {p.mapName}
+              </option>
+            ))}
+          </select>
+        )}
+        <ExportPackButton
+          pack={pack}
+          disabled={!packPage}
+          title={packPage ? `Download the ${packPage.mapName} scouting pack as Markdown` : undefined}
+        />
         <button type="button" className="btn btn-primary" onClick={() => window.print()} disabled={!dossier}>
           <Printer size={14} /> Print / Save A4 PDF
         </button>

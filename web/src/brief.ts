@@ -226,6 +226,19 @@ export function createCopyFeedback(onState: (s: CopyState) => void, ms = COPY_CO
   };
 }
 
+/** Save Markdown as a file through a temporary object URL. */
+export function downloadTextFile(filename: string, text: string): void {
+  const url = URL.createObjectURL(new Blob([text], { type: 'text/markdown;charset=utf-8' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  // Revoked late so the browser has read the blob.
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
 /** Async Clipboard API when available (secure context); textarea fallback for plain-http LAN hosts. */
 export async function writeClipboard(text: string): Promise<void> {
   if (navigator.clipboard?.writeText) return navigator.clipboard.writeText(text);

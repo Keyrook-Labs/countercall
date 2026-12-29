@@ -10,6 +10,8 @@ import {
   type HazardContact,
 } from '../lib/executePlayback';
 import { ExecuteTransport, type ExecutePlayback } from './ExecuteTransport';
+import { RouteCompare } from './RouteCompare';
+import { sameRoute, type PinnedPlan, type RouteComparison } from '../lib/routeCompare';
 
 interface Props {
   report: TeamMapReport;
@@ -28,6 +30,13 @@ interface Props {
   crossing: CrossingState;
   focusCallout: string | null;
   onFocus: (callout: string | null) => void;
+  planA: PinnedPlan | null;
+  comparison: RouteComparison | null;
+  canAlternate: boolean;
+  onPinPlanA: () => void;
+  onCompareAlternate: () => void;
+  onSwapPlans: () => void;
+  onClearPlanA: () => void;
 }
 
 const KIND_LABEL: Record<string, string> = {
@@ -53,8 +62,10 @@ function scrollBelowPinned(pane: HTMLElement, row: HTMLElement, pinned: HTMLElem
   else if (below > 0) pane.scrollTop += Math.min(above, below);
 }
 
-function sameRoute(a: [number, number][], b: [number, number][]): boolean {
-  return a.length === b.length && a.every((p, i) => p[0] === b[i][0] && p[1] === b[i][1]);
+/** Scroll the pane so the execute tools start right under the journey tabs. */
+function revealTools(el: HTMLElement | null) {
+  const pane = el?.closest<HTMLElement>('.stage-pane');
+  if (el && pane) pane.scrollTop = el.offsetTop - (pane.querySelector<HTMLElement>('.journey')?.offsetHeight ?? 0);
 }
 
 export const ExecutePanel: React.FC<Props> = ({
@@ -73,6 +84,13 @@ export const ExecutePanel: React.FC<Props> = ({
   crossing,
   focusCallout,
   onFocus,
+  planA,
+  comparison,
+  canAlternate,
+  onPinPlanA,
+  onCompareAlternate,
+  onSwapPlans,
+  onClearPlanA,
 }) => {
   const rows = useRef<(HTMLLIElement | null)[]>([]);
   const body = useRef<HTMLDivElement | null>(null);
@@ -86,11 +104,16 @@ export const ExecutePanel: React.FC<Props> = ({
   // Pressing play brings the cards, console and rows to the top of the pane. Only the pane
   // scrolls, so the map stays on screen when the layout is stacked on narrow windows.
   useEffect(() => {
-    const el = body.current;
-    const pane = el?.closest<HTMLElement>('.stage-pane');
-    if (!running || !el || !pane) return;
-    pane.scrollTop = el.offsetTop - (pane.querySelector<HTMLElement>('.journey')?.offsetHeight ?? 0);
+    if (running) revealTools(body.current);
   }, [running]);
+
+  // Pinning a plan brings the comparison, the routes and Plan B's score into view together.
+  const pinned = !!planA;
+  const wasPinned = useRef(pinned);
+  useEffect(() => {
+    if (pinned && !wasPinned.current) revealTools(body.current);
+    wasPinned.current = pinned;
+  }, [pinned]);
 
   // Keep the hazard the squad just met in view, below the pinned console.
   useEffect(() => {
@@ -115,6 +138,16 @@ export const ExecutePanel: React.FC<Props> = ({
 
   return (
     <div className="pane-body exec" ref={body}>
+      <RouteCompare
+        planA={planA}
+        comparison={comparison}
+        canPin={waypoints.length >= 2}
+        canAlternate={canAlternate}
+        onPin={onPinPlanA}
+        onAlternate={onCompareAlternate}
+        onSwap={onSwapPlans}
+        onClear={onClearPlanA}
+      />
       <div className="exec-cards" role="group" aria-label="Preset executes">
         {presets.map((p, i) => (
           <button

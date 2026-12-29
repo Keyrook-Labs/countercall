@@ -77,3 +77,15 @@ One command chain gates a change: `.venv/bin/pytest -q`, then `cd web && npm run
 - Give parallel streams a typed contract (schema, JSON report) so their changes can be reviewed separately.
 - Unit tests did not find the re-seed loop. Driving the real UI did.
 - Keep measured numbers next to the command that reproduces them: `python -m engine.benchmark`.
+
+## v1.1 session notes
+
+v1.1 was also written by Kiro CLI in a terminal. No JetBrains IDE session was run.
+
+| Change or finding | How it was checked |
+|---|---|
+| **A capped hazard is not an avoided one.** The stress-test scores only the top 8 hazards, and 53 of 203 demo preset routes meet more. Diffing the two scored lists would report a hazard as avoided while the route still met it | Hazard collection was split out of the evaluator (the golden fixture still passes), and a test with a nine-hazard route requires *past top 8* |
+| **Scouting pack escaping.** Team, player and callout names go into Markdown that may be pasted into Discord or GitHub | A test feeds mentions, links, HTML, pipes and newlines through every name field and checks that the tables stay rectangular |
+| **Real UI, not only units** | A scripted headless Chrome run at 1280×800 against the built `docs/`: pin, swap, clear, team/map/side resets and both exports, with no console or HTTP errors |
+
+The same command chain gates the change (47 pytest and 160 Vitest tests at v1.1).

@@ -412,29 +412,11 @@ function cmpStr(a: string, b: string): number {
 const EXECUTE_HONESTY_NOTE =
   'Heuristic exposure against historical Operator contact zones, placeable setups, and utility cast origins/aim rays. It does not predict round outcomes.';
 
-export function evaluateExecutePlanClient(report: TeamMapReport, waypointsUv: Pt[], executePaceSec = 18): StressTestResult {
-  if (waypointsUv.length < 2) {
-    throw new Error('Provide at least 2 waypoints (u, v) to evaluate an execute route.');
-  }
-  const pts: Pt[] = waypointsUv.map(([u, v]) => [Number(u), Number(v)]);
+/** The exposure score counts only this many hazards, strongest first. */
+export const MAX_SCORED_HAZARDS = 8;
 
-  if (report.sample.roundsCount < 3) {
-    return {
-      safetyScore: null,
-      exposureIndex: null,
-      verdict: 'INSUFFICIENT_DATA',
-      verdictLabel: 'Insufficient data for route scoring',
-      executePaceSec,
-      waypointsCount: pts.length,
-      hazardsCount: 0,
-      totalHazardsFound: 0,
-      hazards: [],
-      preClearChecklist: [],
-      penaltyFormula: 'Insufficient sample (n < 3)',
-      honestyNote: EXECUTE_HONESTY_NOTE,
-    };
-  }
-
+/** Every hazard the route meets, strongest first, including those past the scoring cap. */
+export function collectRouteHazards(report: TeamMapReport, pts: Pt[], executePaceSec: number): ExecuteHazard[] {
   const all: ExecuteHazard[] = [];
 
   report.operatorSpots.forEach((op, i) => {
@@ -517,11 +499,37 @@ export function evaluateExecutePlanClient(report: TeamMapReport, waypointsUv: Pt
     }
   }
 
-  all.sort(
+  return all.sort(
     (a, b) =>
       b.penalty - a.penalty || a.distanceUv - b.distanceUv || cmpStr(a.callout, b.callout) || cmpStr(a.title, b.title)
   );
-  const top = all.slice(0, 8);
+}
+
+export function evaluateExecutePlanClient(report: TeamMapReport, waypointsUv: Pt[], executePaceSec = 18): StressTestResult {
+  if (waypointsUv.length < 2) {
+    throw new Error('Provide at least 2 waypoints (u, v) to evaluate an execute route.');
+  }
+  const pts: Pt[] = waypointsUv.map(([u, v]) => [Number(u), Number(v)]);
+
+  if (report.sample.roundsCount < 3) {
+    return {
+      safetyScore: null,
+      exposureIndex: null,
+      verdict: 'INSUFFICIENT_DATA',
+      verdictLabel: 'Insufficient data for route scoring',
+      executePaceSec,
+      waypointsCount: pts.length,
+      hazardsCount: 0,
+      totalHazardsFound: 0,
+      hazards: [],
+      preClearChecklist: [],
+      penaltyFormula: 'Insufficient sample (n < 3)',
+      honestyNote: EXECUTE_HONESTY_NOTE,
+    };
+  }
+
+  const all = collectRouteHazards(report, pts, executePaceSec);
+  const top = all.slice(0, MAX_SCORED_HAZARDS);
   const sum = top.reduce((s, h) => s + h.penalty, 0);
   const score = Math.max(5, Math.min(100, 100 - sum));
   const penaltyFormula = top.length ? `100 − ${top.map((h) => h.penalty).join(' − ')} = ${score}` : '100 − 0 = 100';

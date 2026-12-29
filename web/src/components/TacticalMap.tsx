@@ -16,6 +16,7 @@ import { travelledPath, type RoutePoint } from '../lib/executePlayback';
 import { GRID_COLUMNS, GRID_ROWS, gridRef, siteZones } from '../lib/mapTable';
 import { pointInWedge, sightlineWedge, wedgePoint, type Pt, type Wedge } from '../lib/sightline';
 import { activeCallouts, type ReplayCallout } from '../lib/replayEvents';
+import { sameRoute, tagAnchor, type Route } from '../lib/routeCompare';
 import { ReplayStrip, type ReplayTeams } from './ReplayStrip';
 
 export type MapLayer = 'operators' | 'sync' | 'utilities';
@@ -66,6 +67,8 @@ export interface TacticalMapProps {
   onMoveWaypoint?: (idx: number, u: number, v: number) => void;
   onDeleteWaypoint?: (idx: number) => void;
   sim?: MapSim | null;
+  /** Pinned Plan A, drawn dashed under the live route (Plan B). */
+  ghostRoute?: Route | null;
 }
 
 const MAP_ICON_UUIDS: Record<string, string> = {
@@ -229,6 +232,8 @@ const hazardRadius = (kind: ExecuteHazard['kind']) => (kind === 'OPERATOR_ZONE' 
 const BEACON = 24;
 /** Beacons stand above their site callout like pins, so route ends and Op nodes stay readable. */
 const BEACON_OFFSETS: Pt[] = [[0, -32], [0, -46], [34, -24], [-34, -24], [40, 8], [-40, 8], [0, 36], [0, 50]];
+
+const linePath = (route: Route) => route.map(([u, v], i) => `${i ? 'L' : 'M'}${px(u)} ${px(v)}`).join('');
 
 function hullPath(hull: Pt[]): string {
   const pts = hull.length === 1 ? [hull[0], hull[0]] : hull;
@@ -471,6 +476,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
   onMoveWaypoint,
   onDeleteWaypoint,
   sim = null,
+  ghostRoute = null,
 }) => {
   const isPrint = variant === 'print';
   const k = isPrint ? PRINT_SCALE : 1;
@@ -546,6 +552,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
   const zones = useMemo(() => siteZones(callouts), [callouts]);
   const floorMask = !isPrint && mapImgUrl && !imgFailed ? `url(#${uid}-floor)` : undefined;
   const route = sim && executeMode && waypoints.length > 1 ? travelledPath(waypoints, sim.progress) : null;
+  const planA = executeMode && !inReplay && !isPrint && ghostRoute && ghostRoute.length > 1 ? ghostRoute : null;
   const metHazards = (idx: number) => (sim ? (sim.live.has(idx) ? 'is-live' : sim.crossed.has(idx) ? 'is-crossed' : 'is-pending') : '');
   const liveHazards = sim ? hazards.filter((_, i) => sim.live.has(i)) : [];
   const isLiveSpot = (kind: ExecuteHazard['kind'], u: number, v: number) =>
@@ -691,6 +698,14 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
     return at;
   };
 
+  /** Labels placed after this keep off the route, `half` map units either side. */
+  const keepOff = (path: Route, half: number) =>
+    path.slice(1).forEach(([u, v], i) => {
+      const [au, av] = path[i];
+      const steps = Math.max(1, Math.ceil(px(Math.hypot(u - au, v - av)) / 12));
+      for (let s = 0; s <= steps; s++) taken.push(boxAt(px(au + ((u - au) * s) / steps), px(av + ((v - av) * s) / steps), half));
+    });
+
   /** Hazard number badges: one row per spot, placed clear of beacons and nodes. */
   const badges = new Map<number, { x: number; y: number }>();
   if (executeMode && !isPrint && !inReplay) {
@@ -711,12 +726,36 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
       taken.push(box(at));
       group.forEach((i, slot) => badges.set(i, { x: at.x + slot * 15, y: at.y }));
     }
-    // Labels placed after this point keep off the route, with room for the squad marker to pass.
-    waypoints.slice(1).forEach(([u, v], i) => {
-      const [au, av] = waypoints[i];
-      const steps = Math.max(1, Math.ceil(px(Math.hypot(u - au, v - av)) / 12));
-      for (let k = 0; k <= steps; k++) taken.push(boxAt(px(au + ((u - au) * k) / steps), px(av + ((v - av) * k) / steps), 13));
-    });
+    // Room for the squad marker to pass.
+    keepOff(waypoints, 13);
+  }
+
+  /** Route tags, each beside the point where its plan is farthest from the other. */
+  const planTags: { tone: 'a' | 'b'; text: string; x: number; y: number; w: number }[] = [];
+  if (planA) {
+    const live = waypoints.length > 1 ? waypoints : null;
+    const identical = !!live && sameRoute(planA, live);
+    keepOff(planA, 7);
+    const place = (of: Route, other: Route, tone: 'a' | 'b', text: string) => {
+      const [u, v] = tagAnchor(of, other);
+      const w = text.length * 6.4 + 12;
+      const cx = px(u);
+      const cy = px(v);
+      const spots = [
+        [cx + 16, cy - 8],
+        [cx - 16 - w, cy - 8],
+        [cx - w / 2, cy - 32],
+        [cx - w / 2, cy + 16],
+        [cx + 14, cy - 30],
+        [cx - 14 - w, cy + 14],
+      ].map(([x, y]) => ({ x: clampBox(x, 2, SIZE - w - 2), y: clampBox(y, 2, SIZE - 18) }));
+      const box = (at: { x: number; y: number }): Box => ({ x0: at.x, y0: at.y, x1: at.x + w, y1: at.y + 16 });
+      const at = spots.find((c) => !taken.some((b) => overlaps(b, box(c)))) ?? spots[0];
+      taken.push(box(at));
+      planTags.push({ tone, text, w, ...at });
+    };
+    place(planA, live ?? [], 'a', identical ? 'PLAN A = B' : 'PLAN A');
+    if (live && !identical) place(live, planA, 'b', 'PLAN B');
   }
 
   /** Sample-size label beside each wedge, at the first spot clear of nodes, beacons and other labels. */
@@ -1016,6 +1055,16 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
                   );
                 })}
 
+              {planA && (
+                <g className="plan-a" aria-hidden="true">
+                  <path className="plan-a-casing" d={linePath(planA)} />
+                  <path className="plan-a-line" d={linePath(planA)} />
+                  {planA.map((pt, i) => (
+                    <circle key={i} className="plan-a-node" cx={px(pt[0])} cy={px(pt[1])} r={5} />
+                  ))}
+                </g>
+              )}
+
               {executeMode && waypoints.length > 0 && (
                 <g className="route">
                   {hazards.map((h, idx) => {
@@ -1155,6 +1204,15 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
                   )}
                 </g>
               )}
+
+              {planTags.map((t) => (
+                <g key={t.tone} className={`plan-tag is-${t.tone}`} aria-hidden="true">
+                  <rect x={t.x} y={t.y} width={t.w} height={16} rx={3} />
+                  <text x={t.x + t.w / 2} y={t.y + 11.5} textAnchor="middle">
+                    {t.text}
+                  </text>
+                </g>
+              ))}
             </>
           )}
 
@@ -1274,6 +1332,11 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
               </>
             ) : (
               'No Op wedge: too few matching aims'
+            )}
+            {planA && (
+              <>
+                <i className="sw-plan-a" /> Plan A, pinned
+              </>
             )}
           </div>
         )}
