@@ -418,6 +418,8 @@ export function App() {
     setSelectedReplayId(id);
     setReplayTime(id !== null ? 0 : null);
     setPlaying(false);
+    // Selecting a replay while on Timeout or Execute switches back to Scout so live overlays are never masked.
+    if (id !== null && mode !== 'scout') setMode('scout');
   };
 
   const changeMode = (m: Mode) => {
@@ -897,7 +899,7 @@ export function App() {
             </div>
           )}
           <footer className="pane-foot">
-            CounterCall · Cloud9 × JetBrains Sky's The Limit 2026 · Not endorsed by Riot Games. VALORANT is a trademark of Riot Games, Inc.
+            CounterCall · Cloud9 × JetBrains Sky's The Limit 2026 · CounterCall isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games and VALORANT are trademarks of Riot Games, Inc.
           </footer>
         </section>
       </main>

@@ -379,28 +379,52 @@ type Pt = [number, number];
 /** sqrt of the sum of squares: IEEE 754 fixes its last bit, unlike hypot (mirrors _length in Python). */
 const length = (x: number, y: number): number => Math.sqrt(x * x + y * y);
 
-function pointToSegmentDist(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
+function pointToSegmentDistT(px: number, py: number, ax: number, ay: number, bx: number, by: number): { dist: number; t: number } {
   const dx = bx - ax;
   const dy = by - ay;
   const segLen2 = dx * dx + dy * dy;
-  if (segLen2 <= 1e-12) return length(px - ax, py - ay);
+  if (segLen2 <= 1e-12) return { dist: length(px - ax, py - ay), t: 0 };
   const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / segLen2));
-  return length(px - (ax + t * dx), py - (ay + t * dy));
+  return { dist: length(px - (ax + t * dx), py - (ay + t * dy)), t };
+}
+
+/** Distance to the polyline plus the 0-based index and parameter t of the closest segment (first wins on ties). */
+function closestSegmentT(px: number, py: number, poly: Pt[]): { dist: number; index: number; t: number } {
+  if (poly.length === 1) return { dist: Math.hypot(px - poly[0][0], py - poly[0][1]), index: 0, t: 0 };
+  let best = Infinity;
+  let index = 0;
+  let bestT = 0;
+  for (let i = 0; i < poly.length - 1; i++) {
+    const { dist, t } = pointToSegmentDistT(px, py, poly[i][0], poly[i][1], poly[i + 1][0], poly[i + 1][1]);
+    if (dist < best) {
+      best = dist;
+      index = i;
+      bestT = t;
+    }
+  }
+  return { dist: best, index, t: bestT };
 }
 
 /** Distance to the polyline plus the 0-based index of the closest segment (first wins on ties). */
 export function closestSegment(px: number, py: number, poly: Pt[]): { dist: number; index: number } {
-  if (poly.length === 1) return { dist: Math.hypot(px - poly[0][0], py - poly[0][1]), index: 0 };
-  let best = Infinity;
-  let index = 0;
+  const { dist, index } = closestSegmentT(px, py, poly);
+  return { dist, index };
+}
+
+/** Linear arrival time along the polyline at (segIndex, segT), in seconds (mirrors _route_arrival_sec). */
+function routeArrivalSec(poly: Pt[], segIndex: number, segT: number, executePaceSec: number): number {
+  const lengths: number[] = [];
+  let total = 0;
   for (let i = 0; i < poly.length - 1; i++) {
-    const d = pointToSegmentDist(px, py, poly[i][0], poly[i][1], poly[i + 1][0], poly[i + 1][1]);
-    if (d < best) {
-      best = d;
-      index = i;
-    }
+    const segLen = length(poly[i + 1][0] - poly[i][0], poly[i + 1][1] - poly[i][1]);
+    lengths.push(segLen);
+    total += segLen;
   }
-  return { dist: best, index };
+  if (total <= 1e-9) return executePaceSec;
+  let before = 0;
+  for (let i = 0; i < segIndex && i < lengths.length; i++) before += lengths[i];
+  const along = before + Math.max(0, Math.min(1, segT)) * (segIndex < lengths.length ? lengths[segIndex] : 0);
+  return executePaceSec * (along / total);
 }
 
 function rayHitsPolyline(ox: number, oy: number, du: number, dv: number, poly: Pt[], hitTolUv: number): boolean {
@@ -443,6 +467,7 @@ function sightlineHazard(
   segment: number,
   dist: number,
   inWindow: boolean,
+  arrivalT: number,
   pace: number
 ): ExecuteHazard {
   const strong = line.n >= 3;
@@ -463,8 +488,8 @@ function sightlineHazard(
       `(${line.n}/${line.total} recorded aims, 95% CI ${Math.round(ci.low * 100)}–${Math.round(ci.high * 100)}%: ` +
       `${line.kills} Op kill ${line.kills === 1 ? 'line' : 'lines'}, ${line.casts} cast ${line.casts === 1 ? 'view' : 'views'}, ` +
       `${line.seriesCount} series), ${where}. ` +
-      `Op window ${Math.round(op.p25T)}–${Math.round(op.p75T)}s vs your ${Math.round(pace)}s pace.`,
-    counterAction: `Smoke off the ${op.callout} aim line before T+${Math.round(Math.max(2, pace - 3))}s, or flash before you cross it.`,
+      `Op window ${Math.round(op.p25T)}–${Math.round(op.p75T)}s vs your T+${Math.round(arrivalT)}s crossing (${Math.round(pace)}s execute pace).`,
+    counterAction: `Smoke off the ${op.callout} aim line before T+${Math.round(Math.max(2, arrivalT - 3))}s, or flash before you cross it.`,
     u: op.u,
     v: op.v,
     distanceUv: Number(dist.toFixed(4)),
@@ -479,8 +504,9 @@ export function collectRouteHazards(report: TeamMapReport, pts: Pt[], executePac
 
   // Operator perches: passing close to one, and walking into its recorded aim, are scored separately.
   report.operatorSpots.forEach((op, i) => {
-    const { dist, index } = closestSegment(op.u, op.v, pts);
-    const timeOverlap = Math.abs(op.medianT - executePaceSec) <= 18 || executePaceSec <= op.p75T + 5;
+    const { dist, index, t } = closestSegmentT(op.u, op.v, pts);
+    const perchArrivalT = routeArrivalSec(pts, index, t, executePaceSec);
+    const timeOverlap = Math.abs(op.medianT - perchArrivalT) <= 18 || perchArrivalT <= op.p75T + 5;
     if (dist <= OP_ZONE_RADIUS_UV) {
       const critical = dist <= 0.095 && op.count >= 3;
       const base = critical ? 24 : 15;
@@ -490,8 +516,8 @@ export function collectRouteHazards(report: TeamMapReport, pts: Pt[], executePac
         severity: critical ? 'CRITICAL' : 'HIGH',
         callout: op.callout,
         title: `OP #${i + 1} anchor at ${op.callout} (${op.count} rounds, ${op.seriesCount} series)`,
-        detail: `Route passes within ${(dist * 100).toFixed(1)}% map-width of this historical sniper anchor (window ${Math.round(op.p25T)}–${Math.round(op.p75T)}s vs your ${Math.round(executePaceSec)}s pace).`,
-        counterAction: `Smoke or flash off ${op.callout} before T+${Math.round(Math.max(2, executePaceSec - 3))}s, or jump-spot to bait the first shot.`,
+        detail: `Route passes within ${(dist * 100).toFixed(1)}% map-width of this historical sniper anchor (window ${Math.round(op.p25T)}–${Math.round(op.p75T)}s vs your T+${Math.round(perchArrivalT)}s arrival, ${Math.round(executePaceSec)}s pace).`,
+        counterAction: `Smoke or flash off ${op.callout} before T+${Math.round(Math.max(2, perchArrivalT - 3))}s, or jump-spot to bait the first shot.`,
         u: op.u,
         v: op.v,
         distanceUv: Number(dist.toFixed(4)),
@@ -501,7 +527,9 @@ export function collectRouteHazards(report: TeamMapReport, pts: Pt[], executePac
     }
     const entry = wedgeEntry(pts, op);
     if (entry && op.sightline) {
-      all.push(sightlineHazard(i + 1, op, op.sightline, entry.segment, dist, timeOverlap, executePaceSec));
+      const wedgeArrivalT = routeArrivalSec(pts, entry.segment, entry.t, executePaceSec);
+      const wedgeOverlap = Math.abs(op.medianT - wedgeArrivalT) <= 18 || wedgeArrivalT <= op.p75T + 5;
+      all.push(sightlineHazard(i + 1, op, op.sightline, entry.segment, dist, wedgeOverlap, wedgeArrivalT, executePaceSec));
     }
   });
 

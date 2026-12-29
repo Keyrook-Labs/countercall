@@ -802,18 +802,24 @@ def build_team_map_report(
     point_anchors: list[str] = []
     sniper_series_seq: dict[str, list[str]] = defaultdict(list)
     sniper_series_order: list[str] = []
+    wf_sniper_series_seq: dict[str, list[str]] = defaultdict(list)
+    wf_sniper_series_order: list[str] = []
     spot_holders: dict[str, Counter] = defaultdict(Counter)
     for s in sniper_rows:
         if callout := _sniper_callout(s):
             spot_holders[callout][(s["player_name"], s["agent"])] += 1
 
     for s in sniper_rows:
+        clbl = s["first_action_callout"] or s["freeze_callout"] or "Unknown"
+        sid = s["series_id"]
+        if s["weapon"] == "operator":
+            if sid not in wf_sniper_series_seq:
+                wf_sniper_series_order.append(sid)
+            wf_sniper_series_seq[sid].append(clbl)
         if s["weapon"] != "operator" and len(op_only_snipers) >= 3:
             continue  # Focus spatial clusters on Operator when enough Op rounds exist
         px, py = _sniper_position(s)
         pt = s["first_action_t"] if s["first_action_t"] is not None else 5.0
-        clbl = s["first_action_callout"] or s["freeze_callout"] or "Unknown"
-        sid = s["series_id"]
         if sid not in sniper_series_seq:
             sniper_series_order.append(sid)
         sniper_series_seq[sid].append(clbl)
@@ -1013,12 +1019,14 @@ def build_team_map_report(
     utility_spots.sort(key=lambda s: (-s["count"], s["medianT"]))
     utility_spots = utility_spots[:18]
 
-    # Walk-forward temporal repeatability validation (out-of-sample next-series check)
+    # Walk-forward temporal repeatability validation (out-of-sample next-series check).
+    # Always uses the fixed Operator-only population (operator_only=True, matching SNIPER_TOKENS_SQL
+    # and engine/benchmark.py) so adding future Operator rounds never retroactively flips the filter.
     op_validation = _team_walk_forward(
         db_path, team_id, mkey, side_l, "sniper",
-        [(sid, sniper_series_seq[sid]) for sid in sniper_series_order],
-        {s["series_id"]: s["scheduled_start"] for s in sniper_rows},
-        operator_only=len(op_only_snipers) >= 3,
+        [(sid, wf_sniper_series_seq[sid]) for sid in wf_sniper_series_order],
+        {s["series_id"]: s["scheduled_start"] for s in sniper_rows if s["weapon"] == "operator"},
+        operator_only=True,
     )
     util_validation = _team_walk_forward(
         db_path, team_id, mkey, side_l, "utility",
@@ -1560,22 +1568,52 @@ def _length(x: float, y: float) -> float:
     return math.sqrt(x * x + y * y)
 
 
-def _point_to_segment_dist(px: float, py: float, ax: float, ay: float, bx: float, by: float) -> float:
+def _point_to_segment_dist_t(
+    px: float, py: float, ax: float, ay: float, bx: float, by: float
+) -> tuple[float, float]:
     dx, dy = bx - ax, by - ay
     seg_len2 = dx * dx + dy * dy
     if seg_len2 <= 1e-12:
-        return _length(px - ax, py - ay)
+        return _length(px - ax, py - ay), 0.0
     t = max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / seg_len2))
-    return _length(px - (ax + t * dx), py - (ay + t * dy))
+    return _length(px - (ax + t * dx), py - (ay + t * dy)), t
+
+
+def _point_to_segment_dist(px: float, py: float, ax: float, ay: float, bx: float, by: float) -> float:
+    return _point_to_segment_dist_t(px, py, ax, ay, bx, by)[0]
+
+
+def _closest_route_segment_t(
+    px: float, py: float, poly: Sequence[tuple[float, float]]
+) -> tuple[float, int, float]:
+    best_d = float("inf")
+    best_i = 0
+    best_t = 0.0
+    for i, (a, b) in enumerate(zip(poly, poly[1:])):
+        d, t = _point_to_segment_dist_t(px, py, *a, *b)
+        if d < best_d:
+            best_d, best_i, best_t = d, i, t
+    return best_d, best_i, best_t
 
 
 def _closest_route_segment(
     px: float, py: float, poly: Sequence[tuple[float, float]]
 ) -> tuple[float, int]:
-    return min(
-        (_point_to_segment_dist(px, py, *a, *b), i)
-        for i, (a, b) in enumerate(zip(poly, poly[1:]))
-    )
+    d, i, _ = _closest_route_segment_t(px, py, poly)
+    return d, i
+
+
+def _route_arrival_sec(
+    poly: Sequence[tuple[float, float]], seg_index: int, seg_t: float, execute_pace_sec: float
+) -> float:
+    """Linear arrival time along the polyline at (seg_index, seg_t), in seconds."""
+    lengths = [_length(b[0] - a[0], b[1] - a[1]) for a, b in zip(poly, poly[1:])]
+    total = sum(lengths)
+    if total <= 1e-9:
+        return execute_pace_sec
+    before = sum(lengths[:seg_index])
+    along = before + max(0.0, min(1.0, seg_t)) * (lengths[seg_index] if seg_index < len(lengths) else 0.0)
+    return execute_pace_sec * (along / total)
 
 
 def _ray_hits_polyline(
@@ -1667,7 +1705,7 @@ def _wedge_entry(poly: Sequence[tuple[float, float]], spot: dict) -> Optional[tu
 
 
 def _sightline_hazard(
-    idx: int, op: dict, entry: tuple[int, float], dist: float, in_window: bool, pace: float
+    idx: int, op: dict, entry: tuple[int, float], dist: float, in_window: bool, arrival_t: float, pace: float
 ) -> dict:
     """The itemised penalty for a route that walks into a perch's recorded aim."""
     line = op["sightline"]
@@ -1692,10 +1730,10 @@ def _sightline_hazard(
             f"aim wedge ({line['n']}/{line['total']} recorded aims, 95% CI {low}–{high}%: "
             f"{kills} Op kill {'line' if kills == 1 else 'lines'}, {casts} cast {'view' if casts == 1 else 'views'}, "
             f"{line['seriesCount']} series), {where}. "
-            f"Op window {_js_round(op['p25T'])}–{_js_round(op['p75T'])}s vs your {_js_round(pace)}s pace."
+            f"Op window {_js_round(op['p25T'])}–{_js_round(op['p75T'])}s vs your T+{_js_round(arrival_t)}s crossing ({_js_round(pace)}s execute pace)."
         ),
         "counterAction": (
-            f"Smoke off the {op['callout']} aim line before T+{_js_round(max(2.0, pace - 3.0))}s, "
+            f"Smoke off the {op['callout']} aim line before T+{_js_round(max(2.0, arrival_t - 3.0))}s, "
             "or flash before you cross it."
         ),
         "u": op["u"],
@@ -1747,8 +1785,9 @@ def evaluate_execute_plan(
 
     # 1. Operator perches: passing close to one, and walking into its recorded aim, are scored separately
     for idx, op in enumerate(report.get("operatorSpots", []), 1):
-        dist, segment_index = _closest_route_segment(op["u"], op["v"], pts)
-        time_overlap = abs(op["medianT"] - execute_pace_sec) <= 18.0 or execute_pace_sec <= op["p75T"] + 5.0
+        dist, segment_index, seg_t = _closest_route_segment_t(op["u"], op["v"], pts)
+        perch_arrival_t = _route_arrival_sec(pts, segment_index, seg_t, execute_pace_sec)
+        time_overlap = abs(op["medianT"] - perch_arrival_t) <= 18.0 or perch_arrival_t <= op["p75T"] + 5.0
         if dist <= OP_ZONE_RADIUS_UV:
             sev = "CRITICAL" if (dist <= 0.095 and op["count"] >= 3) else "HIGH"
             base = 24 if sev == "CRITICAL" else 15
@@ -1761,10 +1800,10 @@ def evaluate_execute_plan(
                     "title": f"OP #{idx} anchor at {op['callout']} ({op['count']} rounds, {op['seriesCount']} series)",
                     "detail": (
                         f"Route passes within {_js_fixed(dist * 100, 1)}% map-width of this historical sniper anchor "
-                        f"(window {_js_round(op['p25T'])}–{_js_round(op['p75T'])}s vs your {_js_round(execute_pace_sec)}s pace)."
+                        f"(window {_js_round(op['p25T'])}–{_js_round(op['p75T'])}s vs your T+{_js_round(perch_arrival_t)}s arrival, {_js_round(execute_pace_sec)}s pace)."
                     ),
                     "counterAction": (
-                        f"Smoke or flash off {op['callout']} before T+{_js_round(max(2.0, execute_pace_sec - 3.0))}s, "
+                        f"Smoke or flash off {op['callout']} before T+{_js_round(max(2.0, perch_arrival_t - 3.0))}s, "
                         "or jump-spot to bait the first shot."
                     ),
                     "u": op["u"],
@@ -1776,7 +1815,9 @@ def evaluate_execute_plan(
             )
         entry = _wedge_entry(pts, op)
         if entry:
-            hazards.append(_sightline_hazard(idx, op, entry, dist, time_overlap, execute_pace_sec))
+            wedge_arrival_t = _route_arrival_sec(pts, entry[0], entry[1], execute_pace_sec)
+            wedge_overlap = abs(op["medianT"] - wedge_arrival_t) <= 18.0 or wedge_arrival_t <= op["p75T"] + 5.0
+            hazards.append(_sightline_hazard(idx, op, entry, dist, wedge_overlap, wedge_arrival_t, execute_pace_sec))
 
     # 2. Op-Synced Teammate Utility tells aiming into or originating on the corridor
     for ps in report.get("pairedUtilitySyncs", []):

@@ -135,9 +135,9 @@ describe('evaluateExecutePlanClient (integer parity with engine)', () => {
   it('applies exact integer Operator penalties incl. the 7/10 floor outside the timing window', () => {
     const rep = fixtureReport({
       operatorSpots: [
-        op('Crit In', 0.5, 0.15, 4, 80, 88),
-        op('Crit Out', 0.15, 0.5, 4, 60, 70),
-        op('High Out', 0.22, 0.7, 2, 60, 70),
+        op('Crit In', 0.5, 0.15, 4, 65, 75),
+        op('Crit Out', 0.85, 0.15, 4, 30, 35),
+        op('High Out', 0.78, 0.22, 2, 30, 35),
       ],
     });
     const res = evaluateExecutePlanClient(rep, ROUTE, 90);
@@ -152,6 +152,36 @@ describe('evaluateExecutePlanClient (integer parity with engine)', () => {
     expect(res.penaltyFormula).toBe('100 − 50 = 50');
     expect(res.verdict).toBe('AMBER_CONTESTED');
     expect(res.verdictLabel).toBe('Contested lane — bring counter-utility');
+  });
+
+  it('scores an early aim-wedge crossing on a 60s slow route by crossing time, not finish time', () => {
+    const rep = fixtureReport({
+      operatorSpots: [
+        {
+          ...op('Early Wedge', 0.15, 0.5, 4, 6, 9),
+          u: 0.4,
+          v: 0.8,
+          sightline: {
+            du: -0.22,
+            dv: 0,
+            halfAngleDeg: 15,
+            n: 4,
+            total: 4,
+            kills: 3,
+            casts: 1,
+            seriesCount: 2,
+          },
+        },
+      ],
+    });
+    const res = evaluateExecutePlanClient(rep, [[0.2, 0.9], [0.2, 0.1]], 60);
+    const wedge = res.hazards.find((h) => h.kind === 'OP_SIGHTLINE');
+    expect(wedge).toBeDefined();
+    // Crosses early (~T+5s) inside the 6–9s window -> full 10 penalty, never discounted to 7,
+    // and never tells the coach to smoke at T+57s.
+    expect(wedge!.penalty).toBe(10);
+    expect(wedge!.counterAction).not.toContain('T+57s');
+    expect(wedge!.counterAction).toMatch(/before T\+[2-6]s/);
   });
 
   it('tags each hazard with the 0-based closest segment', () => {

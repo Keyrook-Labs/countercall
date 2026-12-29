@@ -66,12 +66,12 @@ export function buildCadence(
         phase: 'utility_counter',
         headline: `Bait ${titleCase(sync.agent)} ${sync.abilityLabel} @ ${sync.callout}${t ? ` ~${t}` : ''}`,
         detail: `Paired with ${pct(sync.shareOfOpRounds)} of Op rounds · n=${sync.count}${
-          sync.linkedOpCallout ? ` · covers Op at ${sync.linkedOpCallout}` : ''
+          sync.linkedOpCallout ? ` · co-occurs with Op at ${sync.linkedOpCallout}` : ''
         }`,
         evidence: [
           `paired ${sniperShare(sync.count, op)}`,
           sync.anchors ? anchorText(sync.anchors) : null,
-          repeatability('utility', report.validation.utilityWalkForward),
+          repeatability('opening utility (all casts, not pair-specific)', report.validation.utilityWalkForward),
         ]
           .filter(Boolean)
           .join(' · '),
