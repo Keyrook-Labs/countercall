@@ -287,6 +287,12 @@ kbd {
   border-color: rgba(45, 212, 168, 0.4);
 }
 
+/* Some rounds behind this read are timed on a cast or the fallback, not on contact. */
+.chip-mixed {
+  color: var(--urgent);
+  border-color: rgba(255, 184, 77, 0.4);
+}
+
 .empty {
   color: var(--ink-3);
   font-size: var(--t12);
@@ -1989,16 +1995,24 @@ kbd {
   font-size: 13px;
 }
 
-/* Six or more penalties: tighten so the whole sum stays on one line. */
-.exposure-id .formula.is-long {
-  padding-inline: 5px;
-  font-size: 11.5px;
-  letter-spacing: -0.02em;
-  word-spacing: -0.2em;
+/* The itemised penalties behind the safety score; each lights up as the squad meets its hazard. */
+.penalty-terms {
+  margin-top: 3px;
+  font-size: var(--t11);
+  color: var(--ink-2);
 }
 
-.formula.is-long .term {
-  padding: 0 1px;
+.penalty-terms.is-long {
+  letter-spacing: -0.02em;
+}
+
+.wedge-note p {
+  margin: 0;
+}
+
+.wedge-note ul {
+  margin: 2px 0 0;
+  padding-left: 16px;
 }
 
 .is-insufficient .exposure-value {
@@ -2273,9 +2287,10 @@ kbd {
 
 .abx-plan {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 2px 8px;
   min-width: 0;
   padding: 4px 8px;
   border-radius: 6px;
@@ -2334,6 +2349,12 @@ kbd {
 .abx-exp small {
   font-size: 9.5px;
   color: var(--ink-3);
+}
+
+.abx-formula {
+  flex-basis: 100%;
+  font-size: 10.5px;
+  color: var(--ink-2);
 }
 
 .abx-changes {

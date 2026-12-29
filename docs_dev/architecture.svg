@@ -51,9 +51,9 @@
 <path d="M212 260H370L380 270V374H212Z" fill="#111318" stroke="#262a33"/>
 <rect x="212" y="260" width="158" height="3" fill="#e5a93c"/>
 <text x="224" y="286" font-family="Inter,'Helvetica Neue',Arial,sans-serif" font-size="12" font-weight="700" fill="#ece8e1" text-anchor="start" letter-spacing="0">Op + utility sync</text>
-<text x="224" y="310" font-family="Inter,'Helvetica Neue',Arial,sans-serif" font-size="10.5" font-weight="400" fill="#8b9099" text-anchor="start" letter-spacing="0">Casts ±6.5s of first</text>
-<text x="224" y="328" font-family="Inter,'Helvetica Neue',Arial,sans-serif" font-size="10.5" font-weight="400" fill="#8b9099" text-anchor="start" letter-spacing="0">sniper contact, or ≤15s</text>
-<text x="224" y="346" font-family="Inter,'Helvetica Neue',Arial,sans-serif" font-size="10.5" font-weight="400" fill="#8b9099" text-anchor="start" letter-spacing="0">opening on early contact</text>
+<text x="224" y="310" font-family="Inter,'Helvetica Neue',Arial,sans-serif" font-size="10.5" font-weight="400" fill="#8b9099" text-anchor="start" letter-spacing="0">Casts ±6.5s of anchor</text>
+<text x="224" y="328" font-family="Inter,'Helvetica Neue',Arial,sans-serif" font-size="10.5" font-weight="400" fill="#8b9099" text-anchor="start" letter-spacing="0">(kill, damage or cast),</text>
+<text x="224" y="346" font-family="Inter,'Helvetica Neue',Arial,sans-serif" font-size="10.5" font-weight="400" fill="#8b9099" text-anchor="start" letter-spacing="0">or ≤15s if anchor ≤22s</text>
 <path d="M388 260H546L556 270V374H388Z" fill="#111318" stroke="#262a33"/>
 <rect x="388" y="260" width="158" height="3" fill="#00aeef"/>
 <text x="400" y="286" font-family="Inter,'Helvetica Neue',Arial,sans-serif" font-size="12" font-weight="700" fill="#ece8e1" text-anchor="start" letter-spacing="0">9-state timeout</text>

@@ -6,12 +6,14 @@ import {
   fetchMapPool,
   fetchReport,
   reportKey,
+  safetyFormula,
   staticMapPool,
   type SyntheticBundle,
 } from './api';
 import { timeoutCall } from './brief';
 import { buildDossierHash, composeDossier, parseDossierHash, SYNTHETIC_WATERMARK } from './dossier';
 import { wilson } from './format';
+import { buildPresetRoutes } from './presets';
 import { pickDefaultTeams } from './selection';
 import syntheticBundle from './data/synthetic-bundle.json';
 import goldenStress from '../../tests/golden_stress_test.json';
@@ -147,7 +149,7 @@ describe('evaluateExecutePlanClient (integer parity with engine)', () => {
     expect(by['High Out'].severity).toBe('HIGH');
     expect(res.safetyScore).toBe(100 - 24 - 16 - 10);
     expect(res.exposureIndex).toBe(50);
-    expect(res.penaltyFormula).toBe('100 − 24 − 16 − 10 = 50');
+    expect(res.penaltyFormula).toBe('100 − 50 = 50');
     expect(res.verdict).toBe('AMBER_CONTESTED');
     expect(res.verdictLabel).toBe('Contested lane — bring counter-utility');
   });
@@ -211,7 +213,7 @@ describe('evaluateExecutePlanClient (integer parity with engine)', () => {
       ['PLACEABLE_SETUP', 12],
       ['UTILITY_RAY', 6],
     ]);
-    expect(res.penaltyFormula).toBe('100 − 12 − 6 = 82');
+    expect(res.penaltyFormula).toBe('100 − 18 = 82');
     expect(res.verdict).toBe('GREEN_LOW_EXPOSURE');
     expect(res.verdictLabel).toBe('Low historical exposure');
 
@@ -225,23 +227,59 @@ describe('evaluateExecutePlanClient (integer parity with engine)', () => {
     expect(capped.safetyScore).toBe(5);
     expect(capped.exposureIndex).toBe(95);
     expect(capped.verdict).toBe('RED_HIGH_EXPOSURE');
-    expect(capped.penaltyFormula).toBe(`100 − ${Array(8).fill(24).join(' − ')} = 5`);
+    expect(capped.penaltyFormula).toBe('max(5, 100 − 192) = 5 (floor 5)');
     const callouts = capped.hazards.map((h) => h.callout);
     expect(callouts).toEqual([...callouts].sort());
     expect(capped.preClearChecklist).toEqual(capped.hazards.slice(0, 4).map((h) => h.counterAction));
   });
 
   it('matches Python engine bit-for-bit on shared golden_stress_test.json fixture', () => {
-    const res = evaluateExecutePlanClient(
-      goldenStress.report as unknown as TeamMapReport,
-      goldenStress.waypointsUv as [number, number][],
-      goldenStress.executePaceSec
-    );
-    expect(res.safetyScore).toBe(goldenStress.expected.safetyScore);
-    expect(res.exposureIndex).toBe(100 - goldenStress.expected.safetyScore);
-    expect(res.verdict).toBe(goldenStress.expected.verdict);
-    expect(res.penaltyFormula).toBe(goldenStress.expected.penaltyFormula);
-    expect(res.hazards.map((h) => h.segmentIndex)).toEqual(goldenStress.expected.segmentIndices);
+    for (const c of [goldenStress, goldenStress.floorCase]) {
+      const res = evaluateExecutePlanClient(
+        c.report as unknown as TeamMapReport,
+        c.waypointsUv as [number, number][],
+        c.executePaceSec
+      );
+      expect(res.safetyScore).toBe(c.expected.safetyScore);
+      expect(res.exposureIndex).toBe(100 - c.expected.safetyScore);
+      expect(res.verdict).toBe(c.expected.verdict);
+      expect(res.penaltyFormula).toBe(c.expected.penaltyFormula);
+      expect(res.hazards.map((h) => h.segmentIndex)).toEqual(c.expected.segmentIndices);
+    }
+  });
+
+  it('prints true arithmetic on both sides of the floor', () => {
+    expect([0, 42, 95, 96, 104].map(safetyFormula)).toEqual([
+      '100 − 0 = 100',
+      '100 − 42 = 58',
+      '100 − 95 = 5',
+      'max(5, 100 − 96) = 5 (floor 5)',
+      'max(5, 100 − 104) = 5 (floor 5)',
+    ]);
+  });
+
+  it('prints a hand-checkable formula for every preset on every demo map side, floored routes included', () => {
+    let routes = 0;
+    let floored = 0;
+    for (const rep of REPORTS) {
+      for (const p of buildPresetRoutes(rep)) {
+        const r = evaluateExecutePlanClient(rep, p.waypoints, p.pace);
+        if (r.safetyScore === null) continue;
+        const total = r.hazards.reduce((s, h) => s + h.penalty, 0);
+        const m = /^(max\(5, )?100 − (\d+)\)? = (\d+)( \(floor 5\))?$/.exec(r.penaltyFormula)!;
+        expect(m, r.penaltyFormula).not.toBeNull();
+        const [, max, x, result, note] = m;
+        expect(Number(x)).toBe(total);
+        // The printed result is the arithmetic on the left, and the floor is named exactly when it applies.
+        expect(Number(result)).toBe(max ? Math.max(5, 100 - total) : 100 - total);
+        expect(Number(result)).toBe(r.safetyScore);
+        expect(!!max && !!note).toBe(100 - total < 5);
+        routes++;
+        floored += max ? 1 : 0;
+      }
+    }
+    expect(routes).toBeGreaterThan(150);
+    expect(floored).toBeGreaterThan(0);
   });
 
   it('bundle reports produce integer penalties and a formula that adds up', () => {

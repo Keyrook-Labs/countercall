@@ -43,6 +43,16 @@ export interface TeamMapItem {
   atkOpRounds: number;
 }
 
+/** Sniper rounds by how their anchor time was observed (engine/ingest.py:anchor_source). */
+export interface AnchorMix {
+  /** Recorded kill, damage or death. */
+  contact: number;
+  /** The sniper's own ability cast, with no recorded kill or damage. */
+  cast: number;
+  /** Nothing recorded. */
+  fallback: number;
+}
+
 export interface CounterCard {
   priority: number;
   tag: string;
@@ -54,6 +64,8 @@ export interface CounterCard {
   repeatability: string;
   focusCallout: string | null;
   focusUv: [number, number] | null;
+  /** Timing source of the sniper rounds behind an Operator or Op-sync card. */
+  anchorMix?: AnchorMix;
 }
 
 export interface SniperHolder {
@@ -99,6 +111,7 @@ export interface OperatorSpot {
   p25T: number;
   p75T: number;
   sightline?: OpSightline | null;
+  anchors?: AnchorMix;
 }
 
 export interface PairedUtilitySync {
@@ -116,6 +129,7 @@ export interface PairedUtilitySync {
   v: number;
   du: number;
   dv: number;
+  anchors?: AnchorMix;
 }
 
 export interface UtilitySpot {

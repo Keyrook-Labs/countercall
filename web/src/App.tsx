@@ -18,7 +18,7 @@ import {
 import { COPY_LABELS, TIMEOUT_SITUATIONS, coachBriefMarkdown, createCopyFeedback, writeClipboard, type CopyState } from './brief';
 import { buildDossierHash, dossierMaps, parseDossierHash } from './dossier';
 import { shortTeam } from './format';
-import { buildPresetRoutes, type PresetRoute } from './presets';
+import { DEFAULT_PACE, buildPresetRoutes, type PresetRoute } from './presets';
 import { pickDefaultMap, pickDefaultTeams } from './selection';
 import { CiWhisker, type WhiskerTone } from './components/CiWhisker';
 import { CommandPalette } from './components/CommandPalette';
@@ -150,7 +150,7 @@ export function App() {
   const [timeoutKey, setTimeoutKey] = useState(() => initialView.current.bucket ?? 'full_buy');
 
   const [waypoints, setWaypoints] = useState<Waypoints>([]);
-  const [pace, setPace] = useState(18);
+  const [pace, setPace] = useState(DEFAULT_PACE);
   const [liveStress, setLiveStress] = useState<{ key: string; result: StressTestResult } | null>(null);
   const [pinnedPlan, setPinnedPlan] = useState<PinnedPlan | null>(null);
   const [calloutLog, setCalloutLog] = useState<CalloutLog>({});
@@ -274,6 +274,7 @@ export function App() {
     setReplayTime(null);
     setPlaying(false);
     setWaypoints([]);
+    setPace(DEFAULT_PACE);
     setPinnedPlan(null);
     seededRef.current = '';
   }, [currentKey]);
@@ -421,7 +422,8 @@ export function App() {
   const changeMode = (m: Mode) => {
     if (m !== 'execute') sim.reset();
     setMode(m);
-    if (m === 'execute' && selectedReplayId !== null) selectReplay(null);
+    // The 60s Timeout and Execute Lab read off the live map, whose Op perches, wedges and tells a replay hides.
+    if (m !== 'scout' && selectedReplayId !== null) selectReplay(null);
   };
 
   const teamById = (id: string | null) => (id ? teams.find((t) => t.teamId === id) ?? null : null);

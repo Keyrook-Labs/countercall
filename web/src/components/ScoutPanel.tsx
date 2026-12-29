@@ -4,6 +4,7 @@ import type { LeagueBenchmark, MatchupReport, TeamMapReport } from '../types';
 import { wfChip, wfForTag } from '../brief';
 import { ciRange, pct } from '../format';
 import { calibration } from '../lib/calibration';
+import { ANCHOR_RULE, PAIR_RULE, anchorChip, anchorText, isMixed } from '../lib/anchors';
 import { adaptation } from '../lib/adaptation';
 import { AdaptationStrip } from './AdaptationStrip';
 import { CiWhisker } from './CiWhisker';
@@ -106,6 +107,14 @@ export const ScoutPanel: React.FC<Props> = ({
                       <span className={`chip ${wf.validated ? 'chip-valid' : ''}`} title={c.repeatability}>
                         {wf.label}
                       </span>
+                      {c.anchorMix && (
+                        <span
+                          className={`chip ${isMixed(c.anchorMix) ? 'chip-mixed' : ''}`}
+                          title={`${anchorText(c.anchorMix)}. ${ANCHOR_RULE}${c.tag.includes('SYNC') ? ` ${PAIR_RULE}` : ''}`}
+                        >
+                          {anchorChip(c.anchorMix)}
+                        </span>
+                      )}
                     </span>
                   </span>
                 </span>

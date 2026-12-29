@@ -2,6 +2,7 @@ import type { CounterCard, StressTestResult, TeamMapReport, TimeoutBucket, WalkF
 import { reportKey } from './api';
 import { ciRange, ciText, dropsBelow, liftsAbove, money, pct, plural, secs, shortTeam, sideShort, timingWindow, titleCase } from './format';
 import { calledIn, calledStamp, phaseLabel, type CalloutLog } from './lib/calloutLog';
+import { DISCORD_LIMIT, fitLines } from './lib/discord';
 import { escapeMd } from './lib/markdown';
 
 export interface Situation {
@@ -139,8 +140,34 @@ export interface BriefContext {
   calloutLog?: CalloutLog;
 }
 
-/** Discord / coach-channel markdown card. Every number carries its sample size and Wilson 95% CI. */
-export function coachBriefMarkdown(report: TeamMapReport, ctx: BriefContext): string {
+interface BriefBudget {
+  /** Window, anchor and tell lines under each counter-call. */
+  details: boolean;
+  cards: number;
+  hazards: number;
+  calls: number;
+}
+
+/**
+ * Smaller and smaller layouts, tried in order until one fits a Discord message. Whole items are dropped,
+ * never the evidence of an item that stays. The open mode's section and the latest calls last longest.
+ */
+function briefBudgets(calls: number): BriefBudget[] {
+  let budget: BriefBudget = { details: true, cards: 3, hazards: 3, calls };
+  const steps: Partial<BriefBudget>[] = [
+    {},
+    { details: false },
+    { cards: 2 },
+    { cards: 1 },
+    { calls: Math.min(calls, 3) },
+    { hazards: 1 },
+    { cards: 0 },
+    { calls: Math.min(calls, 1) },
+  ];
+  return steps.map((step) => (budget = { ...budget, ...step }));
+}
+
+function renderBrief(report: TeamMapReport, ctx: BriefContext, budget: BriefBudget): string {
   const op = report.operatorProfile;
   const s = report.sample;
   const team = shortTeam(report.team.name);
@@ -157,7 +184,9 @@ export function coachBriefMarkdown(report: TeamMapReport, ctx: BriefContext): st
   const called = calledIn(ctx.calloutLog ?? {}, reportKey(report.team.teamId, report.map.key, report.side));
   if (called.length) {
     lines.push('', '### Called in the 60s timeout');
-    for (const c of called) {
+    const shown = called.slice(called.length - budget.calls);
+    if (shown.length < called.length) lines.push(`_+${plural(called.length - shown.length, 'earlier call')} in Export Pack (.md)_`);
+    for (const c of shown) {
       lines.push(
         `- ✓ **${phaseLabel(c.phase)}** ${calledStamp(c.remainingMs)} · ${escapeMd(c.situation)}: ${escapeMd(c.headline)}`,
         `  _${escapeMd(c.evidence)}_`
@@ -166,13 +195,15 @@ export function coachBriefMarkdown(report: TeamMapReport, ctx: BriefContext): st
   }
 
   lines.push('', '### Top counter-calls');
-  const cards = report.counterCards.slice(0, 3);
-  if (cards.length === 0) lines.push('_No counter-call clears the evidence bar for this map side._');
+  const top = report.counterCards.slice(0, 3);
+  if (top.length === 0) lines.push('_No counter-call clears the evidence bar for this map side._');
+  const cards = top.slice(0, budget.cards);
   cards.forEach((c, i) => {
     lines.push(`${i + 1}. **${c.headline}**`, `   ${c.action}`);
-    for (const d of cardDetails(report, c)) lines.push(`   ${d}`);
+    if (budget.details) for (const d of cardDetails(report, c)) lines.push(`   ${d}`);
     lines.push(`   _${c.evidence} · ${c.confidence.toLowerCase()} · ${wfScore(wfForTag(report, c.tag))}_`);
   });
+  if (cards.length < top.length) lines.push(`_+${plural(top.length - cards.length, 'more counter-call')} in Export Pack (.md)_`);
 
   if (ctx.mode === 'timeout' && ctx.timeoutKey) {
     const bucket = report.timeoutBuckets?.[ctx.timeoutKey];
@@ -200,13 +231,27 @@ export function coachBriefMarkdown(report: TeamMapReport, ctx: BriefContext): st
       lines.push(
         `**Exposure index (heuristic)** ${r.exposureIndex ?? 'n/a'} · ${r.verdictLabel}`,
         `${r.waypointsCount}-point route at T+${r.executePaceSec}s · safety score ${r.penaltyFormula}`,
-        ...r.hazards.slice(0, 3).map((h, i) => `${i + 1}. ${h.title} → ${h.counterAction}`)
+        ...r.hazards.slice(0, budget.hazards).map((h, i) => `${i + 1}. ${h.title} → ${h.counterAction}`)
       );
     }
   }
 
   lines.push('', '_Wilson 95% CIs · walk-forward = next-series top-2 hit rate · utility shown as cast origin & aim ray, not landing spots_');
   return lines.join('\n');
+}
+
+/**
+ * Discord / coach-channel markdown card that fits one message (2,000 characters). Every number carries
+ * its sample size and Wilson 95% CI.
+ */
+export function coachBriefMarkdown(report: TeamMapReport, ctx: BriefContext): string {
+  const calls = calledIn(ctx.calloutLog ?? {}, reportKey(report.team.teamId, report.map.key, report.side)).length;
+  let md = '';
+  for (const budget of briefBudgets(calls)) {
+    md = renderBrief(report, ctx, budget);
+    if (md.length <= DISCORD_LIMIT) return md;
+  }
+  return fitLines(md);
 }
 
 export type CopyState = 'idle' | 'copied' | 'failed';

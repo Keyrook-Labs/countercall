@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { ArrowLeftRight, Pin, Shuffle, X } from 'lucide-react';
 import { plural } from '../format';
-import type { HazardChange, PinnedPlan, RouteComparison, RouteScore } from '../lib/routeCompare';
+import { wedgeList, type HazardChange, type PinnedPlan, type RouteComparison, type RouteScore } from '../lib/routeCompare';
 
 const CHANGE_WORD: Record<HazardChange, string> = {
   avoided: 'avoided',
@@ -46,6 +46,7 @@ const PlanCell: React.FC<{ name: string; tone: 'a' | 'b'; s: RouteScore }> = ({ 
       <b className="num">{s.exposure ?? '–'}</b>
       <small>exposure</small>
     </span>
+    {s.safety !== null && <span className="abx-formula num">safety {s.formula}</span>}
   </div>
 );
 
@@ -100,7 +101,6 @@ export const RouteCompare: React.FC<Props> = ({ planA, comparison, canPin, canAl
   const [value, word] = delta === null ? ['n/a', 'not scored'] : deltaLabel.split(' ');
   const changes = hazards.filter((h) => h.change !== 'same');
   const shown = allChanges ? changes : changes.slice(0, CHIPS);
-  const wedges = (s: RouteScore) => s.sightlines.join(', ') || 'none';
 
   return (
     <section className={`abx is-${tone}`} aria-label="Plan A versus Plan B">
@@ -125,6 +125,9 @@ export const RouteCompare: React.FC<Props> = ({ planA, comparison, canPin, canAl
                 {paceShiftSec === 0 ? `T+${b.pace}s both` : `T+${a.pace}s → T+${b.pace}s`}
               </span>
             </p>
+          )}
+          {comparison.floored && (
+            <p className="abx-stats">Safety stops at 5, so the delta is smaller than the change in penalty points.</p>
           )}
           <p className="abx-stats abx-basis">
             {basis && `${basis} · `}both routes scored on n={sample.rounds} rds, {plural(sample.series, 'series', 'series')}
@@ -155,7 +158,8 @@ export const RouteCompare: React.FC<Props> = ({ planA, comparison, canPin, canAl
       )}
       {(a.sightlines.length > 0 || b.sightlines.length > 0) && (
         <p className="abx-stats">
-          Op aim wedges entered (not scored). Plan A: {wedges(a)} · Plan B: {wedges(b)}
+          Aim wedges crossed add 0 points; an Op penalty is for distance to the perch. Plan A: {wedgeList(a)} · Plan B:{' '}
+          {wedgeList(b)}
         </p>
       )}
       <div className="abx-actions">

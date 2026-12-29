@@ -94,7 +94,7 @@ describe('scouting pack structure', () => {
     const wf = section(markdown, 'Walk-forward repeatability vs map meta');
     expect(wf).toContain('| DEF · this team | Op spot | 1/2 (50%) | 9–91% | 50% | league only |');
     expect(wf).toContain('| DEF · this team | Utility | 2/2 (100%) | 34–100% | 58% | league only |');
-    expect(wf).toContain('| All teams | Op spot | 24/30 (80%) | 63–90% | 74% | 67% |');
+    expect(wf).toContain('| All teams | Op spot | 24/30 (80%) | 63–90% | 70% | 67% |');
     expect(wf).toContain('team history beats map meta on Op spots (80% vs 67%)');
   });
 
@@ -107,7 +107,8 @@ describe('scouting pack structure', () => {
 
   it('lists Operator and opening utility hazards with intervals, as cast origins', () => {
     const op = section(markdown, 'Operator hazards');
-    expect(op).toContain('| A Door | 4/13 Op rds (CI 13–58%) | T+12–13s | 3 | 6/6 aims (CI 61–100%) |');
+    expect(op).toContain('| A Door | 4/13 Op rds (CI 13–58%) | T+12–13s | 3/4 contact-timed · 1 cast-timed | 3 | 6/6 aims (CI 61–100%) |');
+    expect(op).toContain('Kill, damage and death times are contact-timed.');
     const utility = section(markdown, 'Opening utility hazards');
     expect(utility).toContain('Landing points are not recorded.');
     expect(utility).toContain('| Cast | Cast origin | Rounds seen (95% CI) |');
@@ -124,7 +125,7 @@ describe('scouting pack structure', () => {
       expect(line).toContain('Walk-forward');
     }
     // The paired-cast card's engine evidence has no interval, so the pack adds it.
-    expect(calls).toContain('(23% of Op rounds) · paired 3/13 Op rds (CI 8–50%)');
+    expect(calls).toContain('(23% of Op rounds) · 2/3 contact-timed · 1 cast-timed · paired 3/13 Op rds (CI 8–50%)');
     expect(calls.match(/^\| Full buy \|/gm)).toHaveLength(2);
     expect(calls.match(/^\| All rounds \|/gm)).toHaveLength(2);
   });

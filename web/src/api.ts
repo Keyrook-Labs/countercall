@@ -414,6 +414,17 @@ const EXECUTE_HONESTY_NOTE =
 
 /** The exposure score counts only this many hazards, strongest first. */
 export const MAX_SCORED_HAZARDS = 8;
+/** An Op perch adds a penalty when the route passes within this share of the map width. */
+export const OP_ZONE_RADIUS_UV = 0.145;
+/** The route safety score never drops below this. */
+export const SAFETY_FLOOR = 5;
+
+/** The route score as hand-checkable arithmetic (mirrors engine/analytics.py:safety_formula). */
+export function safetyFormula(totalPenalty: number): string {
+  return 100 - totalPenalty < SAFETY_FLOOR
+    ? `max(${SAFETY_FLOOR}, 100 − ${totalPenalty}) = ${SAFETY_FLOOR} (floor ${SAFETY_FLOOR})`
+    : `100 − ${totalPenalty} = ${100 - totalPenalty}`;
+}
 
 /** Every hazard the route meets, strongest first, including those past the scoring cap. */
 export function collectRouteHazards(report: TeamMapReport, pts: Pt[], executePaceSec: number): ExecuteHazard[] {
@@ -421,7 +432,7 @@ export function collectRouteHazards(report: TeamMapReport, pts: Pt[], executePac
 
   report.operatorSpots.forEach((op, i) => {
     const { dist, index } = closestSegment(op.u, op.v, pts);
-    if (dist > 0.145) return;
+    if (dist > OP_ZONE_RADIUS_UV) return;
     const timeOverlap = Math.abs(op.medianT - executePaceSec) <= 18 || executePaceSec <= op.p75T + 5;
     const critical = dist <= 0.095 && op.count >= 3;
     const base = critical ? 24 : 15;
@@ -431,7 +442,7 @@ export function collectRouteHazards(report: TeamMapReport, pts: Pt[], executePac
       severity: critical ? 'CRITICAL' : 'HIGH',
       callout: op.callout,
       title: `OP #${i + 1} anchor at ${op.callout} (${op.count} rounds, ${op.seriesCount} series)`,
-      detail: `Route passes within ${(dist * 100).toFixed(1)}% map-width of historical sniper contact (window ${Math.round(op.p25T)}–${Math.round(op.p75T)}s vs your ${Math.round(executePaceSec)}s pace).`,
+      detail: `Route passes within ${(dist * 100).toFixed(1)}% map-width of this historical sniper anchor (window ${Math.round(op.p25T)}–${Math.round(op.p75T)}s vs your ${Math.round(executePaceSec)}s pace).`,
       counterAction: `Smoke or flash off ${op.callout} before T+${Math.round(Math.max(2, executePaceSec - 3))}s, or jump-spot to bait the first shot.`,
       u: op.u,
       v: op.v,
@@ -531,8 +542,7 @@ export function evaluateExecutePlanClient(report: TeamMapReport, waypointsUv: Pt
   const all = collectRouteHazards(report, pts, executePaceSec);
   const top = all.slice(0, MAX_SCORED_HAZARDS);
   const sum = top.reduce((s, h) => s + h.penalty, 0);
-  const score = Math.max(5, Math.min(100, 100 - sum));
-  const penaltyFormula = top.length ? `100 − ${top.map((h) => h.penalty).join(' − ')} = ${score}` : '100 − 0 = 100';
+  const score = Math.max(SAFETY_FLOOR, Math.min(100, 100 - sum));
 
   let verdict: StressTestResult['verdict'] = 'RED_HIGH_EXPOSURE';
   let verdictLabel = 'High historical Op & setup exposure';
@@ -555,7 +565,7 @@ export function evaluateExecutePlanClient(report: TeamMapReport, waypointsUv: Pt
     totalHazardsFound: all.length,
     hazards: top,
     preClearChecklist: top.slice(0, 4).map((h) => h.counterAction),
-    penaltyFormula,
+    penaltyFormula: safetyFormula(sum),
     honestyNote: EXECUTE_HONESTY_NOTE,
   };
 }

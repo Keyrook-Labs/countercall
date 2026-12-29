@@ -16,6 +16,7 @@ import { travelledPath, type RoutePoint } from '../lib/executePlayback';
 import { GRID_COLUMNS, GRID_ROWS, gridRef, siteZones } from '../lib/mapTable';
 import { pointInWedge, sightlineWedge, wedgePoint, type Pt, type Wedge } from '../lib/sightline';
 import { activeCallouts, type ReplayCallout } from '../lib/replayEvents';
+import { anchorText, PAIR_RULE } from '../lib/anchors';
 import { sameRoute, tagAnchor, type Route } from '../lib/routeCompare';
 import { ReplayStrip, type ReplayTeams } from './ReplayStrip';
 
@@ -310,11 +311,17 @@ const MapHud: React.FC<{
           <CiWhisker ci={wilson(s.count, Math.max(opRounds, s.count))} tone="threat" width={28} label="Share of Op rounds" />
         </div>
         <div className="hud-row">
-          <span>Contact window</span>
+          <span>Timing window</span>
           <span className="num">
             {Math.round(s.p25T)}–{Math.round(s.p75T)}s <small>med {s.medianT}s</small>
           </span>
         </div>
+        {s.anchors && (
+          <div className="hud-row">
+            <span>Timed on</span>
+            <span className="num">{anchorText(s.anchors)}</span>
+          </div>
+        )}
         <div className="hud-row">
           <span>Sample</span>
           <span className="num">
@@ -374,6 +381,15 @@ const MapHud: React.FC<{
           <span>Median cast</span>
           <span className="num">{p.medianT}s</span>
         </div>
+        {p.anchors && (
+          <>
+            <div className="hud-row">
+              <span>Timed on</span>
+              <span className="num">{anchorText(p.anchors)}</span>
+            </div>
+            <p className="hud-note">{PAIR_RULE}</p>
+          </>
+        )}
         {p.linkedOpCallout && (
           <div className="hud-row">
             <span>Linked anchor</span>
@@ -1328,7 +1344,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
           <div className="tmap-legend">
             {hasSightline ? (
               <>
-                <i className="sw-wedge" /> Op wedge: recorded aim, not range
+                <i className="sw-wedge" /> Op wedge: recorded aim, {executeMode ? 'adds no points' : 'not range'}
               </>
             ) : (
               'No Op wedge: too few matching aims'

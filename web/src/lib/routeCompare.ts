@@ -39,8 +39,10 @@ export interface RouteScore {
   found: number;
   opPenalty: number;
   utilityPenalty: number;
-  /** Op perches whose recorded aim wedge the route enters. Shown for context; not scored. */
+  /** Op perches whose recorded aim wedge the route enters. A wedge never adds points. */
   sightlines: string[];
+  /** Those of `sightlines` whose perch also costs a penalty for how close the route passes. */
+  sightlinesPenalised: string[];
 }
 
 export type HazardChange =
@@ -196,6 +198,8 @@ function scoreRoute(report: TeamMapReport, plan: RoutePlan): RouteScore {
   const r = evaluateExecutePlanClient(report, plan.waypoints, plan.pace);
   const penalty = (op: boolean) =>
     r.hazards.filter((h) => (h.kind === 'OPERATOR_ZONE') === op).reduce((n, h) => n + h.penalty, 0);
+  const crossed = sightlineEntries(plan.waypoints, report, plan.pace).map((e) => report.operatorSpots[e.spotIndex]);
+  const penalised = crossed.filter((o) => r.hazards.some((h) => h.kind === 'OPERATOR_ZONE' && h.u === o.u && h.v === o.v));
   return {
     label: plan.label,
     pace: plan.pace,
@@ -208,10 +212,16 @@ function scoreRoute(report: TeamMapReport, plan: RoutePlan): RouteScore {
     found: r.totalHazardsFound,
     opPenalty: penalty(true),
     utilityPenalty: penalty(false),
-    sightlines: [
-      ...new Set(sightlineEntries(plan.waypoints, report, plan.pace).map((e) => report.operatorSpots[e.spotIndex].callout)),
-    ],
+    sightlines: [...new Set(crossed.map((o) => o.callout))],
+    sightlinesPenalised: [...new Set(penalised.map((o) => o.callout))],
   };
+}
+
+/** "C Garage (wedge only), A Door (perch also penalised)", or "none". */
+export function wedgeList(s: RouteScore): string {
+  return (
+    s.sightlines.map((c) => `${c} (${s.sightlinesPenalised.includes(c) ? 'perch also penalised' : 'wedge only'})`).join(', ') || 'none'
+  );
 }
 
 /** Name and evidence from the record behind a hazard. The evaluator copies callout, u and v verbatim. */

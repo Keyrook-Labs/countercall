@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import { RotateCcw, Trash2 } from 'lucide-react';
+import { OP_ZONE_RADIUS_UV, SAFETY_FLOOR, closestSegment } from '../api';
 import type { StressTestResult, TeamMapReport } from '../types';
 import { TEMPO_LABEL, type PresetRoute } from '../presets';
 import {
@@ -126,13 +127,18 @@ export const ExecutePanel: React.FC<Props> = ({
     if (row && pane) scrollBelowPinned(pane, row, consoleRef.current);
   }, [liveKey, running]);
 
-  const unscored = useMemo(() => {
+  /** Op aim wedges the route crosses, each with what its perch costs for distance. Wedges add nothing. */
+  const wedges = useMemo(() => {
     if (!result || waypoints.length < 2) return [];
-    return sightlineEntries(waypoints, report, pace).filter((e) => {
+    return sightlineEntries(waypoints, report, pace).map((e) => {
       const spot = report.operatorSpots[e.spotIndex];
-      return !result.hazards.some((h) => h.kind === 'OPERATOR_ZONE' && h.u === spot.u && h.v === spot.v);
+      const scoredPerch = result.hazards.find((h) => h.kind === 'OPERATOR_ZONE' && h.u === spot.u && h.v === spot.v);
+      const inRange = closestSegment(spot.u, spot.v, waypoints).dist <= OP_ZONE_RADIUS_UV;
+      return { ...e, callout: spot.callout, penalty: scoredPerch?.penalty ?? null, inRange };
     });
   }, [result, waypoints, report, pace]);
+  const penaltyTotal = result?.hazards.reduce((sum, h) => sum + h.penalty, 0) ?? 0;
+  const metTotal = result?.hazards.reduce((sum, h, i) => (crossing.crossed.has(i) ? sum + h.penalty : sum), 0) ?? 0;
 
   const termClass = (i: number) => {
     if (!running) return '';
@@ -221,23 +227,25 @@ export const ExecutePanel: React.FC<Props> = ({
               </span>
               <span className="formula-row">
                 <span className="muted">Safety score</span>
-                <code className={`formula num ${result.hazards.length >= 6 ? 'is-long' : ''}`} aria-label={result.penaltyFormula}>
-                  100
-                  {result.hazards.length === 0 && ' − 0'}
+                <code className="formula num">{result.penaltyFormula}</code>
+              </span>
+              {result.hazards.length > 0 && (
+                <span className={`penalty-terms num ${result.hazards.length >= 6 ? 'is-long' : ''}`}>
+                  <span className="muted">Penalties </span>
                   {result.hazards.map((h, i) => (
                     <React.Fragment key={i}>
-                      {' − '}
+                      {i > 0 && ' + '}
                       <span className={`term term-${KIND_TONE[h.kind] ?? 'ink'} ${termClass(i)}`}>{h.penalty}</span>
                     </React.Fragment>
                   ))}
-                  {' = '}
-                  {result.safetyScore}
-                </code>
-              </span>
+                  {result.hazards.length > 1 && ` = ${penaltyTotal}`}
+                </span>
+              )}
               {running && (
                 <span className="tally" aria-live="polite">
                   Met <span className="num">{crossing.crossed.size}</span> of <span className="num">{result.hazardsCount}</span> · safety so
                   far <b className="num">{runningSafety(result.hazards, crossing.crossed)}</b>
+                  {metTotal > 100 - SAFETY_FLOOR && ` (floor ${SAFETY_FLOOR})`}
                 </span>
               )}
             </div>
@@ -258,12 +266,26 @@ export const ExecutePanel: React.FC<Props> = ({
         </section>
       ) : (
         <>
-          {unscored.map((e) => (
-            <p key={e.spotIndex} className="note">
-              The route also enters the Op #{e.spotIndex + 1} sightline at T+<span className="num">{e.t.toFixed(1)}</span>s. Its perch is
-              outside the scoring radius, so it adds no penalty.
-            </p>
-          ))}
+          {wedges.length > 0 && (
+            <div className="wedge-note note">
+              <p>
+                Aim wedges crossed add 0 points. An Op penalty comes only from passing within {(OP_ZONE_RADIUS_UV * 100).toFixed(1)}% of map
+                width of a perch.
+              </p>
+              <ul>
+                {wedges.map((w) => (
+                  <li key={w.spotIndex}>
+                    Op #{w.spotIndex + 1} {w.callout}: wedge crossed at T+<span className="num">{w.t.toFixed(1)}</span>s,{' '}
+                    {w.penalty !== null
+                      ? `and its perch costs −${w.penalty} for distance`
+                      : w.inRange
+                        ? 'and its perch is in range but past the top-8 cap'
+                        : 'and its perch is out of range, so no penalty'}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           {result.hazards.length === 0 ? (
             <p className="empty">No historical Op zone, Op-sync cast, placeable setup, or high-volume aim ray near this route.</p>

@@ -174,7 +174,7 @@ describe('hazard crossing timing', () => {
   });
 
   it('compares arrival with recorded timing only', () => {
-    expect(timingRead(report, hazards[0], 5)).toEqual({ text: 'Squad at T+5.0s, inside the 3–6s Op contact window', inWindow: true });
+    expect(timingRead(report, hazards[0], 5)).toEqual({ text: 'Squad at T+5.0s, inside the 3–6s Op timing window', inWindow: true });
     expect(timingRead(report, hazards[0], 2)?.text).toContain('before the 3–6s');
     expect(timingRead(report, hazards[1], 8)?.text).toContain('within 3s of the median cast at 10s');
     expect(timingRead(report, hazards[1], 15)?.inWindow).toBe(false);

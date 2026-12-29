@@ -14,6 +14,8 @@ export interface PresetRoute {
 
 export const TEMPO_LABEL: Record<Tempo, string> = { fast: 'Fast hit', default: 'Default', late: 'Late hit', probe: 'Probe' };
 const TEMPO_PACE: Record<Tempo, number> = { fast: 14, default: 18, late: 22, probe: 18 };
+/** Hit pace on a map side before any route is applied. */
+export const DEFAULT_PACE = TEMPO_PACE.default;
 const SITE_TEMPOS: Tempo[] = ['fast', 'default', 'late'];
 
 /** Approach lanes into a site, best first. */

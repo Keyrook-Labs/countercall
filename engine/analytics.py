@@ -12,6 +12,7 @@ from datetime import UTC, datetime, timedelta
 from itertools import groupby
 from typing import Any, Optional, Sequence
 
+from engine.ingest import ANCHOR_SOURCES, FALLBACK_ANCHOR_S, PAIR_WINDOW_S, anchor_source
 from engine.maps import (
     PLACEABLE_ABILITIES,
     ability_category,
@@ -29,6 +30,7 @@ from engine.stats import (
     median,
     newcombe_diff_interval,
     percentile,
+    walk_forward_folds,
     walk_forward_repeatability,
     wilson_interval,
 )
@@ -45,6 +47,21 @@ def _team_summary(row: sqlite3.Row) -> dict:
         "circuit": row["circuit"],
         "isCloud9": row["team_id"] in (CLOUD9_VCT_ID, CLOUD9_GC_ID),
     }
+
+
+def _anchor_mix(sources: Counter) -> dict:
+    return {key: sources[key] for key in ANCHOR_SOURCES}
+
+
+def anchor_text(mix: dict) -> str:
+    """How many of a record's sniper rounds are timed on observed contact, e.g.
+    "3/4 contact-timed · 1 cast-timed" (mirrors web/src/lib/anchors.ts)."""
+    parts = [f"{mix['contact']}/{sum(mix.values())} contact-timed"]
+    if mix["cast"]:
+        parts.append(f"{mix['cast']} cast-timed")
+    if mix["fallback"]:
+        parts.append(f"{mix['fallback']} fallback")
+    return " · ".join(parts)
 
 
 def _sniper_callout(row: sqlite3.Row) -> Optional[str]:
@@ -353,10 +370,11 @@ def _build_counter_recommendations(
                 "headline": f"{holder_txt} shows at {top_spot['callout']}; Operator bought on {op_n}/{total_r} {side} rounds",
                 "action": action,
                 "evidence": (
-                    f"n={top_spot['count']} sniper engagements across {top_spot['seriesCount']} series · "
+                    f"n={top_spot['count']} sniper rounds across {top_spot['seriesCount']} series · "
                     f"Op round WR {op_wr*100:.0f}% (95% CI {op_summary['opRoundWinCI']['low']*100:.0f}–{op_summary['opRoundWinCI']['high']*100:.0f}%) · "
-                    f"Median first contact {top_spot['medianT']:.1f}s"
+                    f"Median timing {top_spot['medianT']:.1f}s ({anchor_text(top_spot['anchors'])})"
                 ),
+                "anchorMix": top_spot["anchors"],
                 "confidence": confidence_tier(op_n),
                 "repeatability": (
                     f"Walk-forward next-series top-2 hit: {op_validation['top2Hits']}/{op_validation['evaluatedSeries']} ({op_validation['top2Rate']*100:.0f}%)"
@@ -396,7 +414,11 @@ def _build_counter_recommendations(
                     f"Treat early {ps['abilityLabel']} from {ps['callout']} at {ps['medianT']:.0f}s as a live tell for an active sniper lane — "
                     f"counter-utility or bait shot before committing entry."
                 ),
-                "evidence": f"Paired within ±6.5s on n={ps['count']} sniper rounds ({ps['shareOfOpRounds']*100:.0f}% of Op rounds)",
+                "evidence": (
+                    f"Paired on n={ps['count']} sniper rounds ({ps['shareOfOpRounds']*100:.0f}% of Op rounds) · "
+                    f"{anchor_text(ps['anchors'])}"
+                ),
+                "anchorMix": ps["anchors"],
                 "confidence": confidence_tier(ps["count"]),
                 "repeatability": f"Aim ray direction recorded at cast origin ({ps['category']})",
                 "focusCallout": ps["callout"],
@@ -633,6 +655,7 @@ def build_team_map_report(
 
     # Spatial clustering of Sniper engagement / holding spots (using first_action or freeze fallback)
     sniper_points: list[SpatialPoint] = []
+    point_anchors: list[str] = []
     sniper_series_seq: dict[str, list[str]] = defaultdict(list)
     sniper_series_order: list[str] = []
     spot_holders: dict[str, Counter] = defaultdict(Counter)
@@ -654,6 +677,7 @@ def build_team_map_report(
             sniper_points.append(
                 SpatialPoint(x=float(px), y=float(py), t=float(pt), series_id=sid, round_num=s["round_num"])
             )
+            point_anchors.append(anchor_source(s["first_action_kind"]))
 
     raw_op_clusters = cluster_spatial_points(
         sniper_points,
@@ -679,6 +703,7 @@ def build_team_map_report(
                 "medianT": cl.median_t,
                 "p25T": cl.p25_t,
                 "p75T": cl.p75_t,
+                "anchors": _anchor_mix(Counter(point_anchors[i] for i in cl.member_indices)),
                 "holders": [
                     {"player": player, "agent": agent, "count": count}
                     for (player, agent), count in spot_holders[cl.callout].most_common(3)
@@ -697,7 +722,7 @@ def build_team_map_report(
     # Group utility paired with sniper contact by agent, ability, and cast callout.
     sync_acc: dict[tuple[str, str, str], dict] = defaultdict(
         lambda: {"count": 0, "times": [], "xs": [], "ys": [], "vxs": [], "vys": [],
-                 "category": "other", "op_callouts": Counter(), "op_positions": {}}
+                 "category": "other", "op_callouts": Counter(), "op_positions": {}, "anchors": Counter()}
     )
     for s in sniper_rows:
         if s["weapon"] != "operator" and len(op_only_snipers) >= 3:
@@ -714,6 +739,7 @@ def build_team_map_report(
             seen_in_round.add(key)
             acc = sync_acc[key]
             acc["count"] += 1
+            acc["anchors"][anchor_source(s["first_action_kind"])] += 1
             acc["times"].append(float(p["t"]))
             acc["xs"].append(float(p["x"]))
             acc["ys"].append(float(p["y"]))
@@ -761,6 +787,7 @@ def build_team_map_report(
                 "dv": dv,
                 "linkedOpCallout": linked_callout,
                 "linkedOpUv": linked_uv,
+                "anchors": _anchor_mix(acc["anchors"]),
             }
         )
 
@@ -1288,8 +1315,7 @@ def compute_league_benchmark(db_path: str) -> dict:
             if sid not in timestamp_by_series:
                 timestamp_by_series[sid] = _parse_timestamp(r["scheduled_start"])
 
-        tot_eval = tot_top1 = tot_top2 = 0
-        baselines = []
+        folds = []
         cohorts = 0
         map_series = defaultdict(list)
         for (_, map_key, side), series in grouped.items():
@@ -1297,18 +1323,18 @@ def compute_league_benchmark(db_path: str) -> dict:
                 timestamp_by_series[sid] or datetime.max.replace(tzinfo=UTC), sid
             ))
             seq = [(sid, series[sid]) for sid in ordered]
-            wf = walk_forward_repeatability(seq, min_prior_series=2)
-            if wf["evaluatedSeries"] > 0:
+            cohort_folds = walk_forward_folds(seq, min_prior_series=2)
+            if cohort_folds:
                 cohorts += 1
-                tot_eval += wf["evaluatedSeries"]
-                tot_top1 += wf["top1Hits"]
-                tot_top2 += wf["top2Hits"]
-                baselines.append(wf["randomTop2Baseline"])
+                folds.extend(cohort_folds)
             for i, (sid, labels) in enumerate(seq):
                 stamp = timestamp_by_series[sid]
                 if stamp is not None:
                     map_series[(map_key, side)].append((stamp, labels, i >= 2))
 
+        tot_eval = len(folds)
+        tot_top1 = sum(f.top1_hit for f in folds)
+        tot_top2 = sum(f.top2_hit for f in folds)
         meta_hits = 0
         for series in map_series.values():
             prior_counts = Counter()
@@ -1324,7 +1350,8 @@ def compute_league_benchmark(db_path: str) -> dict:
 
         w1 = wilson_interval(tot_top1, tot_eval)
         w2 = wilson_interval(tot_top2, tot_eval)
-        avg_base = sum(baselines) / len(baselines) if baselines else 0.0
+        # Each held-out series counts once in the chance baseline, exactly as it does in the hit rate.
+        avg_base = sum(f.chance_top2 for f in folds) / tot_eval if tot_eval else 0.0
         meta_base = meta_hits / tot_eval if tot_eval else 0.0
         return {
             "teamMapCohorts": cohorts,
@@ -1350,6 +1377,21 @@ def compute_league_benchmark(db_path: str) -> dict:
             for r in map_rows
         ],
     }
+
+
+def compute_sync_anchor_mix(db_path: str) -> dict:
+    """Corpus-wide count of Op-sync pairings (one teammate cast with one sniper round) by how that
+    round was timed, and how many pair only through the opening window (more than PAIR_WINDOW_S out)."""
+    casts: Counter = Counter()
+    opening_only = 0
+    with _connect(db_path) as conn:
+        for row in conn.execute("SELECT first_action_t, first_action_kind, paired_utils_json FROM sniper_rounds"):
+            anchor_t = row["first_action_t"] if row["first_action_t"] is not None else FALLBACK_ANCHOR_S
+            for cast in json.loads(row["paired_utils_json"] or "[]"):
+                casts[anchor_source(row["first_action_kind"])] += 1
+                opening_only += abs(cast["t"] - anchor_t) > PAIR_WINDOW_S
+    total = sum(casts.values())
+    return {"pairings": total, **_anchor_mix(casts), "openingWindowOnly": opening_only}
 
 
 def _point_to_segment_dist(px: float, py: float, ax: float, ay: float, bx: float, by: float) -> float:
@@ -1387,6 +1429,16 @@ def _ray_hits_polyline(
         if _closest_route_segment(rx, ry, poly)[0] <= hit_tol_uv:
             return True
     return False
+
+
+SAFETY_FLOOR = 5
+
+
+def safety_formula(total_penalty: int) -> str:
+    """The route score as hand-checkable arithmetic (mirrors web/src/api.ts:safetyFormula)."""
+    if 100 - total_penalty < SAFETY_FLOOR:
+        return f"max({SAFETY_FLOOR}, 100 − {total_penalty}) = {SAFETY_FLOOR} (floor {SAFETY_FLOOR})"
+    return f"100 − {total_penalty} = {100 - total_penalty}"
 
 
 def evaluate_execute_plan(
@@ -1436,7 +1488,7 @@ def evaluate_execute_plan(
                     "callout": op["callout"],
                     "title": f"OP #{idx} anchor at {op['callout']} ({op['count']} rounds, {op['seriesCount']} series)",
                     "detail": (
-                        f"Route passes within {dist * 100:.1f}% map-width of historical sniper contact "
+                        f"Route passes within {dist * 100:.1f}% map-width of this historical sniper anchor "
                         f"(window {op['p25T']:.0f}–{op['p75T']:.0f}s vs your {execute_pace_sec:.0f}s pace)."
                     ),
                     "counterAction": f"Smoke or flash off {op['callout']} before T+{max(2.0, execute_pace_sec - 3.0):.0f}s, or jump-spot to bait the first shot.",
@@ -1523,8 +1575,7 @@ def evaluate_execute_plan(
     hazards = hazards[:8]
 
     total_penalty = sum(h["penalty"] for h in hazards)
-    safety_score = max(5, min(100, 100 - total_penalty))
-    penalty_terms = " − ".join(str(h["penalty"]) for h in hazards) or "0"
+    safety_score = max(SAFETY_FLOOR, min(100, 100 - total_penalty))
     if safety_score >= 75:
         verdict = "GREEN_LOW_EXPOSURE"
         verdict_label = "Low historical exposure"
@@ -1544,7 +1595,7 @@ def evaluate_execute_plan(
         "waypointsCount": len(pts),
         "hazardsCount": len(hazards),
         "totalHazardsFound": total_hazards,
-        "penaltyFormula": f"100 − {penalty_terms} = {safety_score}",
+        "penaltyFormula": safety_formula(total_penalty),
         "hazards": hazards,
         "preClearChecklist": [h["counterAction"] for h in hazards[:4]],
         "honestyNote": "Evaluates route exposure against historical Operator contact zones, placeable setups, and utility cast origins/aim rays — does not predict guaranteed round outcomes.",

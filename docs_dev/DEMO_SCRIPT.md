@@ -1,50 +1,38 @@
-# CounterCall demo script (2:50)
+# CounterCall demo script (v1.3, 2:58)
 
-For a screen recording in **local real-data mode**. The numbers below come from the 817-series cache. The public preview uses invented teams and will not show them; its own screens are listed under [Recording the public preview](#recording-the-public-preview-synthetic).
+One story, end to end: **Scout → 60s Timeout → Execute Lab Plan A vs Plan B → Coach Binder and scouting pack.** It records the public preview, which runs on an invented league, so no GRID data appears on screen.
 
 ## Before recording
 
 ```bash
-cd web && npm run build && cd ..
-.venv/bin/uvicorn engine.api:app --host 127.0.0.1 --port 8090
+# docs/ is the committed, pre-built synthetic demo
+python3 -m http.server 4173 --bind 127.0.0.1 --directory docs
 ```
 
-- Open `http://127.0.0.1:8090` in a fresh private window at 1920×1080. It should open scouting **Sentinels** with **vs Cloud9** on.
-- Confirm there is no "Synthetic demo" pill.
-- Keep the video at 3:00 or less.
-- Do one rehearsal: hover targets on the map depend on window size.
+- Open `http://127.0.0.1:4173/` in a fresh private window at 1280×800 or larger, with no query string. The [public preview](https://keyrook-labs.github.io/countercall/) works too once v1.3 is deployed.
+- It should open **Aurora Red GC · Lotus · DEF** with the **Synthetic demo** pill.
+- Keep the video at 3:00 or less. Rehearse once: the timeout clock runs in real time, so the ticks at 0:58, 1:03 and 1:23 follow it.
 
 ## Script
 
 | Time | Click / key | Say | On screen |
 |---|---|---|---|
-| **0:00–0:15** | Nothing | "A coach has 60 seconds in a timeout. CounterCall turns 817 pro series into a call, and shows how much to trust it." | Scout view |
-| **0:15–0:35** | `⌘K` → type `Cloud9` → pick **Cloud9** (not GC). Click **Haven** in the map strip. Press `D`. | "Cloud9 on Haven defense, 81 rounds. They buy an Operator on 37% of rounds, 62% of full buys, at a median team loadout of $4,680." | `n=81`, Op rate 37%, $4,680. No self-matchup section |
-| **0:35–1:05** | Point to the **Walk-forward** pill, the **Adaptation** strip under it, then **Operator holders**. Click brief card **2**. Hover the Op-sync marker at C Site. | "Walk-forward first: each series is predicted only from earlier ones. The Op spot prediction held in 2 of 5, under chance, so don't over-trust the anchor. The strip below shows whether they changed between early and recent series. OXY holds the Op, 25 rounds on Jett. Omen's early Dark Cover from C Site pairs with 7 of 30 Op rounds. We draw where it was cast and where he aimed, never where it landed." | Walk-forward pill with hits, interval and chance; Adaptation strip; OXY Jett 25 rds; floating HUD; fading aim ray |
-| **1:05–1:25** | **02 60s Timeout** → press `1` (Full buy) | "Full buy: Op on 62%, interval 47 to 74, against a 37% baseline. The whole interval clears the baseline, so it raises an alert. Omen Dark Cover at C Site is the top opening tell." | High Op alert |
-| **1:25–1:50** | **03 Execute Lab** → click **C Long** (T+22s), press **Simulate Execute**. Then click **Mid → B** (T+18s). | "Running C: exposure 91, and every penalty is listed. Running B: exposure 19. This is a heuristic from past positions, not a win probability." | C: `100 − 24 − 15 − 12 − 12 − 11 − 11 − 6 = 9`. B: `100 − 12 − 7 = 81` |
-| **1:50–2:05** | `⇧P`, then `Esc` | "Across the pool: Haven 37% and Pearl 38% on defense, Lotus about 1%. The Op habit is map-specific. These are maps played, not veto picks." | Map Pool Matrix |
-| **2:05–2:25** | Click the **vs Cloud9** toggle off. `⌘K` → **Cloud9 GC**. Click **Haven**. | "Game Changers, same workflow. marceline on Neon holds 7 of the team's 11 Haven defense Op rounds. Op rounds win 64%, but that is 11 rounds, interval 35 to 85." | 29% Op, marceline Neon, $5,390 |
-| **2:25–2:35** | Click **Dossier**, scroll once through the pages | "For the matchday folder: one A4 landscape page per map, the open map first and then two more from the pool. Both sides, up to three calls, the timeout table and walk-forward on each." | `#/dossier`, **Page 1 / 3** to **3 / 3** |
-| **2:35–2:50** | **Back** → **Methodology** | "Walk-forward over 817 series: our Operator spot top-2 hits 52.8%. That beats chance at 39.2% and loses to league map meta at 59.9%, so the app shows the sample and interval on each call. Opening utility hits 87.5%, about level with map meta at 86.7%." | Repeatability blocks and map-meta lift table |
-
-## Recording the public preview (synthetic)
-
-Say "invented data" early. Open the preview with no query string.
-
-| Click | Say | On screen |
-|---|---|---|
-| Nothing | "Four series on this map. The last two are predicted from the ones before. The Op spot hit 1 of 2, which is what chance would do. Utility hit 2 of 2. With two tests the intervals are wide." | Aurora Red GC · Lotus defense. Walk-forward: **Op spot 1/2** (CI 9–91%, chance 50%), **Utility 2/2** (CI 34–100%, chance 58%) |
-| Point at **Adaptation** | "Early series against recent ones. Their Op rate is steady, 35% to 30% on 20 rounds each. The top perch moved from A Door to A Stairs, but that is one series, and the app says so." | **Op buy steady** 35% → 30%; **#1 perch shifted** A Door 3/7 → A Stairs 3/6; *A Stairs comes from S3 alone* |
-| Replay list → third entry (**S2 · R16 vs Stratos Nova GC · Op**), then the red diamond on the round clock, then **▶** | "Every cast, kill and plant has its own marker. This jumps to 1.5 seconds before their Op makes contact." | Event strip: **Valk Operator First Contact @ A Door** at T+13.2s |
-| **Exit replay** → **Dossier** | "One A4 landscape page per map. Each side shows recorded Operator aim, not range, its own walk-forward score, and what changed between early and recent series." | 3 pages: **Lotus**, **Ascent**, **Haven**. Defense and attack wedges; walk-forward for both sides over 4 series; **Early vs recent** table under each side |
-| **Back** → **Methodology** | "Across the invented league the Op spot hits 80% against 74% chance. That is a small edge, and the app says so." | Operator spot 80% (n=30), utility 93% (n=42) |
-
-Aurora's and Helios Five's primary maps each have four series. A map-side with fewer than three shows the league score, labelled as such.
+| **0:00–0:12** | Nothing | "A tactical timeout is sixty seconds. CounterCall turns a team's history into three calls and shows how far to trust them. The league here is invented; the same code runs on the GRID corpus locally." | Scout view, Synthetic demo pill |
+| **0:12–0:38** | Point at **Walk-forward**, then **Adaptation**, then brief card **01** and its **mixed timing** label (hover) | "Each series is predicted only from earlier ones: the Op spot held one time in two, so hold it loosely. They buy the Operator on 13 of 40 rounds and it shows at A Door. Three of those four sniper rounds are timed on contact and one on the sniper's own cast, and the card says so." | **Op spot 1/2** (CI 9–91%, chance 50%), **Utility 2/2**; #1 perch **shifted**; tooltip **3/4 contact-timed · 1 cast-timed** |
+| **0:38–0:48** | Replay list → third entry (**S2 · R16 vs Stratos Nova GC · Op**), **▶**, then tab **02 60s Timeout** | "Any round replays from its casts and kills. When the timeout starts, the replay closes itself and the map goes back to perches, sightlines and tells." | Replay plays, then the Op perches, wedges and Op-sync markers return |
+| **0:48–0:58** | Press **T** (or **Start 60s Timeout**). Tick **OP ALERT** | "Full buy: Op on 48%, interval 31 to 66, against a 33% baseline. No clear lift, so don't over-react." | Clock running; box ticked, **Called at 0:5x left** |
+| **0:58–1:08** | Tick **UTILITY COUNTER** when the clock enters its phase (15s) | "Bait Omen's Dark Cover at A Tree around 13 seconds. It pairs with 23% of their Op rounds, three rounds, so it is a tell and not a rule." | **UTILITY COUNTER** live, ticked and stamped |
+| **1:08–1:30** | Tick **EXECUTE CALL** at 35s, then **Copy brief** | "B Main on eighteen, clear B Upper first. All three are stamped with the time left, and the brief fits one Discord message with its evidence." | **3 of 3 called**; **Copied brief** |
+| **1:30–1:55** | Tab **03 Execute Lab** → **Compare Default vs Alternate** | "Our default is B Main. Against A Main it is 45 points safer: A Main is 100 minus 82, B Main 100 minus 37. It still adds the B Upper Op zone, and the card says so. Every number can be checked by hand, and a route on the floor says that too." | **+45 safer**; `safety 100 − 82 = 18` and `safety 100 − 37 = 63`; wedge note |
+| **1:55–2:10** | **Simulate Execute** | "The squad moves along the route and each penalty lights up as it is met. It is a heuristic from past positions, not a win probability." | Penalties light in order; **Met 3 of 3** |
+| **2:10–2:25** | **04 Dossier**, scroll once through the pages | "The Coach Binder: one A4 landscape page per map, both sides, aim wedges, voice calls with sample sizes and intervals." | `#/dossier`, **3 pages**: Lotus, Ascent, Haven |
+| **2:25–2:45** | **Export Pack (.md)** (map: Lotus), open the downloaded file | "And the scouting pack for Notion or Discord: hazards with intervals, the three calls we just made, and Plan A against Plan B." | `countercall-aurora-red-gc-lotus.md`: **Called in the 60s timeout**, **Execute Plan A vs Plan B** |
+| **2:45–2:58** | Stay on the file, or **Back** → **Methodology** | "On the real 817-series corpus, team history puts the Op spot in its top two 52.8% of the time. That beats chance at 40.1% and loses to league map meta at 59.9%. We publish both." | Methodology drawer (synthetic figures; say the corpus figures are measured locally) |
 
 ## If asked
 
-- The Adaptation strip is descriptive. It splits the series by date and counts; it does not forecast. Read the real-data values off the screen at rehearsal; they are not listed in this script.
-- Cloud9's Haven Operator-spot walk-forward is 2 of 5, below the 48% chance baseline for that sample. Do not call the A Site anchor predictable.
-- Op round win rate (47%) against non-Op full buys (39%) has heavily overlapping intervals. Do not present it as a proven edge.
-- The sync pairs casts within ±6.5 s of the sniper's first contact, or cast in the first 15 s when that contact comes by 22 s.
+- The preview's numbers are invented. Corpus figures are in the README and reproduce with `python -m engine.ingest && python -m engine.benchmark`.
+- Op-sync pairs teammate casts within ±6.5 s of the sniper round's anchor, or in the first 15 s when the anchor is by 22 s. The anchor is contact only for kill, damage and death rounds: 67.2% of cast–sniper pairings on the corpus, with 27.9% on the sniper's own cast and 4.9% on a 12 s fallback.
+- The exposure index is a heuristic. Aim wedges add no points; Op penalties come from distance to a perch.
+- The Adaptation strip splits the series by date and counts. It does not forecast.
+- The path is the same in local real-data mode. Read values off the screen at rehearsal, and check the GRID license terms before publishing a recording that shows real data.

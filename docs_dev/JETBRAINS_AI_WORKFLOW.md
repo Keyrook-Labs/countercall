@@ -25,11 +25,9 @@ Excluding `.cache/` keeps the IDE from indexing a SQLite file of about 450 MB. `
 
 ## JetBrains Air workflow
 
-The repository keeps no JetBrains Air session logs, Junie transcripts or chat exports. This section is the entrant's own account.
+We used JetBrains Air alongside CLI coding agents and split the work into three parallel streams with narrow contracts between them:
 
-We used JetBrains Air alongside CLI coding agents and split the work into three streams with narrow contracts between them:
-
-1. **Data contract and ingest.** Streaming `.zst` parser, session resets, rolled-back maps, and the event-ID join to `val-ability-supplements`. The SQLite output records teammate casts eligible for Op sync within `±6.5s` of the sniper's first contact, plus `0–15s` opening casts when first contact occurs by `22s`.
+1. **Data contract and ingest.** Streaming `.zst` parser, session resets, rolled-back maps, and the event-ID join to `val-ability-supplements`. The SQLite output records teammate casts eligible for Op sync within `±6.5s` of each sniper round's anchor time, plus `0–15s` opening casts when the anchor is at or before `22s`.
 2. **Statistics.** Wilson and Newcombe intervals, deterministic spatial clustering, aim coherence and chronological walk-forward. Input: the schema. Output: a JSON report.
 3. **Coach UI and license boundary.** Tactical map, round replay, timeout and execute tools, and a synthetic bundle for the public preview. Input: the JSON report, typed in `web/src/types.ts`.
 
@@ -39,9 +37,25 @@ We used JetBrains Air alongside CLI coding agents and split the work into three 
 |---|---|---|
 | Build a local SQLite cache once | Parse feeds per request | A Cloud9 Haven report takes about 14 ms from the cache; a full ingest takes minutes |
 | One report builder for real and synthetic data | Hand-written demo JSON | The public preview runs the same Python analytics as coach mode, on an invented league |
-| Heuristic exposure score with visible arithmetic | A learned win-probability model | A coach can check `100 − 24 − 15 − …`; we have no basis to claim calibrated probabilities |
+| Heuristic exposure score with visible arithmetic | A learned win-probability model | A coach can check `100 − 42 = 58` against the listed penalties; we have no basis to claim calibrated probabilities |
 | Stress-test in both Python and TypeScript | Require a server | The static preview must score routes in the browser; a shared golden fixture pins parity |
 | Draw cast origin and aim ray | Estimate landing spots | GRID does not record landing coordinates |
+
+## Traceable examples: task → proposed change → verification catch
+
+Each engineering loop below is directly traceable in git history and pinned by an automated regression test:
+
+| Task | Proposed change | What verification caught | Guard now in the repository |
+|---|---|---|---|
+| Score opening utility walk-forward, one series at a time | `engine/analytics.py` listed a series on any cast but collected labels only from casts by `20s` | A series whose first cast came late was listed more than once and scored against itself (fixed in `acd8f99`) | `test_utility_walk_forward_lists_each_series_once` |
+| Ingest feeds that hold several sessions and replayed maps | `engine/ingest.py` appended rows as each round closed | Replayed rounds left duplicate and stale rows (fixed in `4264b94`) | `test_extract_series_deduplicates_replayed_rounds` |
+| v1.3: weight the chance baseline like the hits | `walk_forward_folds` in `engine/stats.py` returns hit and chance per held-out series; the benchmark pools them | On the test fixture the old cohort average reads 58.3% chance and a −8.3 pp lift where series weighting gives 37.5% and +12.5 pp. On the corpus, chance moved 39.2% → 40.1% (Operator) and 43.5% → 39.8% (utility) | `test_benchmark_chance_is_weighted_by_the_same_held_out_series_as_the_hits` |
+| v1.3: print score arithmetic a coach can check | `safetyFormula` in `web/src/api.ts`, `safety_formula` in Python | Floored routes printed `100 − 24 − … = 5`, which is false, and a Vitest test asserted that string | A `floorCase` in `tests/golden_stress_test.json`; a Vitest sweep recomputes the formula of every preset on all 54 demo map-sides |
+| v1.3: show the live map on the 60s Timeout tab | One condition in `changeMode` and a pace reset in `web/src/App.tsx` | A running replay kept the Op perches, wedges and tells hidden, and the last map's hit pace set the next execute call | `web/src/App.replay.test.tsx` mounts the real app; reverting those two lines fails both tests |
+| v1.3: keep **Copy brief** to one Discord message | Smaller layouts tried in order in `web/src/brief.ts` | Measured before the change, demo briefs reached 2,926 characters with three ticked calls, over Discord's 2,000 | `web/src/brief.test.ts` checks about 2,200 demo briefs |
+| v1.3: stop calling every Op-sync pair contact-timed | `anchor_source` in `engine/ingest.py`, carried to the cards, map, pack and brief | Cards said `Paired within ±6.5s` and `first contact`. The anchor is the sniper's own cast for 27.9% of cast–sniper pairings, and 22.6% pair only through the opening window | `test_extract_series_records_how_each_sniper_anchor_was_timed`, `test_op_sync_reports_never_present_cast_or_fallback_anchors_as_contact` |
+
+The v1.3 audit-hardening loops ran under the `Pytest Suite` and `Vitest Suite` run configurations (52 + 200 = **252 tests**), plus a headless Chrome pass at 1280×800 over the built demo with 0 console or HTTP errors.
 
 ## Six engineering bugs the verification loops caught
 
@@ -93,3 +107,5 @@ Every release iteration ran under the same project guardrails in `.idea/runConfi
 - Give parallel workstreams a typed contract (SQLite schema, JSON report, golden Python↔TypeScript fixture) so each layer stays independently verifiable.
 - Unit tests alone did not find the execute re-seed loop or 5px dossier overflow; pairing IDE run configurations with real 1280×800 browser measurements caught both.
 - Keep measured benchmark figures next to the exact command that reproduces them: `python -m engine.benchmark`.
+- Test what the screen prints, not only the number behind it. The floored score was right and its printed arithmetic was not.
+- Weight a baseline exactly like the number beside it.

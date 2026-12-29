@@ -35,15 +35,30 @@ Rather than inventing noisy ballistic landing estimates, CounterCall:
 
 ## 4. Signature Innovation: Operator + Utility Sync (`±6.5s`)
 
-CounterCall pairs teammate utility casts within `±6.5s` of the sniper's first recorded contact. When first contact occurs by `22s`, casts in the `0–15s` opening window also qualify. The ingest uses the recorded sniper action as its anchor, which can include an early ability, and uses `12s` when there is no recorded action. It keeps up to five qualifying casts closest to the anchor. Recurring `(teammate agent, ability, cast callout)` tuples surface as **live tactical tells**.
+CounterCall pairs teammate utility casts with each sniper round around one **anchor time**. A cast qualifies within `±6.5s` of the anchor, or in the `0–15s` opening window when the anchor is at or before `22s`. It keeps up to five qualifying casts closest to the anchor. Recurring `(teammate agent, ability, cast callout)` tuples surface as **live tactical tells**.
+
+The anchor is not always a contact time, so every record carries its source (`engine/ingest.py:anchor_source`):
+
+| Source | Anchor | Cast–sniper pairings (local 817-series corpus) |
+|---|---|---|
+| `contact` | The sniper's first kill; without one, their first damage dealt; without either, their death if it comes before any ability cast | 67.2% |
+| `cast` | The sniper's own first ability cast, with no recorded kill or damage | 27.9% |
+| `fallback` | `12s`, when nothing is recorded | 4.9% |
+
+A pairing is one teammate cast with one sniper round. Of the 48,639 pairings, 22.6% qualify only through the opening window. `python -m engine.benchmark` prints these counts as `opSyncAnchorMix`.
+
+- A kill replaces an earlier damage anchor, so a `contact` time is not always the sniper's first shot.
+- A cast anchor can come late in the round. It is the sniper's first recorded action of any of these kinds, not necessarily an opening cast.
+- Operator perches use the same anchors for position and timing. A `fallback` round uses the freeze-time position and a `5s` placeholder time there.
+- The Scout cards, map hover card, scouting pack and brief show `contact-timed` counts, and the word is claimed for a whole record only when every round has it.
 
 ---
 
 ## 5. Tactical Timeout Mode & Interactive Execute Stress-Test
 
 - **Situational Timeout Buckets (`/api/timeout` & embedded in `/api/report`):** Rounds are partitioned across 8 matchday states (`all`, `full_buy`, `half_force`, `eco`, `pistol`, `post_loss`, `post_win`, `late_clutch` for rounds 9–12 and 20+) using previous-round state tracked strictly per game. Each bucket reports exact Wilson 95% intervals for round win rate, Operator probability, Outlaw probability, and first-kill rate, plus median first-kill timestamp, top Operator callouts, and top ≤20s opening tells. Thin buckets (`n < 4`) explicitly warn coaches to rely on the full-map brief instead of over-reacting to noise.
-- **Interactive Execute Stress-Test (`POST /api/stress-test` + client parity in `web/src/api.ts`):** Given a planned execute polyline in normalized map UV coordinates (`2–8` waypoints) and target hit pace (`T+6s..T+45s`), CounterCall computes exact point-to-polyline distances and cast aim-ray intersections against four historical threat classes: `OPERATOR_ZONE`, `OP_SYNC_UTILITY`, `PLACEABLE_SETUP`, and `UTILITY_RAY`. Penalties produce a transparent `5–100` lane safety score, verdict (`GREEN_LOW_EXPOSURE`, `AMBER_CONTESTED`, `RED_HIGH_EXPOSURE`), and ordered pre-clear checklist — explicitly stating that it measures historical lane exposure rather than guaranteed round outcomes.
-- **Operator Sightline Wedges (`operatorSpots[].sightline`):** For each Operator perch, CounterCall collects the holder's recorded directions from the opening phase (`≤35s`): the view vector of ability casts made near the perch in Operator rounds, and Operator kill lines (shooter to victim). The densest group within `±20°` (inside one 2.5× scope view) becomes a wedge spanning the observed extremes (minimum `±5°`). A wedge needs at least two agreeing directions, otherwise none is drawn. The map shows `n/total` on each wedge, and the hover card adds the Wilson 95% interval, the kill/cast split and the series count. Only the direction is recorded: the wedge length is a display choice (the same extent as an aim ray), it ignores walls, and it never changes the exposure score.
+- **Interactive Execute Stress-Test (`POST /api/stress-test` + client parity in `web/src/api.ts`):** Given a planned execute polyline in normalized map UV coordinates (`2–8` waypoints) and target hit pace (`T+3s..T+90s`), CounterCall computes exact point-to-polyline distances and cast aim-ray intersections against four historical threat classes: `OPERATOR_ZONE`, `OP_SYNC_UTILITY`, `PLACEABLE_SETUP`, and `UTILITY_RAY`. The safety score is `100 −` the total of the top eight integer penalties, floored at 5, and the printed arithmetic names the floor when it applies (`max(5, 100 − 104) = 5 (floor 5)`). Penalties produce a transparent `5–100` lane safety score, verdict (`GREEN_LOW_EXPOSURE`, `AMBER_CONTESTED`, `RED_HIGH_EXPOSURE`), and ordered pre-clear checklist — explicitly stating that it measures historical lane exposure rather than guaranteed round outcomes.
+- **Operator Sightline Wedges (`operatorSpots[].sightline`):** For each Operator perch, CounterCall collects the holder's recorded directions from the opening phase (`≤35s`): the view vector of ability casts made near the perch in Operator rounds, and Operator kill lines (shooter to victim). The densest group within `±20°` (inside one 2.5× scope view) becomes a wedge spanning the observed extremes (minimum `±5°`). A wedge needs at least two agreeing directions, otherwise none is drawn. The map shows `n/total` on each wedge, and the hover card adds the Wilson 95% interval, the kill/cast split and the series count. Only the direction is recorded: the wedge length is a display choice (the same extent as an aim ray), it ignores walls, and it never changes the exposure score. An Operator penalty comes only from distance: the route passes within 14.5% of map width of the perch. The route note and Plan A vs B card say, for each crossed wedge, whether that perch also costs a distance penalty.
 - **Execute Playback:** One squad marker moves along the route at an even pace and reaches the last waypoint at `T+pace`. A hazard is met when the marker first enters the perch's wedge, otherwise at its closest approach to the aim ray or spot. Penalty terms light up in that order and the tally ends on the evaluator's score. Playback does not model defenders, walls, smokes or movement speed.
 
 ---
@@ -54,6 +69,7 @@ Every percentage shown to a coach includes:
 - **Sample size (`n` rounds and distinct series count)** and a reliability badge (`HIGH n≥15`, `MEDIUM n≥6`, `LOW n≥3`, `EXPLORATORY n<3`).
 - **Exact 95% Wilson score confidence intervals** (`engine/stats.py`) rather than misleading raw percentages on small samples.
 - **Chronological Walk-Forward Repeatability:** For every `(team, map, side)` cohort with ≥3 series ordered strictly by `scheduled_start`, CounterCall predicts the top-2 Operator callouts and top-2 opening utility `(ability @ callout)` patterns using **only strictly prior series** and measures exact out-of-sample hit rate on the next unseen series against a random top-2 baseline.
+- **Chance baseline:** for one held-out series, the chance that two labels drawn at random from the `k` distinct prior labels include at least one of the `m` that reappear is `1 − C(k − m, q) / C(k, q)` with `q = min(2, k)`. The corpus figure is the mean over **the same held-out series as the hit rate**, so a cohort with more tests weighs more in both. (Before v1.3 the chance figure averaged cohorts equally.)
 
 On Haven defense, Cloud9's observed round win rate was **47% with an Operator** (95% Wilson CI **30%–64%**) and **39% on non-Op full buys** (95% Wilson CI **19%–64%**). The overlap illustrates why CounterCall displays the intervals alongside the point estimates.
 

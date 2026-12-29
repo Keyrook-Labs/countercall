@@ -433,6 +433,10 @@ def _play_side(
         fd = 1 if (not fk and rng.random() < 0.14) else 0
         sk = fk + (1 if rng.random() < 0.45 else 0)
         died = 1 if (fd or (not won and rng.random() < 0.72)) else 0
+        # As in real feeds, some rounds have no kill or damage and are timed on the sniper's own cast. Only the
+        # recorded source changes: the time, position and every other number stay the same.
+        own_cast = next((u for u in team_round_casts if u["is_awper"]), None)
+        anchor_kind = "kill" if fk else (f"ability:{own_cast['ability']}" if own_cast and not sk else "damage")
         paired = [
             {k: v for k, v in u.items() if k != "is_awper"}
             for u in team_round_casts
@@ -446,7 +450,7 @@ def _play_side(
             round(avg_loadout, 1),
             round(ox, 1), round(oy, 1), oclbl,
             op_t, round(ox, 1), round(oy, 1), oclbl,
-            "kill" if fk else "damage",
+            anchor_kind,
             sk, fk, fd, died, round(op_t + 14.0, 1) if died else None,
             won, json.dumps(paired, separators=(",", ":")),
         )

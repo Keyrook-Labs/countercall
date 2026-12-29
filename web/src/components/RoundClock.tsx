@@ -192,7 +192,7 @@ export const RoundClock: React.FC<RoundClockProps> = ({
           </div>
         ) : (
           <div className="clock-play">
-            <span className="clock-hint">Op contact p25–p75 · Op-sync casts</span>
+            <span className="clock-hint">Op timing p25–p75 · Op-sync casts</span>
           </div>
         )}
       </div>
@@ -220,7 +220,7 @@ export const RoundClock: React.FC<RoundClockProps> = ({
               className={`clock-op ${focusCallout === o.callout ? 'is-focus' : ''}`}
               // Under a replay the windows collapse onto one baseline, out of the event markers' lanes.
               style={{ left: pos(o.p25T), width: `calc(${pos(o.p75T)} - ${pos(o.p25T)} + 2px)`, top: activeReplay ? 0 : `${i * 5}px` }}
-              title={`#${i + 1} ${o.callout}: contact ${Math.round(o.p25T)}–${Math.round(o.p75T)}s, n=${o.count}`}
+              title={`#${i + 1} ${o.callout}: timing ${Math.round(o.p25T)}–${Math.round(o.p75T)}s, n=${o.count}`}
             />
           ))}
         </div>

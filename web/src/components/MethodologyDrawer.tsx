@@ -2,6 +2,7 @@ import React from 'react';
 import { X } from 'lucide-react';
 import type { LeagueBenchmark, OverviewData, TeamMapItem } from '../types';
 import { dropsBelow, liftsAbove, pct, titleCase, wilson } from '../format';
+import { ANCHOR_RULE, PAIR_RULE } from '../lib/anchors';
 import { CiWhisker } from './CiWhisker';
 
 interface Props {
@@ -152,7 +153,11 @@ export const MethodologyDrawer: React.FC<Props> = ({ open, onClose, overview, be
           </p>
           <p>
             Walk-forward: for each series, the top-ranked callouts are predicted from strictly earlier series only, then checked against
-            what the team actually did. "Validated" requires at least 3 evaluated series.
+            what the team actually did. "Validated" requires at least 3 evaluated series. The league chance baseline is averaged over the
+            same held-out series as the hit rate.
+          </p>
+          <p>
+            Sniper timing: {ANCHOR_RULE} {PAIR_RULE} A card says "contact-timed" only when every round behind it is.
           </p>
           <p>
             Timeout lift: a round state is flagged as a high Op alert only when its CI lower bound is above the map-side baseline rate.
@@ -165,7 +170,8 @@ export const MethodologyDrawer: React.FC<Props> = ({ open, onClose, overview, be
           <p>
             Execute exposure index (heuristic): each historical hazard near the route subtracts an integer penalty (Op zone 24/15, ×0.7
             outside the timing window; Op-sync 11/7; placeable 12/8; aim ray 6). The top 8 penalties are subtracted from 100 and the
-            route score is floored at 5. The exposure index is 100 minus the route score.
+            route score is floored at 5; when the floor applies the formula says so. The exposure index is 100 minus the route score. An
+            Op zone penalty is for passing within 14.5% of map width of a perch; crossing its aim wedge adds nothing.
           </p>
         </section>
       </aside>

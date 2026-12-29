@@ -3,6 +3,7 @@
  * Pure functions only. The squad moves at an even pace and reaches the last waypoint at T+pace.
  * Nothing here changes the exposure score: hazards and penalties come from the evaluator.
  */
+import { SAFETY_FLOOR } from '../api';
 import type { ExecuteHazard, TeamMapReport } from '../types';
 import { pointInWedge, SIGHTLINE_REACH, sightlineWedge, type Pt } from './sightline';
 
@@ -156,7 +157,7 @@ export function crossingState(contacts: HazardContact[], t: number | null): Cros
 /** Safety score from the hazards met so far. Equals the evaluator's score once all are met. */
 export function runningSafety(hazards: ExecuteHazard[], crossed: Set<number>): number {
   const sum = hazards.reduce((acc, h, i) => (crossed.has(i) ? acc + h.penalty : acc), 0);
-  return Math.max(5, Math.min(100, 100 - sum));
+  return Math.max(SAFETY_FLOOR, Math.min(100, 100 - sum));
 }
 
 export interface TimingRead {
@@ -172,7 +173,7 @@ export function timingRead(report: TeamMapReport, h: ExecuteHazard, t: number): 
   if (window) {
     const inWindow = t >= window.p25T && t <= window.p75T;
     const where = inWindow ? 'inside' : t < window.p25T ? 'before' : 'after';
-    const what = src.op ? 'Op contact window' : 'cast window';
+    const what = src.op ? 'Op timing window' : 'cast window';
     return { text: `${at}, ${where} the ${Math.round(window.p25T)}–${Math.round(window.p75T)}s ${what}`, inWindow };
   }
   if (src.sync) {

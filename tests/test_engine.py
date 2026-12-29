@@ -7,6 +7,7 @@ import math
 import pathlib
 import sqlite3
 from collections import Counter
+from dataclasses import replace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -16,14 +17,16 @@ from engine.analytics import (
     build_team_map_report,
     compare_matchup,
     compute_league_benchmark,
+    compute_sync_anchor_mix,
     dominant_sightline,
     evaluate_execute_plan,
     get_overview,
+    safety_formula,
     list_team_maps,
     list_teams,
 )
 from engine.export_demo import export_static_demo_bundle
-from engine.ingest import SCHEMA_SQL, classify_circuit, classify_econ, extract_series
+from engine.ingest import SCHEMA_SQL, anchor_source, classify_circuit, classify_econ, extract_series
 from engine.maps import ability_category, ability_label, load_maps, nearest_callout, view_to_uv_delta, world_to_uv
 from engine.stats import (
     SpatialPoint,
@@ -32,6 +35,7 @@ from engine.stats import (
     median,
     newcombe_diff_interval,
     percentile,
+    walk_forward_folds,
     walk_forward_repeatability,
     wilson_interval,
 )
@@ -604,13 +608,23 @@ def test_perch_sightline_uses_only_holder_casts_and_own_operator_kills(small_db)
 
 def test_golden_stress_test():
     fixture = json.loads(pathlib.Path(__file__).with_name("golden_stress_test.json").read_text())
-    result = evaluate_execute_plan(fixture["report"], fixture["waypointsUv"], fixture["executePaceSec"])
-    expected = fixture["expected"]
-    for key in ("safetyScore", "verdict", "penaltyFormula"):
-        assert result[key] == expected[key]
-    assert result["exposureIndex"] == 100 - expected["safetyScore"]
-    assert [h["segmentIndex"] for h in result["hazards"]] == expected["segmentIndices"]
-    assert all(type(h["penalty"]) is int for h in result["hazards"])
+    for case in (fixture, fixture["floorCase"]):
+        result = evaluate_execute_plan(case["report"], case["waypointsUv"], case["executePaceSec"])
+        expected = case["expected"]
+        for key in ("safetyScore", "verdict", "penaltyFormula"):
+            assert result[key] == expected[key]
+        assert result["exposureIndex"] == 100 - expected["safetyScore"]
+        assert [h["segmentIndex"] for h in result["hazards"]] == expected["segmentIndices"]
+        assert all(type(h["penalty"]) is int for h in result["hazards"])
+
+
+def test_penalty_formula_is_true_arithmetic_on_both_sides_of_the_floor():
+    assert safety_formula(0) == "100 − 0 = 100"
+    assert safety_formula(42) == "100 − 42 = 58"
+    # 95 lands exactly on the floor without using it; from 96 the floor applies and says so.
+    assert safety_formula(95) == "100 − 95 = 5"
+    assert safety_formula(96) == "max(5, 100 − 96) = 5 (floor 5)"
+    assert safety_formula(104) == "max(5, 100 − 104) = 5 (floor 5)"
 
 
 def test_stress_test_counts_only_top_eight_and_handles_insufficient_sample():
@@ -628,7 +642,7 @@ def test_stress_test_counts_only_top_eight_and_handles_insufficient_sample():
     assert result["totalHazardsFound"] == 10 and result["hazardsCount"] == 8
     assert [h["callout"] for h in result["hazards"]] == list("ABCDEFGH")
     assert result["safetyScore"] == 36 and result["exposureIndex"] == 64
-    assert result["penaltyFormula"] == "100 − 8 − 8 − 8 − 8 − 8 − 8 − 8 − 8 = 36"
+    assert result["penaltyFormula"] == "100 − 64 = 36"
     assert result["verdictLabel"] == "High historical Op & setup exposure"
     clean = evaluate_execute_plan({"sample": {"roundsCount": 3}}, route)
     assert clean["penaltyFormula"] == "100 − 0 = 100"
@@ -727,7 +741,7 @@ def test_map_pool_api_no_store_and_loopback_cors(syn_db, monkeypatch):
         response = client.get("/api/map-pool", params=bad_params)
         assert response.status_code == 404
         assert response.headers["cache-control"] == "no-store"
-    assert client.get("/openapi.json").json()["info"]["version"] == "1.2.0"
+    assert client.get("/openapi.json").json()["info"]["version"] == "1.3.0"
 
 
 @pytest.mark.parametrize("coordinate", ["NaN", "Infinity", "-Infinity", -0.01, 1.01])
@@ -959,3 +973,130 @@ def test_replay_labels_are_unique_on_every_demo_team_map_and_side(demo_db):
         collisions += len(untagged) < len(report["replays"])
     assert collisions > 0
     assert all(bundle[key]["seriesTimeline"] == report["seriesTimeline"] for key, report in built.items())
+
+
+# ---------------- v1.3: matched chance denominator and Op-sync anchor honesty ----------------
+
+
+def test_benchmark_chance_is_weighted_by_the_same_held_out_series_as_the_hits(small_db, monkeypatch):
+    # Team A has one held-out series and Team B has three, so cohort and series weighting disagree.
+    cohorts = {"A": (["x"], ["y"], ["x"]), "B": (list("abcd"), list("efgh"), ["a"], ["e"], ["z"])}
+    with sqlite3.connect(small_db) as conn:
+        for team, series in cohorts.items():
+            for day, labels in enumerate(series, 1):
+                for rnd, callout in enumerate(labels, 1):
+                    insert_sniper(conn, f"{team}{day}", f"{team}{day}", f"2026-01-0{day}T00:00:00Z", rnd, callout,
+                                  team=team)
+    result = compute_league_benchmark(small_db)["operatorSpotRepeatability"]
+    # Held-out hits: A3, B3 of {A3, B3, B4, B5}. Chance per series: A3 1.0 (two labels, both picked),
+    # B3 and B4 1 - C(7,2)/C(8,2) = 0.25, B5 0.0 (a label never seen before).
+    assert (result["teamMapCohorts"], result["evaluatedNextSeries"]) == (2, 4)
+    assert result["top2Wilson"] == wilson_interval(2, 4).to_dict()
+    assert result["avgRandomTop2Baseline"] == 0.375 == (1.0 + 0.25 + 0.25 + 0.0) / 4
+    assert result["liftVsRandom"] == 0.125
+    # Averaging the two cohorts equally would give 0.5833 and turn the lift negative.
+    assert result["avgRandomTop2Baseline"] != round((1.0 + (0.25 + 0.25 + 0.0) / 3) / 2, 4)
+
+    # Identical weights: when each held-out series' chance equals its own hit (1 or 0), the pooled
+    # chance can only equal the pooled hit rate if both count the same series the same number of times.
+    def chance_equals_hit(series_events, min_prior_series=2):
+        return [replace(f, chance_top2=float(f.top2_hit)) for f in walk_forward_folds(series_events, min_prior_series)]
+
+    monkeypatch.setattr("engine.analytics.walk_forward_folds", chance_equals_hit)
+    proof = compute_league_benchmark(small_db)["operatorSpotRepeatability"]
+    assert proof["avgRandomTop2Baseline"] == proof["top2Wilson"]["rate"] == 0.5
+    assert proof["liftVsRandom"] == 0.0
+
+
+def test_extract_series_records_how_each_sniper_anchor_was_timed(tmp_path, monkeypatch):
+    feed, supplement = tmp_path / "feed", tmp_path / "supplement"
+    monkeypatch.setattr("engine.ingest.open_zst_text", lambda path: path.open(encoding="utf-8"))
+    snipers = ("caster", "shooter", "idle")
+
+    def freeze():
+        return {
+            "type": "round-ended-freezetime",
+            "includesFullState": True,
+            "seriesState": {"games": [{
+                "id": "g", "map": {"name": "haven"}, "segments": [{"sequenceNumber": 4}],
+                "teams": [
+                    {"id": "home", "side": "defender", "players": [
+                        *({"id": pid, "inventory": {"items": [{"id": "operator"}]}} for pid in snipers),
+                        {"id": "mate"},
+                    ]},
+                    {"id": "away", "side": "attacker", "players": [{"id": "enemy"}]},
+                ],
+            }]},
+        }
+
+    def cast(event_id, pid):
+        return {"type": "player-used-ability", "id": event_id, "actor": {"id": pid}, "target": {"id": "dart"}}
+
+    def combat(kind, pid):
+        here = {"state": {"game": {"position": {"x": 1, "y": 1}}}}
+        return {"type": kind, "actor": {"id": pid, **here}, "target": {"id": "enemy", **here}}
+
+    def envelope(seconds, *events):
+        return json.dumps({"occurredAt": f"2026-01-01T00:00:{seconds:02d}Z", "seriesId": "s", "events": events})
+
+    feed.write_text("\n".join([
+        envelope(0, freeze()),
+        envelope(5, cast("own", "caster")),
+        envelope(8, cast("mate", "mate")),
+        envelope(9, combat("player-damaged-player", "shooter")),
+        envelope(30, combat("player-killed-player", "shooter")),
+        envelope(40, {"type": "team-won-round", "actor": {"id": "home"}}),
+    ]), encoding="utf-8")
+    supplement.write_text("\n".join(json.dumps({
+        "grid_event_id": event_id, "in_grid": True,
+        "interpolated": {"position": {"x": 0, "y": 0}, "view": {"x": 1, "y": 0}},
+    }) for event_id in ("own", "mate")), encoding="utf-8")
+
+    rows = {r[8]: r for r in extract_series(feed, supplement, {"g"}, "", set())["snipers"]}
+    timed = {pid: (rows[pid][18], rows[pid][22], anchor_source(rows[pid][22])) for pid in snipers}
+    assert timed == {
+        "caster": (5.0, "ability:dart", "cast"),
+        # The first kill replaces the earlier damage time: contact, though not the first shot.
+        "shooter": (30.0, "kill", "contact"),
+        "idle": (None, None, "fallback"),
+    }
+    assert anchor_source("damage") == anchor_source("death") == "contact"
+    # Each sniper pairs with teammates' casts only. The 30s kill anchor is past 22s, so no opening-window pair;
+    # the idle sniper's 12s fallback reaches both casts.
+    paired = {pid: [u["t"] for u in json.loads(rows[pid][29])] for pid in snipers}
+    assert paired == {"caster": [8.0], "shooter": [], "idle": [8.0, 5.0]}
+
+
+def test_op_sync_reports_never_present_cast_or_fallback_anchors_as_contact(small_db):
+    stamp = "2026-01-01T00:00:00Z"
+    tell = {"agent": "sova", "ability": "recon-bolt", "callout": "Sync", "t": 6, "x": 0, "y": 0, "vx": 1, "vy": 0}
+    anchors = (("kill", 9.0), ("damage", 10.0), ("ability:updraft", 8.0), (None, None))
+    with sqlite3.connect(small_db) as conn:
+        for rnd, (kind, t) in enumerate(anchors, 1):
+            insert_round(conn, "G", rnd, "defender", 1, stamp=stamp, has_op=1)
+            insert_sniper(conn, "S", "G", stamp, rnd, "Perch", paired=[tell])
+            conn.execute("UPDATE sniper_rounds SET first_action_kind = ?, first_action_t = ? WHERE id = last_insert_rowid()",
+                         (kind, t))
+    report = build_team_map_report(small_db, "A", "haven")
+    mix = {"contact": 2, "cast": 1, "fallback": 1}
+    (spot,), (sync,) = report["operatorSpots"], report["pairedUtilitySyncs"]
+    assert spot["anchors"] == sync["anchors"] == mix
+    cards = {c["tag"]: c for c in report["counterCards"]}
+    for tag in ("OPERATOR COUNTER", "OP + UTILITY SYNC"):
+        assert cards[tag]["anchorMix"] == mix
+        assert "2/4 contact-timed · 1 cast-timed · 1 fallback" in cards[tag]["evidence"]
+        assert "first contact" not in cards[tag]["evidence"] and "±6.5s" not in cards[tag]["evidence"]
+    # The 6s cast is within 6.5s of the 9s, 10s, 8s and 12s (fallback) anchors.
+    assert compute_sync_anchor_mix(small_db) == {"pairings": 4, **mix, "openingWindowOnly": 0}
+
+
+def test_demo_league_anchor_mixes_add_up_and_include_cast_timed_pairs(demo_db):
+    cast_timed = 0
+    for team, map_key, side in demo_map_sides(demo_db):
+        report = build_team_map_report(demo_db, team, map_key, side)
+        for spot in report["operatorSpots"]:
+            assert sum(spot["anchors"].values()) == spot["count"]
+        for sync in report["pairedUtilitySyncs"]:
+            assert sum(sync["anchors"].values()) == sync["count"]
+            cast_timed += sync["anchors"]["cast"]
+    assert cast_timed > 0

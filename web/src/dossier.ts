@@ -2,7 +2,9 @@ import { fetchReport, fetchTeamMaps } from './api';
 import { TIMEOUT_SITUATIONS, timeoutCall, wfChip, type TimeoutCall } from './brief';
 import { ciRange, ciText, liftsAbove, pct, plural, shortTeam, sideShort, titleCase, wilson } from './format';
 import { adaptation, type Adaptation } from './lib/adaptation';
+import { contactCount, isMixed } from './lib/anchors';
 import { leagueRows, notScoredReason, teamRows, type WfRow } from './lib/calibration';
+import { DISCORD_LIMIT, fitLines } from './lib/discord';
 import { buildViewSearch } from './lib/urlState';
 import type { LeagueBenchmark, SniperHolder, TeamItem, TeamMapReport, WilsonCI } from './types';
 
@@ -66,6 +68,8 @@ export interface DossierSetup {
   to: string | null;
   time: string;
   share: string;
+  /** Some of its sniper rounds are timed on a cast or the fallback, not on observed contact. */
+  mixedTiming: boolean;
 }
 
 export interface VoiceCallout {
@@ -214,6 +218,7 @@ function composeSide(side: 'defender' | 'attacker', report: TeamMapReport | null
       to: p.linkedOpCallout ?? null,
       time: `T+${Math.round(p.medianT)}s`,
       share: sniperShare(p.count, report.operatorProfile),
+      mixedTiming: isMixed(p.anchors),
     })),
     walkForward,
     walkForwardNote: walkForward.length ? null : `Not scored: ${notScoredReason(report)}`,
@@ -239,8 +244,8 @@ function sideCalls(side: 'defender' | 'attacker', report: TeamMapReport | null):
       side: tag,
       kind: 'anchor',
       say: defending
-        ? `Their ${who} plays ${spot.callout}, contact ${when}. Smoke or flash it.`
-        : `Their ${who} takes ${spot.callout}, contact ${when}. Don't dry-peek it.`,
+        ? `Their ${who} plays ${spot.callout} at ${when}. Smoke or flash it.`
+        : `Their ${who} takes ${spot.callout} at ${when}. Don't dry-peek it.`,
       evidence: `${sniperShare(spot.count, op)} · ${plural(spot.seriesCount, 'series', 'series')}`,
       wf: opWF,
     };
@@ -253,7 +258,7 @@ function sideCalls(side: 'defender' | 'attacker', report: TeamMapReport | null):
           side: tag,
           kind: 'tell',
           say: `Tell: ${titleCase(sync.agent)} ${sync.abilityLabel} from ${sync.callout} at T+${Math.round(sync.medianT)}s comes with their ${who}.`,
-          evidence: `paired ${sniperShare(sync.count, op)}`,
+          evidence: `paired ${sniperShare(sync.count, op)}${isMixed(sync.anchors) ? ` · ${contactCount(sync.anchors!)}` : ''}`,
           wf: utilWF,
         }
       : null;
@@ -343,28 +348,8 @@ export function composeDossier(input: DossierInput): Dossier {
 
   const teamName = shortTeam(input.team.name);
   const vsTeamName = input.vsTeam ? shortTeam(input.vsTeam.name) : null;
-  const brief: string[] = [`**CounterCall dossier · ${teamName}${vsTeamName ? ` (prep for ${vsTeamName})` : ''}**`];
-  if (input.isSynthetic) brief.push(`_${SYNTHETIC_WATERMARK}_`);
-  for (const p of pages) {
-    brief.push('', `__${p.mapName}__`, sideBriefLine(p.defense), sideBriefLine(p.attack));
-    const lifts = p.timeoutRows.flatMap((r) =>
-      (
-        [
-          ['DEF', r.defense],
-          ['ATK', r.attack],
-        ] as const
-      )
-        .filter(([, c]) => c?.lift)
-        .map(([s, c]) => `${r.label} ${s} ${ciText(c!.opProbCI)}`)
-    );
-    brief.push(lifts.length ? `Op lift vs baseline: ${lifts.join('; ')}` : 'Op lift vs baseline: none separated at 95%');
-    p.callouts.forEach((c, i) =>
-      brief.push(`${i + 1}. [vs ${c.side}] ${c.say} _${c.evidence}${c.wf === UNSCORED ? '' : ` · ${c.wf}`}_`)
-    );
-  }
-  if (pages.some((p) => p.callouts.some((c) => c.wf === UNSCORED))) {
-    brief.push('', '_WF = walk-forward. Calls without a WF score have no prior series to test._');
-  }
+  const header = [`**CounterCall dossier · ${teamName}${vsTeamName ? ` (prep for ${vsTeamName})` : ''}**`];
+  if (input.isSynthetic) header.push(`_${SYNTHETIC_WATERMARK}_`);
 
   return {
     teamId: input.team.teamId,
@@ -374,8 +359,42 @@ export function composeDossier(input: DossierInput): Dossier {
     watermark: input.isSynthetic ? SYNTHETIC_WATERMARK : null,
     pages,
     league: leagueRows(input.benchmark),
-    discordBrief: brief.join('\n'),
+    discordBrief: discordBrief(header, pages),
   };
+}
+
+/** One Discord message: fewer voice calls per map before any line is cut. */
+function discordBrief(header: string[], pages: DossierPage[]): string {
+  const render = (callsPerMap: number) => {
+    const brief = [...header];
+    for (const p of pages) {
+      brief.push('', `__${p.mapName}__`, sideBriefLine(p.defense), sideBriefLine(p.attack));
+      const lifts = p.timeoutRows.flatMap((r) =>
+        (
+          [
+            ['DEF', r.defense],
+            ['ATK', r.attack],
+          ] as const
+        )
+          .filter(([, c]) => c?.lift)
+          .map(([s, c]) => `${r.label} ${s} ${ciText(c!.opProbCI)}`)
+      );
+      brief.push(lifts.length ? `Op lift vs baseline: ${lifts.join('; ')}` : 'Op lift vs baseline: none separated at 95%');
+      p.callouts
+        .slice(0, callsPerMap)
+        .forEach((c, i) => brief.push(`${i + 1}. [vs ${c.side}] ${c.say} _${c.evidence}${c.wf === UNSCORED ? '' : ` · ${c.wf}`}_`));
+    }
+    if (pages.some((p) => p.callouts.slice(0, callsPerMap).some((c) => c.wf === UNSCORED))) {
+      brief.push('', '_WF = walk-forward. Calls without a WF score have no prior series to test._');
+    }
+    if (pages.some((p) => p.callouts.length > callsPerMap)) brief.push('_More voice calls in Export Pack (.md)._');
+    return brief.join('\n');
+  };
+  for (const callsPerMap of [3, 2, 1]) {
+    const text = render(callsPerMap);
+    if (text.length <= DISCORD_LIMIT) return text;
+  }
+  return fitLines(render(1));
 }
 
 export async function loadDossier(

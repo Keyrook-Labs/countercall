@@ -1,12 +1,23 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { evaluateExecutePlanClient, reportKey, type SyntheticBundle } from './api';
-import { COPY_CONFIRM_MS, COPY_LABELS, cardDetails, coachBriefMarkdown, createCopyFeedback, wfScore, type CopyState } from './brief';
+import {
+  COPY_CONFIRM_MS,
+  COPY_LABELS,
+  TIMEOUT_SITUATIONS,
+  cardDetails,
+  coachBriefMarkdown,
+  createCopyFeedback,
+  wfScore,
+  type BriefContext,
+  type CopyState,
+} from './brief';
 import { ciText, money, plural, timingWindow } from './format';
 import syntheticBundle from './data/synthetic-bundle.json';
-import { callRecord, toggleCalled, type CalledCallout, type CalloutLog } from './lib/calloutLog';
+import { callRecord, calledIn, toggleCalled, type CalledCallout, type CalloutLog } from './lib/calloutLog';
+import { DISCORD_LIMIT, TRIMMED_NOTE, fitLines } from './lib/discord';
 import { escapeMd } from './lib/markdown';
 import { buildCadence } from './lib/timeoutCadence';
-import { clockView, initialClock, startClock } from './lib/timeoutClock';
+import { TIMEOUT_PHASES, clockView, initialClock, startClock } from './lib/timeoutClock';
 import { buildPresetRoutes } from './presets';
 import type { TeamMapReport } from './types';
 
@@ -136,6 +147,70 @@ describe('timeout calls in the brief', () => {
         expect(line, String(live)).not.toMatch(live);
       }
     }
+  });
+});
+
+describe('Copy brief fits one Discord message', () => {
+  const view = clockView(startClock(initialClock(), 0), 20_000);
+
+  /** Every callout of the given round states, ticked on the report's own team, map and side. */
+  function ticked(report: TeamMapReport, situations: typeof TIMEOUT_SITUATIONS): CalloutLog {
+    const presets = buildPresetRoutes(report);
+    const scope = reportKey(report.team.teamId, report.map.key, report.side);
+    let log: CalloutLog = {};
+    for (const s of situations) {
+      const lines = buildCadence(report, s.key, presets, 18);
+      for (const p of TIMEOUT_PHASES) if (!lines[p.key].empty) log = toggleCalled(log, scope, callRecord(lines[p.key], s.label, view));
+    }
+    return log;
+  }
+
+  it('stays within 2,000 characters on every demo view, in every mode and with a full call log', () => {
+    let checked = 0;
+    for (const r of REPORTS) {
+      const contexts: BriefContext[] = [
+        { mode: 'scout' },
+        ...TIMEOUT_SITUATIONS.map((s): BriefContext => ({ mode: 'timeout', timeoutKey: s.key })),
+        ...buildPresetRoutes(r).map(
+          (p): BriefContext => ({ mode: 'execute', stress: evaluateExecutePlanClient(r, p.waypoints, p.pace) })
+        ),
+      ];
+      const scope = reportKey(r.team.teamId, r.map.key, r.side);
+      for (const calloutLog of [{}, ticked(r, TIMEOUT_SITUATIONS.slice(0, 1)), ticked(r, TIMEOUT_SITUATIONS)]) {
+        const latest = calledIn(calloutLog, scope).at(-1);
+        for (const ctx of contexts) {
+          const md = coachBriefMarkdown(r, { ...ctx, synthetic: true, calloutLog });
+          expect(md.length, `${scope} ${ctx.mode} ${ctx.timeoutKey ?? ''}`).toBeLessThanOrEqual(DISCORD_LIMIT);
+          // Trimming keeps the frame and the open mode's section.
+          expect(md).toContain('**Sample**');
+          expect(md.endsWith('not landing spots_')).toBe(true);
+          if (ctx.mode === 'timeout') expect(md).toContain('### Timeout call');
+          if (ctx.mode === 'execute') expect(md).toContain(`safety score ${ctx.stress!.penaltyFormula}`);
+          // The latest call is listed with its evidence, and every counter-call listed keeps its walk-forward line.
+          if (latest) expect(md).toContain(`  _${escapeMd(latest.evidence)}_`);
+          const listed = md.split('\n').filter((l) => /^\d\. \*\*/.test(l)).length;
+          expect((md.match(/Walk-forward/g) ?? []).length).toBe(listed);
+          checked++;
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(2000);
+  });
+
+  it('says what it left out and where to find it', () => {
+    const md = coachBriefMarkdown(REPORT, { mode: 'timeout', timeoutKey: 'full_buy', calloutLog: ticked(REPORT, TIMEOUT_SITUATIONS) });
+    expect(md).toMatch(/_\+\d+ earlier calls in Export Pack \(\.md\)_/);
+    expect(md).toMatch(/_\+\d+ more counter-calls? in Export Pack \(\.md\)_/);
+  });
+
+  it('cuts only whole lines if the smallest layout is still too long', () => {
+    const lines = Array.from({ length: 12 }, (_, i) => `**line ${i}** ${'x'.repeat(280)}`);
+    const out = fitLines(lines.join('\n'));
+    expect(out.length).toBeLessThanOrEqual(DISCORD_LIMIT);
+    const kept = out.split('\n');
+    expect(kept.at(-1)).toBe(TRIMMED_NOTE);
+    expect(kept.slice(0, -1)).toEqual(lines.slice(0, kept.length - 1));
+    expect(fitLines('short')).toBe('short');
   });
 });
 

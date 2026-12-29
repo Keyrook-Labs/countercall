@@ -39,6 +39,31 @@ from engine.maps import ability_category, infer_site_from_callout, nearest_callo
 
 SNIPER_WEAPONS = frozenset({"operator", "outlaw", "marshal"})
 
+# Op-sync pairing rule, around each sniper round's anchor time.
+PAIR_WINDOW_S = 6.5
+OPENING_CAST_S = 15.0
+OPENING_ANCHOR_MAX_S = 22.0
+# Anchor used when a sniper round records no kill, damage, death or own cast.
+FALLBACK_ANCHOR_S = 12.0
+ANCHOR_SOURCES = ("contact", "cast", "fallback")
+
+
+def anchor_source(first_action_kind: Optional[str]) -> str:
+    """How a sniper round's anchor time was observed: "contact", "cast" or "fallback".
+
+    extract_series anchors on the sniper's first kill; without one, on their first damage dealt;
+    without either, on their first ability cast or their death, whichever is recorded first. A kill
+    replaces an earlier damage or cast anchor, so a contact time is not always the first shot.
+    """
+    if first_action_kind is None:
+        return "fallback"
+    return "cast" if first_action_kind.startswith("ability:") else "contact"
+
+
+def pairs_with_anchor(cast_t: float, anchor_t: float) -> bool:
+    """Whether a teammate cast counts as paired with a sniper round anchored at `anchor_t`."""
+    return abs(cast_t - anchor_t) <= PAIR_WINDOW_S or (anchor_t <= OPENING_ANCHOR_MAX_S and cast_t <= OPENING_CAST_S)
+
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS metadata (
     key TEXT PRIMARY KEY,
@@ -344,12 +369,13 @@ def extract_series(
             # Finalize sniper records for this team
             for pid, sinfo in tinfo["snipers"].items():
                 # Pair within ±6.5s, plus opening casts through 15s when the anchor is at or before 22s.
-                anchor_t = sinfo["first_action_t"] if sinfo["first_action_t"] is not None else 12.0
+                # anchor_source(first_action_kind) records whether that anchor is a contact time.
+                anchor_t = sinfo["first_action_t"] if sinfo["first_action_t"] is not None else FALLBACK_ANCHOR_S
                 paired = []
                 for c in team_casts.get(tid, []):
                     if c["player_id"] == pid:
                         continue
-                    if abs(c["t_round"] - anchor_t) <= 6.5 or (anchor_t <= 22.0 and c["t_round"] <= 15.0):
+                    if pairs_with_anchor(c["t_round"], anchor_t):
                         paired.append(
                             {
                                 "player": c["player_name"],

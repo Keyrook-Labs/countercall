@@ -9,10 +9,11 @@ import { composeDossier, contactWindow, roundsSeen, sniperShare, type DossierPag
 import { ciRange, ciText, money, pct, plural, shortTeam, sideShort, titleCase, wilson } from '../format';
 import type { CounterCard, LeagueBenchmark, TeamMapReport } from '../types';
 import { NEEDS_SERIES, oneSeriesNote, perchShare, trendLabel, type HalfRead, type PerchCall } from './adaptation';
+import { PAIR_RULE, ANCHOR_RULE, anchorText } from './anchors';
 import { calledIn, calledStamp, phaseLabel, type CalloutLog } from './calloutLog';
 import type { WfRow } from './calibration';
 import { escapeMd } from './markdown';
-import type { HazardChange, RouteComparison, RouteScore } from './routeCompare';
+import { wedgeList, type HazardChange, type RouteComparison, type RouteScore } from './routeCompare';
 
 export { escapeMd };
 
@@ -174,16 +175,18 @@ function adaptationDelta(page: DossierPage): string[] {
 function operatorHazards(page: DossierPage): string[] {
   return [
     '## Operator hazards',
+    ANCHOR_RULE,
     ...perSide(page, (s, r) => {
       if (!r.operatorSpots.length) return ['No clustered Op anchor on this side.'];
       return [
         '',
         ...table(
-          ['Perch', 'Share (95% CI)', 'Contact window', 'Series', 'Recorded aim'],
+          ['Perch', 'Share (95% CI)', 'Timing window', 'Timed on', 'Series', 'Recorded aim'],
           r.operatorSpots.slice(0, 3).map((o) => [
             o.callout,
             sniperShare(o.count, r.operatorProfile),
             contactWindow(o.p25T, o.p75T),
+            o.anchors ? anchorText(o.anchors) : 'not recorded',
             o.seriesCount,
             o.sightline ? `${o.sightline.n}/${o.sightline.total} aims (CI ${ciRange(wilson(o.sightline.n, o.sightline.total))})` : 'no wedge',
           ])
@@ -219,15 +222,16 @@ function utilityHazards(page: DossierPage): string[] {
       if (r.pairedUtilitySyncs.length) {
         out.push(
           '',
-          'Paired with the sniper:',
+          `Paired with the sniper. ${PAIR_RULE}`,
           '',
           ...table(
-            ['Cast', 'From → paired perch', 'Paired (95% CI)', 'Median cast'],
+            ['Cast', 'From → paired perch', 'Paired (95% CI)', 'Median cast', 'Timed on'],
             r.pairedUtilitySyncs.slice(0, 3).map((p) => [
               `${titleCase(p.agent)} ${p.abilityLabel}`,
               p.linkedOpCallout ? `${p.callout} → ${p.linkedOpCallout}` : p.callout,
               sniperShare(p.count, r.operatorProfile),
               `T+${Math.round(p.medianT)}s`,
+              p.anchors ? anchorText(p.anchors) : 'not recorded',
             ])
           )
         );
@@ -331,7 +335,7 @@ function executeComparison(comparison: PinnedComparison, page: DossierPage): str
     hazards: `${s.scored} of ${s.found}`,
     op: s.opPenalty,
     utility: s.utilityPenalty,
-    wedges: s.sightlines.join(', ') || 'none',
+    wedges: wedgeList(s),
   });
   const a = score(c.a);
   const b = score(c.b);
@@ -349,9 +353,9 @@ function executeComparison(comparison: PinnedComparison, page: DossierPage): str
         ['Exposure index (lower is safer)', a.exposure, b.exposure],
         ['Safety score', a.safety, b.safety],
         ['Hazards scored', a.hazards, b.hazards],
-        ['Op zone penalty', a.op, b.op],
+        ['Op zone penalty (distance to perch)', a.op, b.op],
         ['Utility penalty', a.utility, b.utility],
-        ['Op aim wedges entered (not scored)', a.wedges, b.wedges],
+        ['Op aim wedges crossed (add 0 points)', a.wedges, b.wedges],
       ]
     ),
     '',
@@ -369,7 +373,7 @@ function executeComparison(comparison: PinnedComparison, page: DossierPage): str
       : ['Both plans are scored on the same hazards with the same penalties.']),
     '',
     md`Timing: T+${c.a.pace}s → T+${c.b.pace}s (${shift}).`,
-    ...(c.floored ? ['A safety score cannot fall below 5, so the delta is smaller than the penalty difference.'] : []),
+    ...(c.floored ? ['A safety score cannot fall below 5, so the delta is smaller than the change in penalty points.'] : []),
     ...(report
       ? [
           md`Scored on n=${report.sample.roundsCount} rounds (${plural(report.sample.seriesCount, 'series', 'series')}). Heuristic exposure from historical positions, not a win probability; route scores have no walk-forward test.`,

@@ -218,6 +218,49 @@ def cluster_spatial_points(
     return clusters
 
 
+@dataclass(frozen=True)
+class HeldOutSeries:
+    """One walk-forward test: a series predicted only from the series before it."""
+
+    top1_hit: bool
+    top2_hit: bool
+    # Probability that a random top-2 pick from the same prior labels would have hit.
+    chance_top2: float
+
+
+def walk_forward_folds(
+    series_events: Sequence[tuple[str, Sequence[str]]],
+    min_prior_series: int = 2,
+) -> list[HeldOutSeries]:
+    """One fold per held-out series of chronologically ordered (series_id, callout_labels).
+
+    Series i >= min_prior_series is tested against the two most frequent labels of series
+    [0..i-1]. Hits and chance come from the same fold, so any pooled rate over folds weights
+    both by the same held-out series.
+    """
+    prior_counts: dict[str, int] = {}
+    folds: list[HeldOutSeries] = []
+
+    for idx, (_sid, labels) in enumerate(series_events):
+        unique_actual = set(labels)
+        if idx >= min_prior_series and prior_counts and unique_actual:
+            ranked = sorted(prior_counts.items(), key=lambda kv: (-kv[1], kv[0]))
+            k = len(prior_counts)
+            m = len(unique_actual & prior_counts.keys())
+            q = min(2, k)
+            folds.append(
+                HeldOutSeries(
+                    top1_hit=ranked[0][0] in unique_actual,
+                    top2_hit=any(label in unique_actual for label, _ in ranked[:2]),
+                    chance_top2=1.0 - math.comb(k - m, q) / math.comb(k, q) if m else 0.0,
+                )
+            )
+        for lbl in labels:
+            prior_counts[lbl] = prior_counts.get(lbl, 0) + 1
+
+    return folds
+
+
 def walk_forward_repeatability(
     series_events: Sequence[tuple[str, Sequence[str]]],
     min_prior_series: int = 2,
@@ -244,33 +287,13 @@ def walk_forward_repeatability(
             "status": "INSUFFICIENT_HISTORY",
         }
 
-    prior_counts: dict[str, int] = {}
-    top1_hits = 0
-    top2_hits = 0
-    evaluated = 0
-    chance_sum = 0.0
-
-    for idx, (_sid, labels) in enumerate(series_events):
-        unique_actual = set(labels)
-        if idx >= min_prior_series and prior_counts and unique_actual:
-            ranked = sorted(prior_counts.items(), key=lambda kv: (-kv[1], kv[0]))
-            top1 = {ranked[0][0]}
-            top2 = {kv[0] for kv in ranked[:2]}
-            evaluated += 1
-            k = len(prior_counts)
-            m = len(unique_actual & prior_counts.keys())
-            q = min(2, k)
-            if m:
-                chance_sum += 1.0 - math.comb(k - m, q) / math.comb(k, q)
-            if unique_actual & top1:
-                top1_hits += 1
-            if unique_actual & top2:
-                top2_hits += 1
-        for lbl in labels:
-            prior_counts[lbl] = prior_counts.get(lbl, 0) + 1
+    folds = walk_forward_folds(series_events, min_prior_series)
+    evaluated = len(folds)
+    top1_hits = sum(f.top1_hit for f in folds)
+    top2_hits = sum(f.top2_hit for f in folds)
 
     w2 = wilson_interval(top2_hits, evaluated)
-    random_top2_baseline = chance_sum / evaluated if evaluated else 0.0
+    random_top2_baseline = sum(f.chance_top2 for f in folds) / evaluated if evaluated else 0.0
 
     return {
         "evaluatedSeries": evaluated,

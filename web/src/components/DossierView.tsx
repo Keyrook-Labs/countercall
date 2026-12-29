@@ -187,7 +187,7 @@ const SideColumn: React.FC<{ s: DossierSide }> = ({ s }) => {
                 <li key={`${o.rank}-${o.callout}`}>
                   <i className="dz-n num">{o.rank}</i>
                   <span>
-                    <b>{o.callout}</b> contact {o.window}
+                    <b>{o.callout}</b> at {o.window}
                     {o.wedge && <span className="dz-wedge num"> · wedge {o.wedge}</span>}
                     <small className="num">
                       {o.share} · {plural(o.seriesCount, 'series', 'series')}
@@ -199,7 +199,7 @@ const SideColumn: React.FC<{ s: DossierSide }> = ({ s }) => {
           )}
 
           <h3 className="dz-h3">
-            Paired setups <span>cast near sniper contact</span>
+            Paired setups <span>{s.setups.some((p) => p.mixedTiming) ? '† not all contact-timed' : 'cast near sniper timing'}</span>
           </h3>
           {s.setups.length === 0 ? (
             <p className="dz-none">No recurring Op-sync cast</p>
@@ -212,7 +212,8 @@ const SideColumn: React.FC<{ s: DossierSide }> = ({ s }) => {
                     <b>{p.name}</b> from {p.from}
                     {p.to ? ` → ${p.to}` : ''}
                     <small className="num">
-                      {p.time} · {p.share}
+                      {p.time}
+                      {p.mixedTiming && '†'} · {p.share}
                     </small>
                   </span>
                 </li>

@@ -51,7 +51,7 @@ describe('dossier voice callouts', () => {
     const calls = voiceCallouts(report('SYN-KRN', 'pearl', 'defender'), report('SYN-KRN', 'pearl', 'attacker'));
     expect(calls.map((c) => c.side)).toEqual(['DEF', 'DEF', 'ATK']);
     expect(calls[0]).toMatchObject({ kind: 'anchor' });
-    expect(calls[0].say).toMatch(/^Their Op plays A Dugout, contact T\+/);
+    expect(calls[0].say).toMatch(/^Their Op plays A Dugout at T\+/);
   });
 
   it('says "sniper", not "Op", when the perch pools Outlaw buys', () => {
@@ -122,6 +122,21 @@ describe('dossier binder page', () => {
     for (const d of DOSSIERS) {
       expect(d.discordBrief.length).toBeLessThanOrEqual(2000);
       expect(d.discordBrief).toContain('[vs DEF]');
+    }
+  });
+
+  it('drops voice calls, then whole lines, when long names would break one Discord message', () => {
+    const maps = ['lotus', 'ascent', 'haven'].map((mapKey) => ({
+      mapKey,
+      defense: BUNDLE.reports[reportKey('SYN-AUR', mapKey, 'defender')],
+      attack: BUNDLE.reports[reportKey('SYN-AUR', mapKey, 'attacker')],
+    }));
+    // Long enough to force fewer calls (500), then cut lines (1200).
+    for (const length of [500, 1200]) {
+      const brief = composeDossier({ team: { teamId: 'SYN-AUR', name: 'N'.repeat(length) }, isSynthetic: true, maps }).discordBrief;
+      expect(brief.length).toBeLessThanOrEqual(2000);
+      expect(brief.startsWith('**CounterCall dossier')).toBe(true);
+      expect(brief).toMatch(/Export Pack \(\.md\)/);
     }
   });
 

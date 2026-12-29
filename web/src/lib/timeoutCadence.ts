@@ -8,6 +8,7 @@ import { sniperShare } from '../dossier';
 import { ciText, money, pct, plural, secs, titleCase } from '../format';
 import type { PresetRoute } from '../presets';
 import type { TeamMapReport, WalkForwardResult } from '../types';
+import { anchorText } from './anchors';
 import { describeHazard } from './routeCompare';
 import type { TimeoutPhaseKey } from './timeoutClock';
 
@@ -67,7 +68,13 @@ export function buildCadence(
         detail: `Paired with ${pct(sync.shareOfOpRounds)} of Op rounds · n=${sync.count}${
           sync.linkedOpCallout ? ` · covers Op at ${sync.linkedOpCallout}` : ''
         }`,
-        evidence: `paired ${sniperShare(sync.count, op)} · ${repeatability('utility', report.validation.utilityWalkForward)}`,
+        evidence: [
+          `paired ${sniperShare(sync.count, op)}`,
+          sync.anchors ? anchorText(sync.anchors) : null,
+          repeatability('utility', report.validation.utilityWalkForward),
+        ]
+          .filter(Boolean)
+          .join(' · '),
         callout: sync.callout,
         empty: false,
       }

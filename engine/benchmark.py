@@ -13,6 +13,7 @@ from engine.analytics import (
     build_team_map_report,
     compare_matchup,
     compute_league_benchmark,
+    compute_sync_anchor_mix,
     get_overview,
     list_team_maps,
     list_teams,
@@ -46,6 +47,7 @@ def run_benchmark(db_path: str) -> dict:
     return {
         "overview": ov,
         "walkForwardBenchmark": bm,
+        "opSyncAnchorMix": compute_sync_anchor_mix(db_path),
         "reportLatencyMs": {
             "median": round(sorted(q_times)[len(q_times) // 2], 1),
             "runs": [round(x, 1) for x in q_times],
