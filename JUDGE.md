@@ -1,6 +1,16 @@
-# CounterCall v1.6.0 · 30-Second Judge Fast-Path
+# CounterCall v1.7.0 · 30-Second Judge Fast-Path
 
-**Cloud9 × JetBrains Sky’s The Limit 2026 · Category 1 · VALORANT / Game Changers**
+**Cloud9 × JetBrains Sky’s The Limit 2026 · Category 1 · VALORANT / Game Changers · Wave 14**
+
+[Open the synthetic Haven Execute Lab](https://keyrook-labs.github.io/countercall/?team=SYN-AUR&map=haven&side=defender&view=execute)
+
+| Time | What to look for |
+| --- | --- |
+| **0–10s** | Choose **C Long** and **Pin as Plan A**. The T+22s route has **54 safety** against the reported hazards, including the C Site Op zone and aim wedge. |
+| **10–20s** | Click **Counter Top Op Wedge**. The slate/cyan smoke clips the C Site wedge. The wedge goes **10 → 0** and the zone **24 → 12**. Read **46 raw − 22 credit = 24 penalty** and **+22 safer** on Plan B. |
+| **20–30s** | Arm **Anti-Op Flash Window** and select the **C Site** Op perch. The amber burst marks the planned flash. Remove the smoke to see the flash’s **5-point** wedge credit, then raise the hit pace to move the crossing past the flash. |
+
+## Self-Scout and evidence replay
 
 [Open the zero-login Lotus Self-Scout](https://keyrook-labs.github.io/countercall/?team=SYN-AUR&map=lotus&side=attacker&view=self-scout&own=SYN-GC)
 
@@ -10,7 +20,7 @@
 | **10–20s** | Click **Watch S4 · R4 (T+10.4s)**. **2D Round Replay** pauses on Stratos Nova GC’s defense at **T+8.4s**, two seconds before the recorded contact. Press **Play** to see it, then choose **Back to Self-Scout** to return to the focused perch. |
 | **20–30s** | Find Aurora Red GC’s cyan **A Root** perch and **A Main Dark Cover** on the map. **Head-to-Head Matchup Delta** shows an Op buy-rate gap of **+18.8 pp** (Newcombe 95% CI **+1.1 to +35.0 pp**). The action calls cover A Root, the Dark Cover pairing, and rotating our first contact from C Bend to A Door. |
 
-Pick **60s Timeout** to turn the opponent report into a timed call sequence. Pick **Execute Lab → Compare Default vs Alternate** to see how changed routing and timing affect exposure to historical aim wedges and utility.
+Pick **60s Timeout** to turn the opponent report into a timed call sequence. In **Execute Lab**, **Compare Default vs Alternate** shows how a changed route and pace affect exposure to historical aim wedges and utility.
 
 Use **Copy brief** for a Discord-sized note or **Export Pack (.md)** for evidence from both halves. Both include **Our Own Predictability Watch**. Open **Dossier** for the A4 landscape Coach Binder.
 

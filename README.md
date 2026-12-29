@@ -1,11 +1,11 @@
-# CounterCall v1.6.0
+# CounterCall v1.7.0
 
-**VALORANT & Game Changers Operator Profiler, Utility-to-Op Sync, 60-Second Tactical Timeout Mode, Interactive Execute Stress-Test, and Self-Scout Workbench for Cloud9 Coaches.**
+**VALORANT & Game Changers Operator Profiler, Utility-to-Op Sync, 60-Second Tactical Timeout Mode, Anti-Op Counter-Utility Whiteboard, and Self-Scout Workbench for Cloud9 Coaches.**
 
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-Zero--Login%20Preview-00AEEF?style=flat-square)](https://keyrook-labs.github.io/countercall/)
 [![Category 1](https://img.shields.io/badge/Cloud9%20x%20JetBrains-Category%201%20VAL%2FGC-FF4655?style=flat-square)](https://cloud9.devpost.com/)
 [![JetBrains Tools](https://img.shields.io/badge/Built%20with-JetBrains%20Air%20%26%20IDE-6B57FF?style=flat-square)](docs_dev/JETBRAINS_AI_WORKFLOW.md)
-[![Tests](https://img.shields.io/badge/Tests-305%20Passing-2DD4A8?style=flat-square)](#run-tests)
+[![Tests](https://img.shields.io/badge/Tests-337%20Passing-2DD4A8?style=flat-square)](#run-tests)
 [![Spatial Honesty](https://img.shields.io/badge/Spatial-Cast%20Origin%20%2B%20Aim%20Ray-E5A93C?style=flat-square)](docs_dev/METHODOLOGY.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](LICENSE)
 
@@ -13,7 +13,7 @@
 >
 > [30-Second Judge Fast-Path](JUDGE.md) · [Best AI-Powered Workflow Story](AI_SHOWCASE.md)
 >
-> **Built for Cloud9 × JetBrains: Sky's The Limit 2026 (Category 1: VALORANT / Game Changers)** — unifying both featured blueprints (*Utility Placement & Ability Analysis Engine* + *Operator Tendency & Sniper Profiler*) with **Tactical Timeout Mode**, **Interactive Execute Stress-Testing**, **2D Round Replay**, and strict **out-of-sample walk-forward validation**.
+> **Built for Cloud9 × JetBrains: Sky's The Limit 2026 (Category 1: VALORANT / Game Changers)** — unifying both featured blueprints (*Utility Placement & Ability Analysis Engine* + *Operator Tendency & Sniper Profiler*) with **Tactical Timeout Mode**, **Anti-Op Counter-Utility Whiteboard**, **2D Round Replay**, and strict **out-of-sample walk-forward validation**.
 
 ![CounterCall Scout workbench on the synthetic demo, Aurora Red GC on Lotus defense: the walk-forward card scores chance, team history, league map meta and their blend on the same held-out series, with the blend's Wilson interval, above the early-versus-recent adaptation strip (Op rate steady at 35% to 30%, #1 perch shifted from A Door to A Stairs), an Operator card flagged mixed timing (3/4 contact-timed), and replay S2 · R16 paused on an Operator first contact](docs_dev/screenshot-scout.png)
 
@@ -26,6 +26,12 @@
 **Shareable coach view:** every view syncs to the URL (`?team=SYN-AUR&map=split&side=defender&bucket=eco`), and **Copy view link** next to **Copy brief** puts that permalink on the clipboard for Discord. Unknown teams, maps, sides or buckets fall back to the defaults, and the `#/dossier` hash route is left untouched.
 
 ---
+
+## New in v1.7.0 · Wave 14
+
+- **Anti-Op Counter-Utility Whiteboard.** In Execute Lab, choose **Counter Top Op Wedge** to place a counter on the highest remaining scored wedge. Choose **Smoke LoS Block** or **Anti-Op Flash Window** and click a perch to toggle it, or click a map spot to place it. The active route holds two placements. Edit each start time or adjust the hit pace to see when a crossing falls outside the window.
+- **Smoke and flash on the map.** A 12-second smoke uses a disc with a radius of 4.2% of map width. When the center projects between the perch and crossing and the disc intersects that line, the wedge penalty becomes zero during the smoke window. The perch zone penalty is halved if its closest approach is also within that window. A two-second flash halves the targeted wedge at a crossing inside its window. Active smoke takes precedence. Arrival and placement times use the same inclusive millisecond clock in both scorers.
+- **Compare the same route with and without utility.** Pin baseline Plan A, then place a counter on Plan B. On synthetic Haven defense, **C Long** goes from **54 → 76 safety** after smoking **C Site**. The original eight scored hazards stay fixed for the arithmetic `46 raw − 22 counter credit = 24 penalty`. Pinned and swapped plans carry their own placements.
 
 ## New in v1.6.0
 
@@ -191,14 +197,14 @@ cd web && npm install && npm run build && cd ..
 
 ## Run Tests
 
-The v1.6.0 suites cover full-result Python/TypeScript parity for evidence rounds and replay seek times, map and habit interaction, the replay round trip, walk-forward timestamp isolation, export length, and the public GRID license boundary.
+The v1.7.0 suites check complete Python/TypeScript result parity for smoke and flash, the map and A/B workflow, replay evidence, walk-forward isolation, export length, and the public GRID license boundary.
 
 ```bash
 .venv/bin/pytest -q
 cd web
 npm run typecheck
 npm test -- --run
-npm audit --omit=dev
+npm audit
 ```
 
 To rebuild the zero-login demo from the repository root:
@@ -215,7 +221,7 @@ npm run build:pages
 ## Documentation & JetBrains Workflow
 
 - **[JUDGE.md](JUDGE.md)** · Open the featured Self-Scout matchup and follow the coach calls.
-- **[AI_SHOWCASE.md](AI_SHOWCASE.md)** · Reproduce the v1.6.0 verification loop using the shared JetBrains project.
+- **[AI_SHOWCASE.md](AI_SHOWCASE.md)** · Follow the v1.7.0 case study through the prompts, bugs and review decisions in the shared JetBrains project.
 
 - **[`docs_dev/METHODOLOGY.md`](docs_dev/METHODOLOGY.md)** — Statistical formulas, GRID caveat handling, Op+Utility sync algorithm, and walk-forward validation design.
 - **[`docs_dev/JETBRAINS_AI_WORKFLOW.md`](docs_dev/JETBRAINS_AI_WORKFLOW.md)** — **Bonus Prize (*Best AI-Powered Workflow Story*)**: how JetBrains Air, `.idea/` run configurations, and agentic verification loops built CounterCall and caught real production bugs.

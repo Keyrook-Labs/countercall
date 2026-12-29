@@ -1,12 +1,14 @@
 import React, { useEffect, useRef } from 'react';
-import { RotateCcw, Trash2 } from 'lucide-react';
+import { Circle, Crosshair, RotateCcw, Trash2, X, Zap } from 'lucide-react';
 import { SAFETY_FLOOR } from '../api';
-import type { StressTestResult, TeamMapReport } from '../types';
+import type { CounterKind, CounterRead, CounterUtility, StressTestResult, TeamMapReport } from '../types';
 import { TEMPO_LABEL, type PresetRoute } from '../presets';
 import { runningSafety, timingRead, type CrossingState, type HazardContact } from '../lib/executePlayback';
 import { ExecuteTransport, type ExecutePlayback } from './ExecuteTransport';
 import { RouteCompare } from './RouteCompare';
-import { sameRoute, type PinnedPlan, type RouteComparison } from '../lib/routeCompare';
+import { describeHazard, sameRoute, type PinnedPlan, type RouteComparison } from '../lib/routeCompare';
+import { COUNTER_LABEL, COUNTER_LIMIT, counterActive } from '../lib/sightline';
+import { ciRange } from '../format';
 
 interface Props {
   report: TeamMapReport;
@@ -34,6 +36,15 @@ interface Props {
   onCompareAlternate: () => void;
   onSwapPlans: () => void;
   onClearPlanA: () => void;
+  whiteboard?: {
+    tool: CounterKind | null;
+    onTool: (kind: CounterKind) => void;
+    suggestion: CounterUtility | null;
+    onSuggest: () => void;
+    onRemove: (index: number) => void;
+    onTiming: (index: number, start: number) => void;
+    note: string;
+  };
 }
 
 const KIND_LABEL: Record<string, string> = {
@@ -67,6 +78,20 @@ function revealTools(el: HTMLElement | null) {
   if (el && pane) pane.scrollTop = el.offsetTop - (pane.querySelector<HTMLElement>('.journey')?.offsetHeight ?? 0);
 }
 
+function counterStatus(counter: CounterRead): string {
+  const { crossingSec, zoneArrivalSec, wedgeCredit, zoneCredit } = counter;
+  if (counter.kind === 'flash') {
+    if (crossingSec === null) return 'No wedge crossing';
+    if (crossingSec < counter.startSec) return `T+${crossingSec}s crossing before flash`;
+    if (crossingSec > counter.endSec) return `T+${crossingSec}s crossing after flash`;
+    return `T+${crossingSec}s crossing in flash · ${wedgeCredit} wedge credit`;
+  }
+  if (!counter.blocksLine) return 'Smoke misses the scored sightline';
+  const arrival = crossingSec ?? zoneArrivalSec;
+  const crossing = arrival === null ? '' : `T+${arrival}s ${crossingSec === null ? 'zone arrival' : 'crossing'} ${counterActive(arrival, counter) ? 'in' : 'outside'} smoke · `;
+  return `${crossing}${wedgeCredit} wedge + ${zoneCredit} zone credit`;
+}
+
 export const ExecutePanel: React.FC<Props> = ({
   report,
   presets,
@@ -91,6 +116,7 @@ export const ExecutePanel: React.FC<Props> = ({
   onCompareAlternate,
   onSwapPlans,
   onClearPlanA,
+  whiteboard,
 }) => {
   const rows = useRef<(HTMLLIElement | null)[]>([]);
   const body = useRef<HTMLDivElement | null>(null);
@@ -182,7 +208,7 @@ export const ExecutePanel: React.FC<Props> = ({
             className="num"
             aria-label="Hit pace in seconds"
           />
-          <span className="muted">s · click the map to add points</span>
+          <span className="muted">s · {whiteboard?.tool ? 'map places counter-utility' : 'click the map to add points'}</span>
         </label>
         <span className="exec-actions">
           <button type="button" className="btn btn-quiet" disabled={!waypoints.length} onClick={() => onSetWaypoints(waypoints.slice(0, -1))}>
@@ -193,6 +219,54 @@ export const ExecutePanel: React.FC<Props> = ({
           </button>
         </span>
       </div>
+
+      {whiteboard && scored && (
+        <section className="exec-whiteboard" aria-label="Anti-Op Counter-Utility Whiteboard">
+          <div className="exec-counter-head">
+            <h3>Anti-Op Counter-Utility Whiteboard</h3>
+            <span className="num muted">{result?.mitigation?.counters.length ?? 0}/{COUNTER_LIMIT}</span>
+          </div>
+          <div className="exec-counter-tools" role="group" aria-label="Counter-utility placement">
+            <button className="btn exec-counter-suggest" type="button" onClick={whiteboard.onSuggest} disabled={!whiteboard.suggestion}
+              title={whiteboard.suggestion ? COUNTER_LABEL[whiteboard.suggestion.kind] + ' at ' + report.operatorSpots[whiteboard.suggestion.perchIndex].callout
+                : 'Requires an exposed scored aim wedge and a free slot'}>
+              <Crosshair size={13} /> Counter Top Op Wedge
+            </button>
+            {(['smoke', 'flash'] as const).map((kind) => {
+              const Icon = kind === 'smoke' ? Circle : Zap;
+              return (
+                <button className={`btn btn-quiet exec-counter-tool is-${kind}`} key={kind} type="button"
+                  aria-pressed={whiteboard.tool === kind} onClick={() => whiteboard.onTool(kind)}>
+                  <Icon size={13} /> {COUNTER_LABEL[kind]}
+                </button>
+              );
+            })}
+          </div>
+          {whiteboard.tool && <p className="exec-counter-help">Select an Op perch to toggle, or click the map to place.</p>}
+          {whiteboard.note && <p className="exec-counter-help" role="status">{whiteboard.note}</p>}
+          {result?.mitigation && (
+            <ul className="exec-counter-list">
+              {result.mitigation.counters.map((c, i) => {
+                const name = `${COUNTER_LABEL[c.kind]} at ${report.operatorSpots[c.perchIndex].callout}`;
+                return (
+                  <li className={`is-${c.kind}`} key={`${c.kind}-${c.perchIndex}`}>
+                    <span className="exec-counter-read"><b>{name}</b><small>{counterStatus(c)}</small></span>
+                    <label className="exec-counter-time num">
+                      T+<input type="number" aria-label={`Start time for ${name}`} min={0} max={95} step={0.001} value={c.startSec}
+                        onChange={(e) => {
+                          if (Number.isFinite(e.target.valueAsNumber)) whiteboard.onTiming(i, e.target.valueAsNumber);
+                        }} />–{c.endSec}s
+                    </label>
+                    <button className="btn btn-quiet exec-counter-remove" type="button" aria-label={`Remove ${name}`} onClick={() => whiteboard.onRemove(i)}>
+                      <X size={13} />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+      )}
 
       {/* Transport and arithmetic stay pinned together while the penalty rows scroll under them. */}
       <div className="exec-console" ref={consoleRef}>
@@ -215,6 +289,11 @@ export const ExecutePanel: React.FC<Props> = ({
                 <span className="muted">Safety score</span>
                 <code className="formula num">{result.penaltyFormula}</code>
               </span>
+              {result.mitigation && (
+                <span className="exec-counter-arithmetic num">
+                  Raw {result.mitigation.rawPenalty} − {result.mitigation.credit} counter credit = {result.mitigation.finalPenalty} penalty
+                </span>
+              )}
               {result.hazards.length > 0 && (
                 <span className={`penalty-terms num ${result.hazards.length >= 6 ? 'is-long' : ''}`}>
                   <span className="muted">Penalties </span>
@@ -262,6 +341,8 @@ export const ExecutePanel: React.FC<Props> = ({
                 const open = !folding || live;
                 const contact = contacts.find((c) => c.index === i);
                 const timing = contact && met ? timingRead(report, h, contact.t) : null;
+                const counter = h.counterIndex === undefined ? null : result.mitigation?.counters[h.counterIndex];
+                const wf = report.validation.operatorWalkForward;
                 return (
                   <li key={`${h.kind}-${h.callout}-${i}`} ref={(el) => void (rows.current[i] = el)} className={termClass(i)}>
                     <button
@@ -283,10 +364,22 @@ export const ExecutePanel: React.FC<Props> = ({
                         </span>
                         <span className="hazard-title">{h.title}</span>
                         {open && <span className="hazard-detail">{h.detail}</span>}
-                        {open && i < 4 && <span className="hazard-fix">{h.counterAction}</span>}
+                        {open && i < 4 && h.penalty > 0 && <span className="hazard-fix">{h.counterAction}</span>}
+                        {counter && h.rawPenalty !== undefined && (
+                          <span className="hazard-counter num">
+                            {COUNTER_LABEL[counter.kind]} · {h.rawPenalty} − {h.rawPenalty - h.penalty} = {h.penalty}
+                          </span>
+                        )}
+                        {open && counter && (
+                          <span className="hazard-detail">
+                            {h.kind === 'OPERATOR_ZONE' && `${describeHazard(report, h).evidence} · `}
+                            {wf.evaluatedSeries ? `Op perch walk-forward top-2 ${wf.top2Hits}/${wf.evaluatedSeries} (Wilson 95% CI ${ciRange(wf.top2Wilson)})`
+                              : 'Op perch walk-forward requires more series'}
+                          </span>
+                        )}
                         {open && timing && <span className={`hazard-timing ${timing.inWindow ? 'is-in' : ''}`}>{timing.text}</span>}
                       </span>
-                      <span className="hazard-pen num">−{h.penalty}</span>
+                      <span className="hazard-pen num">{h.penalty > 0 ? `−${h.penalty}` : 0}</span>
                     </button>
                   </li>
                 );

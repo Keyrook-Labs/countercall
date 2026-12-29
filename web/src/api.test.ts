@@ -17,6 +17,8 @@ import { buildPresetRoutes } from './presets';
 import { pickDefaultTeams } from './selection';
 import syntheticBundle from './data/synthetic-bundle.json';
 import goldenStress from '../../tests/golden_stress_test.json';
+import goldenCounter from '../../tests/golden_counter_utility.json';
+import type { CounterUtility } from './types';
 import type { TeamItem, TeamMapReport, TimeoutBucket, WilsonCI } from './types';
 
 const BUNDLE = syntheticBundle as unknown as SyntheticBundle;
@@ -277,6 +279,21 @@ describe('evaluateExecutePlanClient (integer parity with engine)', () => {
       expect(res.hazards.map((h) => h.segmentIndex)).toEqual(c.expected.segmentIndices);
       // Every field, string for string, is the result tests/test_engine.py holds Python to.
       expect(res).toStrictEqual(c.result);
+    }
+  });
+
+  it.each(goldenCounter.cases)('matches every Python counter-utility field for $name', (c) => {
+    const report = goldenCounter.reports[c.report as keyof typeof goldenCounter.reports] as unknown as TeamMapReport;
+    const route = goldenCounter.waypointsUv as [number, number][];
+    const result = evaluateExecutePlanClient(report, route, c.executePaceSec, c.counters as CounterUtility[]);
+    expect(result).toStrictEqual(c.result);
+    if (result.mitigation) {
+      const m = result.mitigation;
+      expect(m.credit).toBe(m.counters.reduce((sum, read) => sum + read.wedgeCredit + read.zoneCredit, 0));
+      expect(m.rawPenalty - m.credit).toBe(m.finalPenalty);
+      expect(result.hazards.map((h) => h.title)).toEqual(
+        evaluateExecutePlanClient(report, route, c.executePaceSec).hazards.map((h) => h.title)
+      );
     }
   });
 

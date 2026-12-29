@@ -1,6 +1,6 @@
 [project]
 name = "countercall"
-version = "1.6.0"
+version = "1.7.0"
 description = "VALORANT Operator Profiler, Utility-to-Op Sync, and 10-Second Counter-Strat Engine for Cloud9 Coaches"
 requires-python = ">=3.11"
 

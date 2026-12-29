@@ -1965,7 +1965,8 @@ def compute_sync_anchor_mix(db_path: str) -> dict:
 
 def _js_round(x: float) -> int:
     """JavaScript's Math.round (halves round up) for the non-negative values the evaluator prints."""
-    return math.floor(x + 0.5)
+    lower = math.floor(x)
+    return lower + (x - lower >= 0.5)
 
 
 def _js_fixed(x: float, places: int) -> str:
@@ -2028,10 +2029,14 @@ def _route_arrival_sec(
 ) -> float:
     """Linear arrival time along the polyline at (seg_index, seg_t), in seconds."""
     lengths = [_length(b[0] - a[0], b[1] - a[1]) for a, b in zip(poly, poly[1:])]
-    total = sum(lengths)
+    # Match JavaScript's left-to-right additions (Python's sum may compensate floats).
+    total = before = 0.0
+    for i, length in enumerate(lengths):
+        total += length
+        if i < seg_index:
+            before += length
     if total <= 1e-9:
         return execute_pace_sec
-    before = sum(lengths[:seg_index])
     along = before + max(0.0, min(1.0, seg_t)) * (lengths[seg_index] if seg_index < len(lengths) else 0.0)
     return execute_pace_sec * (along / total)
 
@@ -2060,6 +2065,9 @@ SAFETY_FLOOR = 5
 OP_ZONE_RADIUS_UV = 0.145
 #: Aim wedges extend 1.25× the recorded 1500 cm direction vector (web/src/lib/sightline.ts).
 SIGHTLINE_REACH = 1.25
+SMOKE_RADIUS_UV = 0.042
+COUNTER_LIMIT = 2
+_COUNTER_DURATION = {"smoke": 12, "flash": 2}
 _WEDGE_EPS = 1e-9
 _EXECUTE_HONESTY_NOTE = (
     "Heuristic exposure against historical Operator perches and recorded aim wedges, placeable setups, and "
@@ -2085,7 +2093,10 @@ def _wedge_entry(poly: Sequence[tuple[float, float]], spot: dict) -> Optional[tu
         return None
     hx, hy = du / norm, dv / norm
     half = (line["halfAngleDeg"] * math.pi) / 180
-    c, sn = math.cos(half), math.sin(half)
+    # Same fixed-order small-angle series as sightline.ts for wedges up to 20°.
+    h2 = half * half
+    c = 1 + h2 * (-1 / 2 + h2 * (1 / 24 + h2 * (-1 / 720 + h2 * (1 / 40320 + h2 * (-1 / 3628800 + h2 / 479001600)))))
+    sn = half * (1 + h2 * (-1 / 6 + h2 * (1 / 120 + h2 * (-1 / 5040 + h2 * (1 / 362880 + h2 * (-1 / 39916800 + h2 / 6227020800))))))
     # Edge directions (heading turned by ∓half), then their inward normals.
     lx, ly = hx * c + hy * sn, hy * c - hx * sn
     rx, ry = hx * c - hy * sn, hy * c + hx * sn
@@ -2164,17 +2175,88 @@ def _sightline_hazard(
     }
 
 
-def safety_formula(total_penalty: int) -> str:
+def _validate_counters(counters: Sequence[dict], perch_count: int) -> None:
+    if len(counters) > COUNTER_LIMIT:
+        raise ValueError("Provide at most 2 counter-utility placements.")
+    keys = set()
+    for counter in counters:
+        kind, index = counter.get("kind"), counter.get("perchIndex")
+        u, v, start = (counter.get(key) for key in ("u", "v", "startSec"))
+        if (kind not in ("smoke", "flash") or type(index) is not int or not 0 <= index < perch_count
+            or not all(type(n) in (int, float) and 0 <= n <= limit for n, limit in ((u, 1), (v, 1), (start, 95)))):
+            raise ValueError("Invalid counter-utility placement.")
+        key = kind, index
+        if key in keys:
+            raise ValueError("Place each counter kind at most once per perch.")
+        keys.add(key)
+
+
+def _counter_time(seconds: float) -> float:
+    return _js_round(seconds * 1000) / 1000
+
+
+def _route_contact(poly: Sequence[tuple[float, float]], contact: tuple[int, float], pace: float):
+    segment, t = contact
+    ax, ay = poly[segment]
+    bx, by = poly[segment + 1]
+    return (ax + (bx - ax) * t, ay + (by - ay) * t), _route_arrival_sec(poly, segment, t, pace)
+
+
+def _smoke_blocks_line(origin: tuple[float, float], crossing: tuple[float, float], smoke: tuple[float, float]) -> bool:
+    """Mirror sightline.ts:smokeBlocksLine, including tangent and endpoint handling."""
+    dx, dy = crossing[0] - origin[0], crossing[1] - origin[1]
+    length2 = dx * dx + dy * dy
+    if length2 <= 1e-12:
+        return False
+    sx, sy = smoke[0] - origin[0], smoke[1] - origin[1]
+    t = (sx * dx + sy * dy) / length2
+    ex, ey = sx - t * dx, sy - t * dy
+    return 0 < t < 1 and ex * ex + ey * ey <= SMOKE_RADIUS_UV * SMOKE_RADIUS_UV + 1e-12
+
+
+def _read_counter(counter: dict, origin: tuple[float, float], crossing, zone) -> dict:
+    start = _counter_time(counter["startSec"])
+    line = crossing or zone
+    return {
+        **counter,
+        "startSec": start,
+        "endSec": _counter_time(start + _COUNTER_DURATION[counter["kind"]]),
+        "crossingSec": _counter_time(crossing[1]) if crossing else None,
+        "zoneArrivalSec": _counter_time(zone[1]) if zone else None,
+        "blocksLine": bool(counter["kind"] == "smoke" and line and _smoke_blocks_line(origin, line[0], (counter["u"], counter["v"]))),
+        "wedgeCredit": 0,
+        "zoneCredit": 0,
+    }
+
+
+def _apply_counter(hazard: dict, smoke: Optional[int], flash: Optional[int], reads: dict[int, dict]) -> None:
+    wedge = hazard["kind"] == "OP_SIGHTLINE"
+    for i in (smoke, flash):
+        if i is None:
+            continue
+        read = reads[i]
+        arrival = read["crossingSec" if wedge else "zoneArrivalSec"]
+        if arrival is None or not read["startSec"] <= arrival <= read["endSec"]:
+            continue
+        is_smoke = read["kind"] == "smoke"
+        if (is_smoke and read["blocksLine"]) or (not is_smoke and wedge):
+            raw = hazard["penalty"]
+            hazard.update(rawPenalty=raw, penalty=0 if is_smoke and wedge else raw / 2, counterIndex=i)
+            return
+
+
+def safety_formula(total_penalty: float) -> str:
     """The route score as hand-checkable arithmetic (mirrors web/src/api.ts:safetyFormula)."""
     if 100 - total_penalty < SAFETY_FLOOR:
-        return f"max({SAFETY_FLOOR}, 100 − {total_penalty}) = {SAFETY_FLOOR} (floor {SAFETY_FLOOR})"
-    return f"100 − {total_penalty} = {100 - total_penalty}"
+        return f"max({SAFETY_FLOOR}, 100 − {_js_number(total_penalty)}) = {SAFETY_FLOOR} (floor {SAFETY_FLOOR})"
+    return f"100 − {_js_number(total_penalty)} = {_js_number(100 - total_penalty)}"
 
 
 def evaluate_execute_plan(
     report: dict,
     waypoints_uv: Sequence[tuple[float, float]],
     execute_pace_sec: float = 18.0,
+    counter_utilities: Sequence[dict] = (),
 ) -> dict:
     """Stress-test a planned execute polyline (in normalized UV [0..1]) against an opponent's
     historical Operator anchors and aim wedges, Op+Utility sync tells, placeable traps, and opening cast rays.
@@ -2184,6 +2266,8 @@ def evaluate_execute_plan(
     pts = [(float(u), float(v)) for u, v in waypoints_uv]
     if len(pts) < 2:
         raise ValueError("Provide at least 2 waypoints (u, v) to evaluate an execute route.")
+    spots = report.get("operatorSpots", [])
+    _validate_counters(counter_utilities, len(spots))
 
     if report.get("sample", {}).get("roundsCount", 0) < 3:
         return {
@@ -2202,11 +2286,22 @@ def evaluate_execute_plan(
         }
 
     hazards: list[dict] = []
+    reads: dict[int, dict] = {}
 
     # 1. Operator perches: passing close to one, and walking into its recorded aim, are scored separately
-    for idx, op in enumerate(report.get("operatorSpots", []), 1):
+    for idx, op in enumerate(spots, 1):
         dist, segment_index, seg_t = _closest_route_segment_t(op["u"], op["v"], pts)
         perch_arrival_t = _route_arrival_sec(pts, segment_index, seg_t, execute_pace_sec)
+        entry = _wedge_entry(pts, op)
+        perch_counters = [(i, counter) for i, counter in enumerate(counter_utilities) if counter["perchIndex"] == idx - 1]
+        counter_ids = {}
+        if perch_counters:
+            crossing = _route_contact(pts, entry, execute_pace_sec) if entry else None
+            zone = _route_contact(pts, (segment_index, seg_t), execute_pace_sec) if dist <= OP_ZONE_RADIUS_UV else None
+            for i, counter in perch_counters:
+                reads[i] = _read_counter(counter, (op["u"], op["v"]), crossing, zone)
+                counter_ids[counter["kind"]] = i
+        before = len(hazards)
         time_overlap = abs(op["medianT"] - perch_arrival_t) <= 18.0 or perch_arrival_t <= op["p75T"] + 5.0
         if dist <= OP_ZONE_RADIUS_UV:
             sev = "CRITICAL" if (dist <= 0.095 and op["count"] >= 3) else "HIGH"
@@ -2233,11 +2328,13 @@ def evaluate_execute_plan(
                     "penalty": pen,
                 }
             )
-        entry = _wedge_entry(pts, op)
         if entry:
             wedge_arrival_t = _route_arrival_sec(pts, entry[0], entry[1], execute_pace_sec)
             wedge_overlap = abs(op["medianT"] - wedge_arrival_t) <= 18.0 or wedge_arrival_t <= op["p75T"] + 5.0
             hazards.append(_sightline_hazard(idx, op, entry, dist, wedge_overlap, wedge_arrival_t, execute_pace_sec))
+        if counter_ids:
+            for hazard in hazards[before:]:
+                _apply_counter(hazard, counter_ids.get("smoke"), counter_ids.get("flash"), reads)
 
     # 2. Op-Synced Teammate Utility tells aiming into or originating on the corridor
     for ps in report.get("pairedUtilitySyncs", []):
@@ -2312,11 +2409,16 @@ def evaluate_execute_plan(
                 }
             )
 
-    hazards.sort(key=lambda h: (-h["penalty"], h["distanceUv"], h["callout"], h["title"]))
+    hazards.sort(key=lambda h: (-h.get("rawPenalty", h["penalty"]), h["distanceUv"], h["callout"], h["title"]))
     total_hazards = len(hazards)
     hazards = hazards[:8]
 
     total_penalty = sum(h["penalty"] for h in hazards)
+    raw_penalty = sum(h.get("rawPenalty", h["penalty"]) for h in hazards)
+    for hazard in hazards:
+        if "counterIndex" in hazard:
+            key = "wedgeCredit" if hazard["kind"] == "OP_SIGHTLINE" else "zoneCredit"
+            reads[hazard["counterIndex"]][key] = hazard["rawPenalty"] - hazard["penalty"]
     safety_score = max(SAFETY_FLOOR, min(100, 100 - total_penalty))
     if safety_score >= 75:
         verdict = "GREEN_LOW_EXPOSURE"
@@ -2339,6 +2441,12 @@ def evaluate_execute_plan(
         "totalHazardsFound": total_hazards,
         "penaltyFormula": safety_formula(total_penalty),
         "hazards": hazards,
-        "preClearChecklist": [h["counterAction"] for h in hazards[:4]],
+        "preClearChecklist": [h["counterAction"] for h in hazards if h["penalty"] > 0][:4],
         "honestyNote": _EXECUTE_HONESTY_NOTE,
+        **({"mitigation": {
+            "rawPenalty": raw_penalty,
+            "credit": raw_penalty - total_penalty,
+            "finalPenalty": total_penalty,
+            "counters": [reads[i] for i in range(len(reads))],
+        }} if reads else {}),
     }

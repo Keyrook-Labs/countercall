@@ -36,7 +36,9 @@ import { TacticalMap, type MapLayer, type MapSim } from './components/TacticalMa
 import { TimeoutPanel } from './components/TimeoutPanel';
 import { useTimeoutClock } from './components/TimeoutClock';
 import { callRecord, calledIn, clearCalled, toggleCalled, type CalloutLog } from './lib/calloutLog';
+import { placeOnMap, planCounter, suggestCounter } from './lib/counterWhiteboard';
 import { crossingState, hazardContacts, pointAt, progressAt } from './lib/executePlayback';
+import { COUNTER_LIMIT, counterTime, type Pt } from './lib/sightline';
 import { replayTimeline, seekTime } from './lib/replayEvents';
 import {
   compareRoutes,
@@ -55,6 +57,8 @@ import { buildCadence } from './lib/timeoutCadence';
 import type { TimeoutPhaseKey } from './lib/timeoutClock';
 import { buildViewLink, buildViewPath, parseViewSearch, resolveKnown, type ViewState } from './lib/urlState';
 import type {
+  CounterKind,
+  CounterUtility,
   LeagueBenchmark,
   MapPoolResponse,
   MatchupReport,
@@ -156,6 +160,9 @@ export function App() {
 
   const [waypoints, setWaypoints] = useState<Waypoints>([]);
   const [pace, setPace] = useState(DEFAULT_PACE);
+  const [counters, setCounters] = useState<CounterUtility[]>([]);
+  const [counterTool, setCounterTool] = useState<CounterKind | null>(null);
+  const [counterNote, setCounterNote] = useState('');
   const [liveStress, setLiveStress] = useState<{ key: string; result: StressTestResult } | null>(null);
   const [pinnedPlan, setPinnedPlan] = useState<PinnedPlan | null>(null);
   const [calloutLog, setCalloutLog] = useState<CalloutLog>({});
@@ -285,6 +292,9 @@ export function App() {
     setWaypoints([]);
     setPace(DEFAULT_PACE);
     setPinnedPlan(null);
+    setCounters([]);
+    setCounterTool(null);
+    setCounterNote('');
     seededRef.current = '';
   }, [currentKey]);
 
@@ -297,17 +307,17 @@ export function App() {
     setWaypoints((presets.find((p) => p.tempo === 'default') ?? presets[0]).waypoints);
   }, [mode, report, presets, waypoints.length, currentKey]);
 
-  const stressKey = report && waypoints.length >= 2 ? `${currentKey}|${pace}|${JSON.stringify(waypoints)}` : '';
+  const stressKey = report && waypoints.length >= 2 ? `${currentKey}|${pace}|${JSON.stringify([waypoints, counters])}` : '';
   const clientStress = useMemo(
-    () => (report && waypoints.length >= 2 ? evaluateExecutePlanClient(report, waypoints, pace) : null),
-    [report, waypoints, pace]
+    () => (report && waypoints.length >= 2 ? evaluateExecutePlanClient(report, waypoints, pace, counters) : null),
+    [report, waypoints, pace, counters]
   );
   useEffect(() => {
     if (!stressKey || !report || mode !== 'execute' || isStaticDemoActive()) return;
     const ctrl = new AbortController();
     const key = stressKey;
     const timer = window.setTimeout(() => {
-      runStressTest(report, waypoints, pace, ctrl.signal)
+      runStressTest(report, waypoints, pace, ctrl.signal, counters)
         .then((result) => {
           if (!ctrl.signal.aborted) setLiveStress({ key, result });
         })
@@ -328,14 +338,17 @@ export function App() {
   // another team, map or side even on the render before it is cleared.
   const planA = scopedPlan(pinnedPlan, currentKey);
   const planB = useMemo<RoutePlan | null>(
-    () => (waypoints.length >= 2 ? { label: routeLabel(presets, waypoints), waypoints, pace } : null),
-    [presets, waypoints, pace]
+    () => (waypoints.length >= 2 ? { label: routeLabel(presets, waypoints), waypoints, pace, counters } : null),
+    [presets, waypoints, pace, counters]
   );
   const comparison = useMemo(() => (report && planA && planB ? compareRoutes(report, planA, planB) : null), [report, planA, planB]);
   const alternate = nextAlternate(presets, waypoints, planA?.waypoints ?? null);
-  const applyPreset = (p: Pick<RoutePlan, 'waypoints' | 'pace'>) => {
+  const applyPreset = (p: Pick<RoutePlan, 'waypoints' | 'pace' | 'counters'>) => {
     setWaypoints(p.waypoints);
     setPace(p.pace);
+    setCounters(p.counters ?? []);
+    setCounterTool(null);
+    setCounterNote('');
     setFocusCallout(null);
   };
   const pinPlanA = () => {
@@ -357,12 +370,52 @@ export function App() {
   const swapPlans = () => {
     if (!planA || !planB) return;
     setPinnedPlan({ ...planB, scope: currentKey });
-    setWaypoints(planA.waypoints);
-    setPace(planA.pace);
-    setFocusCallout(null);
+    applyPreset(planA);
   };
 
-  const sim = useExecutePlayback(pace, `${currentKey}|${pace}|${JSON.stringify(waypoints)}`);
+  const suggestion = useMemo(() => mode === 'execute' && report && clientStress
+    ? suggestCounter(report, waypoints, pace, counters, clientStress) : null, [mode, report, clientStress, waypoints, pace, counters]);
+  const removeCounter = (index: number) => {
+    setCounters((current) => current.filter((_, i) => index !== i));
+    setCounterNote('');
+  };
+  const putCounter = (placement: CounterUtility | null) => {
+    if (!placement) {
+      setCounterNote('This route has no eligible crossing for that counter.');
+      return;
+    }
+    const existing = counters.findIndex((c) => c.kind === placement.kind && c.perchIndex === placement.perchIndex);
+    if (existing < 0 && counters.length >= COUNTER_LIMIT) {
+      setCounterNote('Both slots are in use. Remove a counter to place another.');
+      return;
+    }
+    setCounters(existing < 0 ? [...counters, placement] : counters.map((c, i) => i === existing ? placement : c));
+    setCounterNote('');
+  };
+  const togglePerchCounter = (perch: number) => {
+    if (!counterTool || !report || !planB) return;
+    const existing = counters.findIndex((c) => c.kind === counterTool && c.perchIndex === perch);
+    if (existing >= 0) removeCounter(existing);
+    else putCounter(planCounter(report, waypoints, pace, counterTool, perch));
+  };
+  const clickMap = (u: number, v: number) => {
+    if (counterTool && report && planB) putCounter(placeOnMap(report, waypoints, pace, counterTool, [u, v]));
+    else setWaypoints((w) => w.length >= 8 ? w : [...w, [u, v]]);
+  };
+  const selectCounterTool = (kind: CounterKind) => {
+    setCounterTool((current) => current === kind ? null : kind);
+    setCounterNote('');
+  };
+  const editRoute = (route: Pt[]) => {
+    setWaypoints(route);
+    if (route.length < 2) {
+      setCounterTool(null);
+      setCounterNote('');
+    }
+    if (!route.length) setCounters([]);
+  };
+
+  const sim = useExecutePlayback(pace, stressKey);
   const contacts = useMemo(
     () => (report && stressResult ? hazardContacts(waypoints, stressResult.hazards, report, pace) : []),
     [report, stressResult, waypoints, pace]
@@ -829,11 +882,15 @@ export function App() {
               executeMode={mode === 'execute'}
               waypoints={waypoints}
               hazards={stressResult?.hazards ?? []}
-              onAddWaypoint={(u, v) => setWaypoints((w) => (w.length >= 8 ? w : [...w, [u, v]]))}
+              onAddWaypoint={clickMap}
               onMoveWaypoint={(i, u, v) => setWaypoints((w) => w.map((p, j) => (j === i ? [u, v] : p)))}
-              onDeleteWaypoint={(i) => setWaypoints((w) => w.filter((_, j) => j !== i))}
+              onDeleteWaypoint={(i) => editRoute(waypoints.filter((_, j) => j !== i))}
               sim={mapSim}
               ghostRoute={planA?.waypoints ?? null}
+              counterTool={mode === 'execute' ? counterTool : null}
+              counters={mode === 'execute' ? stressResult?.mitigation?.counters : undefined}
+              onTogglePerchCounter={togglePerchCounter}
+              onRemoveCounter={removeCounter}
             />
           ) : (
             <div className="map-empty">
@@ -956,7 +1013,7 @@ export function App() {
                   previews={previews}
                   onApplyPreset={applyPreset}
                   waypoints={waypoints}
-                  onSetWaypoints={setWaypoints}
+                  onSetWaypoints={editRoute}
                   pace={pace}
                   onPace={setPace}
                   result={stressResult}
@@ -974,6 +1031,16 @@ export function App() {
                   onCompareAlternate={compareAlternate}
                   onSwapPlans={swapPlans}
                   onClearPlanA={() => setPinnedPlan(null)}
+                  whiteboard={{
+                    tool: counterTool,
+                    onTool: selectCounterTool,
+                    suggestion,
+                    onSuggest: () => { if (suggestion) putCounter(suggestion); },
+                    onRemove: removeCounter,
+                    onTiming: (index, value) => setCounters((current) => current.map((c, i) =>
+                      i === index ? { ...c, startSec: counterTime(Math.max(0, Math.min(95, value))) } : c)),
+                    note: counterNote,
+                  }}
                 />
               )}
             </>

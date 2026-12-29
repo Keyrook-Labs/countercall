@@ -626,6 +626,44 @@ def test_golden_stress_test():
         assert result == case["result"]
 
 
+COUNTER_GOLDEN = json.loads(pathlib.Path(__file__).with_name("golden_counter_utility.json").read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("case", COUNTER_GOLDEN["cases"], ids=lambda case: case["name"])
+def test_golden_counter_utility(case):
+    report = COUNTER_GOLDEN["reports"][case["report"]]
+    route = COUNTER_GOLDEN["waypointsUv"]
+    pace = case["executePaceSec"]
+    result = evaluate_execute_plan(report, route, pace, case["counters"])
+    assert result == case["result"]
+    if "mitigation" in result:
+        m = result["mitigation"]
+        assert m["credit"] == sum(c["wedgeCredit"] + c["zoneCredit"] for c in m["counters"])
+        assert m["rawPenalty"] - m["credit"] == m["finalPenalty"] == sum(h["penalty"] for h in result["hazards"])
+        assert [h["title"] for h in result["hazards"]] == [
+            h["title"] for h in evaluate_execute_plan(report, route, pace)["hazards"]
+        ]
+
+
+def test_stress_api_scores_counters_and_enforces_two_slots(monkeypatch):
+    import engine.api as api
+
+    case = COUNTER_GOLDEN["cases"][0]
+    monkeypatch.setattr(api, "build_team_map_report", lambda *args, **kwargs: COUNTER_GOLDEN["reports"][case["report"]])
+    client = TestClient(api.app)
+    payload = {
+        "team_id": "SYN-TEST", "map": "haven", "execute_pace_sec": case["executePaceSec"],
+        "waypoints_uv": COUNTER_GOLDEN["waypointsUv"], "counter_utilities": case["counters"],
+    }
+    response = client.post("/api/stress-test", json=payload)
+    assert response.status_code == 200
+    assert response.json() == case["result"]
+    assert client.post("/api/stress-test", json={**payload, "counter_utilities": case["counters"] * 3}).status_code == 422
+    assert client.post("/api/stress-test", json={**payload, "counter_utilities": case["counters"] * 2}).status_code == 400
+    invalid_perch = {**case["counters"][0], "perchIndex": 42}
+    assert client.post("/api/stress-test", json={**payload, "counter_utilities": [invalid_perch]}).status_code == 400
+
+
 def test_penalty_formula_is_true_arithmetic_on_both_sides_of_the_floor():
     assert safety_formula(0) == "100 − 0 = 100"
     assert safety_formula(42) == "100 − 42 = 58"
@@ -749,7 +787,7 @@ def test_map_pool_api_no_store_and_loopback_cors(syn_db, monkeypatch):
         response = client.get("/api/map-pool", params=bad_params)
         assert response.status_code == 404
         assert response.headers["cache-control"] == "no-store"
-    assert client.get("/openapi.json").json()["info"]["version"] == "1.5.0"
+    assert client.get("/openapi.json").json()["info"]["version"] == "1.7.0"
 
 
 @pytest.mark.parametrize("coordinate", ["NaN", "Infinity", "-Infinity", -0.01, 1.01])

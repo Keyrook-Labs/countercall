@@ -1,4 +1,6 @@
 import type {
+  CounterRead,
+  CounterUtility,
   ExecuteHazard,
   LeagueBenchmark,
   MapMetaRow,
@@ -15,7 +17,7 @@ import type {
   TeamMapReport,
 } from './types';
 import { titleCase, wilson } from './format';
-import { wedgeEntry } from './lib/sightline';
+import { counterPenalty, readCounter, validateCounters, wedgeEntry, type OpCounterContact } from './lib/sightline';
 import syntheticBundleRaw from './data/synthetic-bundle.json';
 
 export interface SyntheticBundle {
@@ -438,6 +440,22 @@ function routeArrivalSec(poly: Pt[], segIndex: number, segT: number, executePace
   return executePaceSec * (along / total);
 }
 
+function routeContact(pts: Pt[], segment: number, t: number, pace: number): OpCounterContact {
+  const [ax, ay] = pts[segment];
+  const [bx, by] = pts[segment + 1];
+  return { point: [ax + (bx - ax) * t, ay + (by - ay) * t], sec: routeArrivalSec(pts, segment, t, pace) };
+}
+
+/** Exact first wedge crossing and closest approach used by the scorer and the whiteboard. */
+export function opCounterContacts(pts: Pt[], op: OperatorSpot, pace: number) {
+  const { dist, index, t } = closestSegmentT(op.u, op.v, pts);
+  const entry = wedgeEntry(pts, op);
+  return {
+    crossing: entry ? routeContact(pts, entry.segment, entry.t, pace) : null,
+    zone: dist <= OP_ZONE_RADIUS_UV ? routeContact(pts, index, t, pace) : null,
+  };
+}
+
 function rayHitsPolyline(ox: number, oy: number, du: number, dv: number, poly: Pt[], hitTolUv: number): boolean {
   if (Math.abs(du) + Math.abs(dv) < 1e-5) return false;
   for (const step of [0.25, 0.5, 0.75, 1.0, 1.25]) {
@@ -510,11 +528,17 @@ function sightlineHazard(
 }
 
 /** Every hazard the route meets, strongest first, including those past the scoring cap. */
-export function collectRouteHazards(report: TeamMapReport, pts: Pt[], executePaceSec: number): ExecuteHazard[] {
+export function collectRouteHazards(report: TeamMapReport, pts: Pt[], executePaceSec: number, counters: CounterRead[] = []): ExecuteHazard[] {
   const all: ExecuteHazard[] = [];
 
   // Operator perches: passing close to one, and walking into its recorded aim, are scored separately.
   report.operatorSpots.forEach((op, i) => {
+    const smoke = counters.find((c) => c.perchIndex === i && c.kind === 'smoke');
+    const flash = counters.find((c) => c.perchIndex === i && c.kind === 'flash');
+    const add = (h: ExecuteHazard) => {
+      const { counter, penalty } = counterPenalty(h.penalty, h.kind === 'OP_SIGHTLINE', smoke, flash);
+      all.push(counter ? { ...h, rawPenalty: h.penalty, penalty, counterIndex: counters.indexOf(counter) } : h);
+    };
     const { dist, index, t } = closestSegmentT(op.u, op.v, pts);
     const perchArrivalT = routeArrivalSec(pts, index, t, executePaceSec);
     const timeOverlap = Math.abs(op.medianT - perchArrivalT) <= 18 || perchArrivalT <= op.p75T + 5;
@@ -522,7 +546,7 @@ export function collectRouteHazards(report: TeamMapReport, pts: Pt[], executePac
       const critical = dist <= 0.095 && op.count >= 3;
       const base = critical ? 24 : 15;
       const penalty = timeOverlap ? base : Math.floor((base * 7) / 10);
-      all.push({
+      add({
         kind: 'OPERATOR_ZONE',
         severity: critical ? 'CRITICAL' : 'HIGH',
         callout: op.callout,
@@ -540,7 +564,7 @@ export function collectRouteHazards(report: TeamMapReport, pts: Pt[], executePac
     if (entry && op.sightline) {
       const wedgeArrivalT = routeArrivalSec(pts, entry.segment, entry.t, executePaceSec);
       const wedgeOverlap = Math.abs(op.medianT - wedgeArrivalT) <= 18 || wedgeArrivalT <= op.p75T + 5;
-      all.push(sightlineHazard(i + 1, op, op.sightline, entry.segment, dist, wedgeOverlap, wedgeArrivalT, executePaceSec));
+      add(sightlineHazard(i + 1, op, op.sightline, entry.segment, dist, wedgeOverlap, wedgeArrivalT, executePaceSec));
     }
   });
 
@@ -604,15 +628,19 @@ export function collectRouteHazards(report: TeamMapReport, pts: Pt[], executePac
 
   return all.sort(
     (a, b) =>
-      b.penalty - a.penalty || a.distanceUv - b.distanceUv || cmpStr(a.callout, b.callout) || cmpStr(a.title, b.title)
+      (b.rawPenalty ?? b.penalty) - (a.rawPenalty ?? a.penalty) ||
+      a.distanceUv - b.distanceUv || cmpStr(a.callout, b.callout) || cmpStr(a.title, b.title)
   );
 }
 
-export function evaluateExecutePlanClient(report: TeamMapReport, waypointsUv: Pt[], executePaceSec = 18): StressTestResult {
+export function evaluateExecutePlanClient(
+  report: TeamMapReport, waypointsUv: Pt[], executePaceSec = 18, counters: CounterUtility[] = [],
+): StressTestResult {
   if (waypointsUv.length < 2) {
     throw new Error('Provide at least 2 waypoints (u, v) to evaluate an execute route.');
   }
   const pts: Pt[] = waypointsUv.map(([u, v]) => [Number(u), Number(v)]);
+  validateCounters(counters, report.operatorSpots.length);
 
   if (report.sample.roundsCount < 3) {
     return {
@@ -631,9 +659,19 @@ export function evaluateExecutePlanClient(report: TeamMapReport, waypointsUv: Pt
     };
   }
 
-  const all = collectRouteHazards(report, pts, executePaceSec);
+  const reads = counters.map((counter) => {
+    const op = report.operatorSpots[counter.perchIndex];
+    const { crossing, zone } = opCounterContacts(pts, op, executePaceSec);
+    return readCounter(counter, [op.u, op.v], crossing, zone);
+  });
+  const all = collectRouteHazards(report, pts, executePaceSec, reads);
   const top = all.slice(0, MAX_SCORED_HAZARDS);
   const sum = top.reduce((s, h) => s + h.penalty, 0);
+  const raw = top.reduce((s, h) => s + (h.rawPenalty ?? h.penalty), 0);
+  for (const h of top) {
+    if (h.counterIndex === undefined || h.rawPenalty === undefined) continue;
+    reads[h.counterIndex][h.kind === 'OP_SIGHTLINE' ? 'wedgeCredit' : 'zoneCredit'] = h.rawPenalty - h.penalty;
+  }
   const score = Math.max(SAFETY_FLOOR, Math.min(100, 100 - sum));
 
   let verdict: StressTestResult['verdict'] = 'RED_HIGH_EXPOSURE';
@@ -656,9 +694,10 @@ export function evaluateExecutePlanClient(report: TeamMapReport, waypointsUv: Pt
     hazardsCount: top.length,
     totalHazardsFound: all.length,
     hazards: top,
-    preClearChecklist: top.slice(0, 4).map((h) => h.counterAction),
+    preClearChecklist: top.filter((h) => h.penalty > 0).slice(0, 4).map((h) => h.counterAction),
     penaltyFormula: safetyFormula(sum),
     honestyNote: EXECUTE_HONESTY_NOTE,
+    ...(reads.length ? { mitigation: { rawPenalty: raw, credit: raw - sum, finalPenalty: sum, counters: reads } } : {}),
   };
 }
 
@@ -679,7 +718,8 @@ export async function runStressTest(
   report: TeamMapReport,
   waypointsUv: Pt[],
   executePaceSec = 18,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  counters: CounterUtility[] = [],
 ): Promise<StressTestResult> {
   if (backendMode === 'live') {
     try {
@@ -693,16 +733,17 @@ export async function runStressTest(
           side: report.side,
           execute_pace_sec: executePaceSec,
           waypoints_uv: waypointsUv,
+          counter_utilities: counters,
         }),
       });
       const ct = res.headers.get('content-type') || '';
       if (res.ok && ct.includes('application/json')) {
         const data = await res.json();
-        if (isV03StressResult(data)) return data;
+        if (isV03StressResult(data) && (!counters.length || data.mitigation || data.verdict === 'INSUFFICIENT_DATA')) return data;
       }
     } catch (err) {
       if (signal?.aborted || isAbortError(err)) throw err;
     }
   }
-  return evaluateExecutePlanClient(report, waypointsUv, executePaceSec);
+  return evaluateExecutePlanClient(report, waypointsUv, executePaceSec, counters);
 }

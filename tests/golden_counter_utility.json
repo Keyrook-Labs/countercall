@@ -1,0 +1,1693 @@
+{
+  "reports": {
+    "normal": {
+      "sample": {
+        "roundsCount": 12
+      },
+      "operatorSpots": [
+        {
+          "u": 0.25,
+          "v": 0.5,
+          "count": 4,
+          "seriesCount": 2,
+          "medianT": 12,
+          "p25T": 10,
+          "p75T": 14,
+          "callout": "Near Box",
+          "sightline": {
+            "du": 0.2,
+            "dv": 0,
+            "halfAngleDeg": 10,
+            "n": 3,
+            "total": 4,
+            "kills": 2,
+            "casts": 1,
+            "seriesCount": 2
+          }
+        },
+        {
+          "u": 0.65,
+          "v": 0.5,
+          "count": 3,
+          "seriesCount": 2,
+          "medianT": 4,
+          "p25T": 2,
+          "p75T": 5,
+          "callout": "Far Box",
+          "sightline": {
+            "du": -0.24,
+            "dv": 0,
+            "halfAngleDeg": 10,
+            "n": 3,
+            "total": 4,
+            "kills": 2,
+            "casts": 1,
+            "seriesCount": 2
+          }
+        }
+      ],
+      "pairedUtilitySyncs": [],
+      "utilitySpots": []
+    },
+    "crowded": {
+      "sample": {
+        "roundsCount": 12
+      },
+      "operatorSpots": [
+        {
+          "u": 0.25,
+          "v": 0.5,
+          "count": 4,
+          "seriesCount": 2,
+          "medianT": 12,
+          "p25T": 10,
+          "p75T": 14,
+          "callout": "Near Box",
+          "sightline": {
+            "du": 0.2,
+            "dv": 0,
+            "halfAngleDeg": 10,
+            "n": 3,
+            "total": 4,
+            "kills": 2,
+            "casts": 1,
+            "seriesCount": 2
+          }
+        },
+        {
+          "u": 0.65,
+          "v": 0.5,
+          "count": 3,
+          "seriesCount": 2,
+          "medianT": 4,
+          "p25T": 2,
+          "p75T": 5,
+          "callout": "Far Box",
+          "sightline": {
+            "du": -0.24,
+            "dv": 0,
+            "halfAngleDeg": 10,
+            "n": 3,
+            "total": 4,
+            "kills": 2,
+            "casts": 1,
+            "seriesCount": 2
+          }
+        }
+      ],
+      "pairedUtilitySyncs": [
+        {
+          "callout": "Lane 1",
+          "u": 0.375,
+          "v": 0.45,
+          "du": 0,
+          "dv": 0,
+          "count": 3,
+          "medianT": 12,
+          "shareOfOpRounds": 0.25,
+          "agent": "omen",
+          "abilityLabel": "Dark Cover",
+          "category": "smoke"
+        },
+        {
+          "callout": "Lane 2",
+          "u": 0.375,
+          "v": 0.45,
+          "du": 0,
+          "dv": 0,
+          "count": 3,
+          "medianT": 12,
+          "shareOfOpRounds": 0.25,
+          "agent": "omen",
+          "abilityLabel": "Dark Cover",
+          "category": "smoke"
+        },
+        {
+          "callout": "Lane 3",
+          "u": 0.375,
+          "v": 0.45,
+          "du": 0,
+          "dv": 0,
+          "count": 3,
+          "medianT": 12,
+          "shareOfOpRounds": 0.25,
+          "agent": "omen",
+          "abilityLabel": "Dark Cover",
+          "category": "smoke"
+        },
+        {
+          "callout": "Lane 4",
+          "u": 0.375,
+          "v": 0.45,
+          "du": 0,
+          "dv": 0,
+          "count": 3,
+          "medianT": 12,
+          "shareOfOpRounds": 0.25,
+          "agent": "omen",
+          "abilityLabel": "Dark Cover",
+          "category": "smoke"
+        },
+        {
+          "callout": "Lane 5",
+          "u": 0.375,
+          "v": 0.45,
+          "du": 0,
+          "dv": 0,
+          "count": 3,
+          "medianT": 12,
+          "shareOfOpRounds": 0.25,
+          "agent": "omen",
+          "abilityLabel": "Dark Cover",
+          "category": "smoke"
+        },
+        {
+          "callout": "Lane 6",
+          "u": 0.375,
+          "v": 0.45,
+          "du": 0,
+          "dv": 0,
+          "count": 3,
+          "medianT": 12,
+          "shareOfOpRounds": 0.25,
+          "agent": "omen",
+          "abilityLabel": "Dark Cover",
+          "category": "smoke"
+        }
+      ],
+      "utilitySpots": []
+    },
+    "insufficient": {
+      "sample": {
+        "roundsCount": 2
+      },
+      "operatorSpots": [
+        {
+          "u": 0.25,
+          "v": 0.5,
+          "count": 4,
+          "seriesCount": 2,
+          "medianT": 12,
+          "p25T": 10,
+          "p75T": 14,
+          "callout": "Near Box",
+          "sightline": {
+            "du": 0.2,
+            "dv": 0,
+            "halfAngleDeg": 10,
+            "n": 3,
+            "total": 4,
+            "kills": 2,
+            "casts": 1,
+            "seriesCount": 2
+          }
+        },
+        {
+          "u": 0.65,
+          "v": 0.5,
+          "count": 3,
+          "seriesCount": 2,
+          "medianT": 4,
+          "p25T": 2,
+          "p75T": 5,
+          "callout": "Far Box",
+          "sightline": {
+            "du": -0.24,
+            "dv": 0,
+            "halfAngleDeg": 10,
+            "n": 3,
+            "total": 4,
+            "kills": 2,
+            "casts": 1,
+            "seriesCount": 2
+          }
+        }
+      ],
+      "pairedUtilitySyncs": [],
+      "utilitySpots": []
+    }
+  },
+  "waypointsUv": [
+    [
+      0.375,
+      0.75
+    ],
+    [
+      0.375,
+      0.5
+    ],
+    [
+      0.375,
+      0.25
+    ]
+  ],
+  "cases": [
+    {
+      "name": "Smoke blocks line and halves odd zone",
+      "report": "normal",
+      "executePaceSec": 30,
+      "counters": [
+        {
+          "kind": "smoke",
+          "perchIndex": 0,
+          "u": 0.3125,
+          "v": 0.51,
+          "startSec": 10
+        }
+      ],
+      "result": {
+        "safetyScore": 82.5,
+        "exposureIndex": 17.5,
+        "verdict": "GREEN_LOW_EXPOSURE",
+        "verdictLabel": "Low historical exposure",
+        "executePaceSec": 30,
+        "waypointsCount": 3,
+        "hazardsCount": 3,
+        "totalHazardsFound": 3,
+        "penaltyFormula": "100 − 17.5 = 82.5",
+        "hazards": [
+          {
+            "kind": "OPERATOR_ZONE",
+            "severity": "HIGH",
+            "callout": "Near Box",
+            "title": "OP #1 anchor at Near Box (4 rounds, 2 series)",
+            "detail": "Route passes within 12.5% map-width of this historical sniper anchor (window 10–14s vs your T+15s arrival, 30s pace).",
+            "counterAction": "Smoke or flash off Near Box before T+12s, or jump-spot to bait the first shot.",
+            "u": 0.25,
+            "v": 0.5,
+            "distanceUv": 0.125,
+            "segmentIndex": 0,
+            "penalty": 7.5,
+            "rawPenalty": 15,
+            "counterIndex": 0
+          },
+          {
+            "kind": "OP_SIGHTLINE",
+            "severity": "HIGH",
+            "callout": "Near Box",
+            "title": "Aim wedge crossing: OP #1 at Near Box (3/4 recorded aims)",
+            "detail": "Sightline wedge crossing, +10 exposure: route enters the recorded ±10° aim wedge (3/4 recorded aims, 95% CI 30–95%: 2 Op kill lines, 1 cast view, 2 series), on top of its perch zone. Op window 10–14s vs your T+14s crossing (30s execute pace).",
+            "counterAction": "Smoke off the Near Box aim line before T+11s, or flash before you cross it.",
+            "u": 0.25,
+            "v": 0.5,
+            "distanceUv": 0.125,
+            "segmentIndex": 0,
+            "penalty": 0,
+            "rawPenalty": 10,
+            "counterIndex": 0
+          },
+          {
+            "kind": "OP_SIGHTLINE",
+            "severity": "HIGH",
+            "callout": "Far Box",
+            "title": "Aim wedge crossing: OP #2 at Far Box (3/4 recorded aims)",
+            "detail": "Sightline wedge crossing, +10 exposure: route enters the recorded ±10° aim wedge (3/4 recorded aims, 95% CI 30–95%: 2 Op kill lines, 1 cast view, 2 series), 27.5% map-width from the perch, outside the 14.5% zone. Op window 2–5s vs your T+12s crossing (30s execute pace).",
+            "counterAction": "Smoke off the Far Box aim line before T+9s, or flash before you cross it.",
+            "u": 0.65,
+            "v": 0.5,
+            "distanceUv": 0.275,
+            "segmentIndex": 0,
+            "penalty": 10
+          }
+        ],
+        "preClearChecklist": [
+          "Smoke or flash off Near Box before T+12s, or jump-spot to bait the first shot.",
+          "Smoke off the Far Box aim line before T+9s, or flash before you cross it."
+        ],
+        "honestyNote": "Heuristic exposure against historical Operator perches and recorded aim wedges, placeable setups, and utility cast origins/aim rays. It does not predict round outcomes.",
+        "mitigation": {
+          "rawPenalty": 35,
+          "credit": 17.5,
+          "finalPenalty": 17.5,
+          "counters": [
+            {
+              "kind": "smoke",
+              "perchIndex": 0,
+              "u": 0.3125,
+              "v": 0.51,
+              "startSec": 10.0,
+              "endSec": 22.0,
+              "crossingSec": 13.678,
+              "zoneArrivalSec": 15.0,
+              "blocksLine": true,
+              "wedgeCredit": 10,
+              "zoneCredit": 7.5
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Tangent smoke blocks line",
+      "report": "normal",
+      "executePaceSec": 30,
+      "counters": [
+        {
+          "kind": "smoke",
+          "perchIndex": 0,
+          "u": 0.30520677653798894,
+          "v": 0.5523823619207918,
+          "startSec": 10
+        }
+      ],
+      "result": {
+        "safetyScore": 82.5,
+        "exposureIndex": 17.5,
+        "verdict": "GREEN_LOW_EXPOSURE",
+        "verdictLabel": "Low historical exposure",
+        "executePaceSec": 30,
+        "waypointsCount": 3,
+        "hazardsCount": 3,
+        "totalHazardsFound": 3,
+        "penaltyFormula": "100 − 17.5 = 82.5",
+        "hazards": [
+          {
+            "kind": "OPERATOR_ZONE",
+            "severity": "HIGH",
+            "callout": "Near Box",
+            "title": "OP #1 anchor at Near Box (4 rounds, 2 series)",
+            "detail": "Route passes within 12.5% map-width of this historical sniper anchor (window 10–14s vs your T+15s arrival, 30s pace).",
+            "counterAction": "Smoke or flash off Near Box before T+12s, or jump-spot to bait the first shot.",
+            "u": 0.25,
+            "v": 0.5,
+            "distanceUv": 0.125,
+            "segmentIndex": 0,
+            "penalty": 7.5,
+            "rawPenalty": 15,
+            "counterIndex": 0
+          },
+          {
+            "kind": "OP_SIGHTLINE",
+            "severity": "HIGH",
+            "callout": "Near Box",
+            "title": "Aim wedge crossing: OP #1 at Near Box (3/4 recorded aims)",
+            "detail": "Sightline wedge crossing, +10 exposure: route enters the recorded ±10° aim wedge (3/4 recorded aims, 95% CI 30–95%: 2 Op kill lines, 1 cast view, 2 series), on top of its perch zone. Op window 10–14s vs your T+14s crossing (30s execute pace).",
+            "counterAction": "Smoke off the Near Box aim line before T+11s, or flash before you cross it.",
+            "u": 0.25,
+            "v": 0.5,
+            "distanceUv": 0.125,
+            "segmentIndex": 0,
+            "penalty": 0,
+            "rawPenalty": 10,
+            "counterIndex": 0
+          },
+          {
+            "kind": "OP_SIGHTLINE",
+            "severity": "HIGH",
+            "callout": "Far Box",
+            "title": "Aim wedge crossing: OP #2 at Far Box (3/4 recorded aims)",
+            "detail": "Sightline wedge crossing, +10 exposure: route enters the recorded ±10° aim wedge (3/4 recorded aims, 95% CI 30–95%: 2 Op kill lines, 1 cast view, 2 series), 27.5% map-width from the perch, outside the 14.5% zone. Op window 2–5s vs your T+12s crossing (30s execute pace).",
+            "counterAction": "Smoke off the Far Box aim line before T+9s, or flash before you cross it.",
+            "u": 0.65,
+            "v": 0.5,
+            "distanceUv": 0.275,
+            "segmentIndex": 0,
+            "penalty": 10
+          }
+        ],
+        "preClearChecklist": [
+          "Smoke or flash off Near Box before T+12s, or jump-spot to bait the first shot.",
+          "Smoke off the Far Box aim line before T+9s, or flash before you cross it."
+        ],
+        "honestyNote": "Heuristic exposure against historical Operator perches and recorded aim wedges, placeable setups, and utility cast origins/aim rays. It does not predict round outcomes.",
+        "mitigation": {
+          "rawPenalty": 35,
+          "credit": 17.5,
+          "finalPenalty": 17.5,
+          "counters": [
+            {
+              "kind": "smoke",
+              "perchIndex": 0,
+              "u": 0.30520677653798894,
+              "v": 0.5523823619207918,
+              "startSec": 10.0,
+              "endSec": 22.0,
+              "crossingSec": 13.678,
+              "zoneArrivalSec": 15.0,
+              "blocksLine": true,
+              "wedgeCredit": 10,
+              "zoneCredit": 7.5
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Smoke center beyond crossing",
+      "report": "normal",
+      "executePaceSec": 30,
+      "counters": [
+        {
+          "kind": "smoke",
+          "perchIndex": 0,
+          "u": 0.39,
+          "v": 0.52,
+          "startSec": 10
+        }
+      ],
+      "result": {
+        "safetyScore": 65,
+        "exposureIndex": 35,
+        "verdict": "AMBER_CONTESTED",
+        "verdictLabel": "Contested lane — bring counter-utility",
+        "executePaceSec": 30,
+        "waypointsCount": 3,
+        "hazardsCount": 3,
+        "totalHazardsFound": 3,
+        "penaltyFormula": "100 − 35 = 65",
+        "hazards": [
+          {
+            "kind": "OPERATOR_ZONE",
+            "severity": "HIGH",
+            "callout": "Near Box",
+            "title": "OP #1 anchor at Near Box (4 rounds, 2 series)",
+            "detail": "Route passes within 12.5% map-width of this historical sniper anchor (window 10–14s vs your T+15s arrival, 30s pace).",
+            "counterAction": "Smoke or flash off Near Box before T+12s, or jump-spot to bait the first shot.",
+            "u": 0.25,
+            "v": 0.5,
+            "distanceUv": 0.125,
+            "segmentIndex": 0,
+            "penalty": 15
+          },
+          {
+            "kind": "OP_SIGHTLINE",
+            "severity": "HIGH",
+            "callout": "Near Box",
+            "title": "Aim wedge crossing: OP #1 at Near Box (3/4 recorded aims)",
+            "detail": "Sightline wedge crossing, +10 exposure: route enters the recorded ±10° aim wedge (3/4 recorded aims, 95% CI 30–95%: 2 Op kill lines, 1 cast view, 2 series), on top of its perch zone. Op window 10–14s vs your T+14s crossing (30s execute pace).",
+            "counterAction": "Smoke off the Near Box aim line before T+11s, or flash before you cross it.",
+            "u": 0.25,
+            "v": 0.5,
+            "distanceUv": 0.125,
+            "segmentIndex": 0,
+            "penalty": 10
+          },
+          {
+            "kind": "OP_SIGHTLINE",
+            "severity": "HIGH",
+            "callout": "Far Box",
+            "title": "Aim wedge crossing: OP #2 at Far Box (3/4 recorded aims)",
+            "detail": "Sightline wedge crossing, +10 exposure: route enters the recorded ±10° aim wedge (3/4 recorded aims, 95% CI 30–95%: 2 Op kill lines, 1 cast view, 2 series), 27.5% map-width from the perch, outside the 14.5% zone. Op window 2–5s vs your T+12s crossing (30s execute pace).",
+            "counterAction": "Smoke off the Far Box aim line before T+9s, or flash before you cross it.",
+            "u": 0.65,
+            "v": 0.5,
+            "distanceUv": 0.275,
+            "segmentIndex": 0,
+            "penalty": 10
+          }
+        ],
+        "preClearChecklist": [
+          "Smoke or flash off Near Box before T+12s, or jump-spot to bait the first shot.",
+          "Smoke off the Near Box aim line before T+11s, or flash before you cross it.",
+          "Smoke off the Far Box aim line before T+9s, or flash before you cross it."
+        ],
+        "honestyNote": "Heuristic exposure against historical Operator perches and recorded aim wedges, placeable setups, and utility cast origins/aim rays. It does not predict round outcomes.",
+        "mitigation": {
+          "rawPenalty": 35,
+          "credit": 0,
+          "finalPenalty": 35,
+          "counters": [
+            {
+              "kind": "smoke",
+              "perchIndex": 0,
+              "u": 0.39,
+              "v": 0.52,
+              "startSec": 10.0,
+              "endSec": 22.0,
+              "crossingSec": 13.678,
+              "zoneArrivalSec": 15.0,
+              "blocksLine": false,
+              "wedgeCredit": 0,
+              "zoneCredit": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Smoke offset misses line",
+      "report": "normal",
+      "executePaceSec": 30,
+      "counters": [
+        {
+          "kind": "smoke",
+          "perchIndex": 0,
+          "u": 0.3125,
+          "v": 0.58,
+          "startSec": 10
+        }
+      ],
+      "result": {
+        "safetyScore": 65,
+        "exposureIndex": 35,
+        "verdict": "AMBER_CONTESTED",
+        "verdictLabel": "Contested lane — bring counter-utility",
+        "executePaceSec": 30,
+        "waypointsCount": 3,
+        "hazardsCount": 3,
+        "totalHazardsFound": 3,
+        "penaltyFormula": "100 − 35 = 65",
+        "hazards": [
+          {
+            "kind": "OPERATOR_ZONE",
+            "severity": "HIGH",
+            "callout": "Near Box",
+            "title": "OP #1 anchor at Near Box (4 rounds, 2 series)",
+            "detail": "Route passes within 12.5% map-width of this historical sniper anchor (window 10–14s vs your T+15s arrival, 30s pace).",
+            "counterAction": "Smoke or flash off Near Box before T+12s, or jump-spot to bait the first shot.",
+            "u": 0.25,
+            "v": 0.5,
+            "distanceUv": 0.125,
+            "segmentIndex": 0,
+            "penalty": 15
+          },
+          {
+            "kind": "OP_SIGHTLINE",
+            "severity": "HIGH",
+            "callout": "Near Box",
+            "title": "Aim wedge crossing: OP #1 at Near Box (3/4 recorded aims)",
+            "detail": "Sightline wedge crossing, +10 exposure: route enters the recorded ±10° aim wedge (3/4 recorded aims, 95% CI 30–95%: 2 Op kill lines, 1 cast view, 2 series), on top of its perch zone. Op window 10–14s vs your T+14s crossing (30s execute pace).",
+            "counterAction": "Smoke off the Near Box aim line before T+11s, or flash before you cross it.",
+            "u": 0.25,
+            "v": 0.5,
+            "distanceUv": 0.125,
+            "segmentIndex": 0,
+            "penalty": 10
+          },
+          {
+            "kind": "OP_SIGHTLINE",
+            "severity": "HIGH",
+            "callout": "Far Box",
+            "title": "Aim wedge crossing: OP #2 at Far Box (3/4 recorded aims)",
+            "detail": "Sightline wedge crossing, +10 exposure: route enters the recorded ±10° aim wedge (3/4 recorded aims, 95% CI 30–95%: 2 Op kill lines, 1 cast view, 2 series), 27.5% map-width from the perch, outside the 14.5% zone. Op window 2–5s vs your T+12s crossing (30s execute pace).",
+            "counterAction": "Smoke off the Far Box aim line before T+9s, or flash before you cross it.",
+            "u": 0.65,
+            "v": 0.5,
+            "distanceUv": 0.275,
+            "segmentIndex": 0,
+            "penalty": 10
+          }
+        ],
+        "preClearChecklist": [
+          "Smoke or flash off Near Box before T+12s, or jump-spot to bait the first shot.",
+          "Smoke off the Near Box aim line before T+11s, or flash before you cross it.",
+          "Smoke off the Far Box aim line before T+9s, or flash before you cross it."
+        ],
+        "honestyNote": "Heuristic exposure against historical Operator perches and recorded aim wedges, placeable setups, and utility cast origins/aim rays. It does not predict round outcomes.",
+        "mitigation": {
+          "rawPenalty": 35,
+          "credit": 0,
+          "finalPenalty": 35,
+          "counters": [
+            {
+              "kind": "smoke",
+              "perchIndex": 0,
+              "u": 0.3125,
+              "v": 0.58,
+              "startSec": 10.0,
+              "endSec": 22.0,
+              "crossingSec": 13.678,
+              "zoneArrivalSec": 15.0,
+              "blocksLine": false,
+              "wedgeCredit": 0,
+              "zoneCredit": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Smoke expires after wedge and before zone",
+      "report": "normal",
+      "executePaceSec": 30,
+      "counters": [
+        {
+          "kind": "smoke",
+          "perchIndex": 0,
+          "u": 0.3125,
+          "v": 0.51,
+          "startSec": 1.678
+        }
+      ],
+      "result": {
+        "safetyScore": 75,
+        "exposureIndex": 25,
+        "verdict": "GREEN_LOW_EXPOSURE",
+        "verdictLabel": "Low historical exposure",
+        "executePaceSec": 30,
+        "waypointsCount": 3,
+        "hazardsCount": 3,
+        "totalHazardsFound": 3,
+        "penaltyFormula": "100 − 25 = 75",
+        "hazards": [
+          {
+            "kind": "OPERATOR_ZONE",
+            "severity": "HIGH",
+            "callout": "Near Box",
+            "title": "OP #1 anchor at Near Box (4 rounds, 2 series)",
+            "detail": "Route passes within 12.5% map-width of this historical sniper anchor (window 10–14s vs your T+15s arrival, 30s pace).",
+            "counterAction": "Smoke or flash off Near Box before T+12s, or jump-spot to bait the first shot.",
+            "u": 0.25,
+            "v": 0.5,
+            "distanceUv": 0.125,
+            "segmentIndex": 0,
+            "penalty": 15
+          },
+          {
+            "kind": "OP_SIGHTLINE",
+            "severity": "HIGH",
+            "callout": "Near Box",
+            "title": "Aim wedge crossing: OP #1 at Near Box (3/4 recorded aims)",
+            "detail": "Sightline wedge crossing, +10 exposure: route enters the recorded ±10° aim wedge (3/4 recorded aims, 95% CI 30–95%: 2 Op kill lines, 1 cast view, 2 series), on top of its perch zone. Op window 10–14s vs your T+14s crossing (30s execute pace).",
+            "counterAction": "Smoke off the Near Box aim line before T+11s, or flash before you cross it.",
+            "u": 0.25,
+            "v": 0.5,
+            "distanceUv": 0.125,
+            "segmentIndex": 0,
+            "penalty": 0,
+            "rawPenalty": 10,
+            "counterIndex": 0
+          },
+          {
+            "kind": "OP_SIGHTLINE",
+            "severity": "HIGH",
+            "callout": "Far Box",
+            "title": "Aim wedge crossing: OP #2 at Far Box (3/4 recorded aims)",
+            "detail": "Sightline wedge crossing, +10 exposure: route enters the recorded ±10° aim wedge (3/4 recorded aims, 95% CI 30–95%: 2 Op kill lines, 1 cast view, 2 series), 27.5% map-width from the perch, outside the 14.5% zone. Op window 2–5s vs your T+12s crossing (30s execute pace).",
+            "counterAction": "Smoke off the Far Box aim line before T+9s, or flash before you cross it.",
+            "u": 0.65,
+            "v": 0.5,
+            "distanceUv": 0.275,
+            "segmentIndex": 0,
+            "penalty": 10
+          }
+        ],
+        "preClearChecklist": [
+          "Smoke or flash off Near Box before T+12s, or jump-spot to bait the first shot.",
+          "Smoke off the Far Box aim line before T+9s, or flash before you cross it."
+        ],
+        "honestyNote": "Heuristic exposure against historical Operator perches and recorded aim wedges, placeable setups, and utility cast origins/aim rays. It does not predict round outcomes.",
+        "mitigation": {
+          "rawPenalty": 35,
+          "credit": 10,
+          "finalPenalty": 25,
+          "counters": [
+            {
+              "kind": "smoke",
+              "perchIndex": 0,
+              "u": 0.3125,
+              "v": 0.51,
+              "startSec": 1.678,
+              "endSec": 13.678,
+              "crossingSec": 13.678,
+              "zoneArrivalSec": 15.0,
+              "blocksLine": true,
+              "wedgeCredit": 10,
+              "zoneCredit": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Smoke expires before wedge",
+      "report": "normal",
+      "executePaceSec": 30,
+      "counters": [
+        {
+          "kind": "smoke",
+          "perchIndex": 0,
+          "u": 0.3125,
+          "v": 0.51,
+          "startSec": 1.677
+        }
+      ],
+      "result": {
+        "safetyScore": 65,
+        "exposureIndex": 35,
+        "verdict": "AMBER_CONTESTED",
+        "verdictLabel": "Contested lane — bring counter-utility",
+        "executePaceSec": 30,
+        "waypointsCount": 3,
+        "hazardsCount": 3,
+        "totalHazardsFound": 3,
+        "penaltyFormula": "100 − 35 = 65",
+        "hazards": [
+          {
+            "kind": "OPERATOR_ZONE",
+            "severity": "HIGH",
+            "callout": "Near Box",
+            "title": "OP #1 anchor at Near Box (4 rounds, 2 series)",
+            "detail": "Route passes within 12.5% map-width of this historical sniper anchor (window 10–14s vs your T+15s arrival, 30s pace).",
+            "counterAction": "Smoke or flash off Near Box before T+12s, or jump-spot to bait the first shot.",
+            "u": 0.25,
+            "v": 0.5,
+            "distanceUv": 0.125,
+            "segmentIndex": 0,
+            "penalty": 15
+          },
+          {
+            "kind": "OP_SIGHTLINE",
+            "severity": "HIGH",
+            "callout": "Near Box",
+            "title": "Aim wedge crossing: OP #1 at Near Box (3/4 recorded aims)",
+            "detail": "Sightline wedge crossing, +10 exposure: route enters the recorded ±10° aim wedge (3/4 recorded aims, 95% CI 30–95%: 2 Op kill lines, 1 cast view, 2 series), on top of its perch zone. Op window 10–14s vs your T+14s crossing (30s execute pace).",
+            "counterAction": "Smoke off the Near Box aim line before T+11s, or flash before you cross it.",
+            "u": 0.25,
+            "v": 0.5,
+            "distanceUv": 0.125,
+            "segmentIndex": 0,
+            "penalty": 10
+          },
+          {
+            "kind": "OP_SIGHTLINE",
+            "severity": "HIGH",
+            "callout": "Far Box",
+            "title": "Aim wedge crossing: OP #2 at Far Box (3/4 recorded aims)",
+            "detail": "Sightline wedge crossing, +10 exposure: route enters the recorded ±10° aim wedge (3/4 recorded aims, 95% CI 30–95%: 2 Op kill lines, 1 cast view, 2 series), 27.5% map-width from the perch, outside the 14.5% zone. Op window 2–5s vs your T+12s crossing (30s execute pace).",
+            "counterAction": "Smoke off the Far Box aim line before T+9s, or flash before you cross it.",
+            "u": 0.65,
+            "v": 0.5,
+            "distanceUv": 0.275,
+            "segmentIndex": 0,
+            "penalty": 10
+          }
+        ],
+        "preClearChecklist": [
+          "Smoke or flash off Near Box before T+12s, or jump-spot to bait the first shot.",
+          "Smoke off the Near Box aim line before T+11s, or flash before you cross it.",
+          "Smoke off the Far Box aim line before T+9s, or flash before you cross it."
+        ],
+        "honestyNote": "Heuristic exposure against historical Operator perches and recorded aim wedges, placeable setups, and utility cast origins/aim rays. It does not predict round outcomes.",
+        "mitigation": {
+          "rawPenalty": 35,
+          "credit": 0,
+          "finalPenalty": 35,
+          "counters": [
+            {
+              "kind": "smoke",
+              "perchIndex": 0,
+              "u": 0.3125,
+              "v": 0.51,
+              "startSec": 1.677,
+              "endSec": 13.677,
+              "crossingSec": 13.678,
+              "zoneArrivalSec": 15.0,
+              "blocksLine": true,
+              "wedgeCredit": 0,
+              "zoneCredit": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Flash hits inclusive end",
+      "report": "normal",
+      "executePaceSec": 30,
+      "counters": [
+        {
+          "kind": "flash",
+          "perchIndex": 0,
+          "u": 0.375,
+          "v": 0.53,
+          "startSec": 11.678
+        }
+      ],
+      "result": {
+        "safetyScore": 70.0,
+        "exposureIndex": 30.0,
+        "verdict": "AMBER_CONTESTED",
+        "verdictLabel": "Contested lane — bring counter-utility",
+        "executePaceSec": 30,
+        "waypointsCount": 3,
+        "hazardsCount": 3,
+        "totalHazardsFound": 3,
+        "penaltyFormula": "100 − 30 = 70",
+        "hazards": [
+          {
+            "kind": "OPERATOR_ZONE",
+            "severity": "HIGH",
+            "callout": "Near Box",
+            "title": "OP #1 anchor at Near Box (4 rounds, 2 series)",
+            "detail": "Route passes within 12.5% map-width of this historical sniper anchor (window 10–14s vs your T+15s arrival, 30s pace).",
+            "counterAction": "Smoke or flash off Near Box before T+12s, or jump-spot to bait the first shot.",
+            "u": 0.25,
+            "v": 0.5,
+            "distanceUv": 0.125,
+            "segmentIndex": 0,
+            "penalty": 15
+          },
+          {
+            "kind": "OP_SIGHTLINE",
+            "severity": "HIGH",
+            "callout": "Near Box",
+            "title": "Aim wedge crossing: OP #1 at Near Box (3/4 recorded aims)",
+            "detail": "Sightline wedge crossing, +10 exposure: route enters the recorded ±10° aim wedge (3/4 recorded aims, 95% CI 30–95%: 2 Op kill lines, 1 cast view, 2 series), on top of its perch zone. Op window 10–14s vs your T+14s crossing (30s execute pace).",
+            "counterAction": "Smoke off the Near Box aim line before T+11s, or flash before you cross it.",
+            "u": 0.25,
+            "v": 0.5,
+            "distanceUv": 0.125,
+            "segmentIndex": 0,
+            "penalty": 5.0,
+            "rawPenalty": 10,
+            "counterIndex": 0
+          },
+          {
+            "kind": "OP_SIGHTLINE",
+            "severity": "HIGH",
+            "callout": "Far Box",
+            "title": "Aim wedge crossing: OP #2 at Far Box (3/4 recorded aims)",
+            "detail": "Sightline wedge crossing, +10 exposure: route enters the recorded ±10° aim wedge (3/4 recorded aims, 95% CI 30–95%: 2 Op kill lines, 1 cast view, 2 series), 27.5% map-width from the perch, outside the 14.5% zone. Op window 2–5s vs your T+12s crossing (30s execute pace).",
+            "counterAction": "Smoke off the Far Box aim line before T+9s, or flash before you cross it.",
+            "u": 0.65,
+            "v": 0.5,
+            "distanceUv": 0.275,
+            "segmentIndex": 0,
+            "penalty": 10
+          }
+        ],
+        "preClearChecklist": [
+          "Smoke or flash off Near Box before T+12s, or jump-spot to bait the first shot.",
+          "Smoke off the Near Box aim line before T+11s, or flash before you cross it.",
+          "Smoke off the Far Box aim line before T+9s, or flash before you cross it."
+        ],
+        "honestyNote": "Heuristic exposure against historical Operator perches and recorded aim wedges, placeable setups, and utility cast origins/aim rays. It does not predict round outcomes.",
+        "mitigation": {
+          "rawPenalty": 35,
+          "credit": 5.0,
+          "finalPenalty": 30.0,
+          "counters": [
+            {
+              "kind": "flash",
+              "perchIndex": 0,
+              "u": 0.375,
+              "v": 0.53,
+              "startSec": 11.678,
+              "endSec": 13.678,
+              "crossingSec": 13.678,
+              "zoneArrivalSec": 15.0,
+              "blocksLine": false,
+              "wedgeCredit": 5.0,
+              "zoneCredit": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Flash hits inclusive start",
+      "report": "normal",
+      "executePaceSec": 30,
+      "counters": [
+        {
+          "kind": "flash",
+          "perchIndex": 0,
+          "u": 0.375,
+          "v": 0.53,
+          "startSec": 13.678
+        }
+      ],
+      "result": {
+        "safetyScore": 70.0,
+        "exposureIndex": 30.0,
+        "verdict": "AMBER_CONTESTED",
+        "verdictLabel": "Contested lane — bring counter-utility",
+        "executePaceSec": 30,
+        "waypointsCount": 3,
+        "hazardsCount": 3,
+        "totalHazardsFound": 3,
+        "penaltyFormula": "100 − 30 = 70",
+        "hazards": [
+          {
+            "kind": "OPERATOR_ZONE",
+            "severity": "HIGH",
+            "callout": "Near Box",
+            "title": "OP #1 anchor at Near Box (4 rounds, 2 series)",
+            "detail": "Route passes within 12.5% map-width of this historical sniper anchor (window 10–14s vs your T+15s arrival, 30s pace).",
+            "counterAction": "Smoke or flash off Near Box before T+12s, or jump-spot to bait the first shot.",
+            "u": 0.25,
+            "v": 0.5,
+            "distanceUv": 0.125,
+            "segmentIndex": 0,
+            "penalty": 15
+          },
+          {
+            "kind": "OP_SIGHTLINE",
+            "severity": "HIGH",
+            "callout": "Near Box",
+            "title": "Aim wedge crossing: OP #1 at Near Box (3/4 recorded aims)",
+            "detail": "Sightline wedge crossing, +10 exposure: route enters the recorded ±10° aim wedge (3/4 recorded aims, 95% CI 30–95%: 2 Op kill lines, 1 cast view, 2 series), on top of its perch zone. Op window 10–14s vs your T+14s crossing (30s execute pace).",
+            "counterAction": "Smoke off the Near Box aim line before T+11s, or flash before you cross it.",
+            "u": 0.25,
+            "v": 0.5,
+            "distanceUv": 0.125,
+            "segmentIndex": 0,
+            "penalty": 5.0,
+            "rawPenalty": 10,
+            "counterIndex": 0
+          },
+          {
+            "kind": "OP_SIGHTLINE",
+            "severity": "HIGH",
+            "callout": "Far Box",
+            "title": "Aim wedge crossing: OP #2 at Far Box (3/4 recorded aims)",
+            "detail": "Sightline wedge crossing, +10 exposure: route enters the recorded ±10° aim wedge (3/4 recorded aims, 95% CI 30–95%: 2 Op kill lines, 1 cast view, 2 series), 27.5% map-width from the perch, outside the 14.5% zone. Op window 2–5s vs your T+12s crossing (30s execute pace).",
+            "counterAction": "Smoke off the Far Box aim line before T+9s, or flash before you cross it.",
+            "u": 0.65,
+            "v": 0.5,
+            "distanceUv": 0.275,
+            "segmentIndex": 0,
+            "penalty": 10
+          }
+        ],
+        "preClearChecklist": [
+          "Smoke or flash off Near Box before T+12s, or jump-spot to bait the first shot.",
+          "Smoke off the Near Box aim line before T+11s, or flash before you cross it.",
+          "Smoke off the Far Box aim line before T+9s, or flash before you cross it."
+        ],
+        "honestyNote": "Heuristic exposure against historical Operator perches and recorded aim wedges, placeable setups, and utility cast origins/aim rays. It does not predict round outcomes.",
+        "mitigation": {
+          "rawPenalty": 35,
+          "credit": 5.0,
+          "finalPenalty": 30.0,
+          "counters": [
+            {
+              "kind": "flash",
+              "perchIndex": 0,
+              "u": 0.375,
+              "v": 0.53,
+              "startSec": 13.678,
+              "endSec": 15.678,
+              "crossingSec": 13.678,
+              "zoneArrivalSec": 15.0,
+              "blocksLine": false,
+              "wedgeCredit": 5.0,
+              "zoneCredit": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Flash starts a millisecond late",
+      "report": "normal",
+      "executePaceSec": 30,
+      "counters": [
+        {
+          "kind": "flash",
+          "perchIndex": 0,
+          "u": 0.375,
+          "v": 0.53,
+          "startSec": 13.679
+        }
+      ],
+      "result": {
+        "safetyScore": 65,
+        "exposureIndex": 35,
+        "verdict": "AMBER_CONTESTED",
+        "verdictLabel": "Contested lane — bring counter-utility",
+        "executePaceSec": 30,
+        "waypointsCount": 3,
+        "hazardsCount": 3,
+        "totalHazardsFound": 3,
+        "penaltyFormula": "100 − 35 = 65",
+        "hazards": [
+          {
+            "kind": "OPERATOR_ZONE",
+            "severity": "HIGH",
+            "callout": "Near Box",
+            "title": "OP #1 anchor at Near Box (4 rounds, 2 series)",
+            "detail": "Route passes within 12.5% map-width of this historical sniper anchor (window 10–14s vs your T+15s arrival, 30s pace).",
+            "counterAction": "Smoke or flash off Near Box before T+12s, or jump-spot to bait the first shot.",
+            "u": 0.25,
+            "v": 0.5,
+            "distanceUv": 0.125,
+            "segmentIndex": 0,
+            "penalty": 15
+          },
+          {
+            "kind": "OP_SIGHTLINE",
+            "severity": "HIGH",
+            "callout": "Near Box",
+            "title": "Aim wedge crossing: OP #1 at Near Box (3/4 recorded aims)",
+            "detail": "Sightline wedge crossing, +10 exposure: route enters the recorded ±10° aim wedge (3/4 recorded aims, 95% CI 30–95%: 2 Op kill lines, 1 cast view, 2 series), on top of its perch zone. Op window 10–14s vs your T+14s crossing (30s execute pace).",
+            "counterAction": "Smoke off the Near Box aim line before T+11s, or flash before you cross it.",
+            "u": 0.25,
+            "v": 0.5,
+            "distanceUv": 0.125,
+            "segmentIndex": 0,
+            "penalty": 10
+          },
+          {
+            "kind": "OP_SIGHTLINE",
+            "severity": "HIGH",
+            "callout": "Far Box",
+            "title": "Aim wedge crossing: OP #2 at Far Box (3/4 recorded aims)",
+            "detail": "Sightline wedge crossing, +10 exposure: route enters the recorded ±10° aim wedge (3/4 recorded aims, 95% CI 30–95%: 2 Op kill lines, 1 cast view, 2 series), 27.5% map-width from the perch, outside the 14.5% zone. Op window 2–5s vs your T+12s crossing (30s execute pace).",
+            "counterAction": "Smoke off the Far Box aim line before T+9s, or flash before you cross it.",
+            "u": 0.65,
+            "v": 0.5,
+            "distanceUv": 0.275,
+            "segmentIndex": 0,
+            "penalty": 10
+          }
+        ],
+        "preClearChecklist": [
+          "Smoke or flash off Near Box before T+12s, or jump-spot to bait the first shot.",
+          "Smoke off the Near Box aim line before T+11s, or flash before you cross it.",
+          "Smoke off the Far Box aim line before T+9s, or flash before you cross it."
+        ],
+        "honestyNote": "Heuristic exposure against historical Operator perches and recorded aim wedges, placeable setups, and utility cast origins/aim rays. It does not predict round outcomes.",
+        "mitigation": {
+          "rawPenalty": 35,
+          "credit": 0,
+          "finalPenalty": 35,
+          "counters": [
+            {
+              "kind": "flash",
+              "perchIndex": 0,
+              "u": 0.375,
+              "v": 0.53,
+              "startSec": 13.679,
+              "endSec": 15.679,
+              "crossingSec": 13.678,
+              "zoneArrivalSec": 15.0,
+              "blocksLine": false,
+              "wedgeCredit": 0,
+              "zoneCredit": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Slow hit misses flash",
+      "report": "normal",
+      "executePaceSec": 80,
+      "counters": [
+        {
+          "kind": "flash",
+          "perchIndex": 0,
+          "u": 0.375,
+          "v": 0.53,
+          "startSec": 12
+        }
+      ],
+      "result": {
+        "safetyScore": 76,
+        "exposureIndex": 24,
+        "verdict": "GREEN_LOW_EXPOSURE",
+        "verdictLabel": "Low historical exposure",
+        "executePaceSec": 80,
+        "waypointsCount": 3,
+        "hazardsCount": 3,
+        "totalHazardsFound": 3,
+        "penaltyFormula": "100 − 24 = 76",
+        "hazards": [
+          {
+            "kind": "OPERATOR_ZONE",
+            "severity": "HIGH",
+            "callout": "Near Box",
+            "title": "OP #1 anchor at Near Box (4 rounds, 2 series)",
+            "detail": "Route passes within 12.5% map-width of this historical sniper anchor (window 10–14s vs your T+40s arrival, 80s pace).",
+            "counterAction": "Smoke or flash off Near Box before T+37s, or jump-spot to bait the first shot.",
+            "u": 0.25,
+            "v": 0.5,
+            "distanceUv": 0.125,
+            "segmentIndex": 0,
+            "penalty": 10
+          },
+          {
+            "kind": "OP_SIGHTLINE",
+            "severity": "HIGH",
+            "callout": "Near Box",
+            "title": "Aim wedge crossing: OP #1 at Near Box (3/4 recorded aims)",
+            "detail": "Sightline wedge crossing, +7 exposure: route enters the recorded ±10° aim wedge (3/4 recorded aims, 95% CI 30–95%: 2 Op kill lines, 1 cast view, 2 series), on top of its perch zone. Op window 10–14s vs your T+36s crossing (80s execute pace).",
+            "counterAction": "Smoke off the Near Box aim line before T+33s, or flash before you cross it.",
+            "u": 0.25,
+            "v": 0.5,
+            "distanceUv": 0.125,
+            "segmentIndex": 0,
+            "penalty": 7
+          },
+          {
+            "kind": "OP_SIGHTLINE",
+            "severity": "HIGH",
+            "callout": "Far Box",
+            "title": "Aim wedge crossing: OP #2 at Far Box (3/4 recorded aims)",
+            "detail": "Sightline wedge crossing, +7 exposure: route enters the recorded ±10° aim wedge (3/4 recorded aims, 95% CI 30–95%: 2 Op kill lines, 1 cast view, 2 series), 27.5% map-width from the perch, outside the 14.5% zone. Op window 2–5s vs your T+32s crossing (80s execute pace).",
+            "counterAction": "Smoke off the Far Box aim line before T+29s, or flash before you cross it.",
+            "u": 0.65,
+            "v": 0.5,
+            "distanceUv": 0.275,
+            "segmentIndex": 0,
+            "penalty": 7
+          }
+        ],
+        "preClearChecklist": [
+          "Smoke or flash off Near Box before T+37s, or jump-spot to bait the first shot.",
+          "Smoke off the Near Box aim line before T+33s, or flash before you cross it.",
+          "Smoke off the Far Box aim line before T+29s, or flash before you cross it."
+        ],
+        "honestyNote": "Heuristic exposure against historical Operator perches and recorded aim wedges, placeable setups, and utility cast origins/aim rays. It does not predict round outcomes.",
+        "mitigation": {
+          "rawPenalty": 24,
+          "credit": 0,
+          "finalPenalty": 24,
+          "counters": [
+            {
+              "kind": "flash",
+              "perchIndex": 0,
+              "u": 0.375,
+              "v": 0.53,
+              "startSec": 12.0,
+              "endSec": 14.0,
+              "crossingSec": 36.473,
+              "zoneArrivalSec": 40.0,
+              "blocksLine": false,
+              "wedgeCredit": 0,
+              "zoneCredit": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Flash halves an out-of-window seven",
+      "report": "normal",
+      "executePaceSec": 80,
+      "counters": [
+        {
+          "kind": "flash",
+          "perchIndex": 0,
+          "u": 0.375,
+          "v": 0.53,
+          "startSec": 36
+        }
+      ],
+      "result": {
+        "safetyScore": 79.5,
+        "exposureIndex": 20.5,
+        "verdict": "GREEN_LOW_EXPOSURE",
+        "verdictLabel": "Low historical exposure",
+        "executePaceSec": 80,
+        "waypointsCount": 3,
+        "hazardsCount": 3,
+        "totalHazardsFound": 3,
+        "penaltyFormula": "100 − 20.5 = 79.5",
+        "hazards": [
+          {
+            "kind": "OPERATOR_ZONE",
+            "severity": "HIGH",
+            "callout": "Near Box",
+            "title": "OP #1 anchor at Near Box (4 rounds, 2 series)",
+            "detail": "Route passes within 12.5% map-width of this historical sniper anchor (window 10–14s vs your T+40s arrival, 80s pace).",
+            "counterAction": "Smoke or flash off Near Box before T+37s, or jump-spot to bait the first shot.",
+            "u": 0.25,
+            "v": 0.5,
+            "distanceUv": 0.125,
+            "segmentIndex": 0,
+            "penalty": 10
+          },
+          {
+            "kind": "OP_SIGHTLINE",
+            "severity": "HIGH",
+            "callout": "Near Box",
+            "title": "Aim wedge crossing: OP #1 at Near Box (3/4 recorded aims)",
+            "detail": "Sightline wedge crossing, +7 exposure: route enters the recorded ±10° aim wedge (3/4 recorded aims, 95% CI 30–95%: 2 Op kill lines, 1 cast view, 2 series), on top of its perch zone. Op window 10–14s vs your T+36s crossing (80s execute pace).",
+            "counterAction": "Smoke off the Near Box aim line before T+33s, or flash before you cross it.",
+            "u": 0.25,
+            "v": 0.5,
+            "distanceUv": 0.125,
+            "segmentIndex": 0,
+            "penalty": 3.5,
+            "rawPenalty": 7,
+            "counterIndex": 0
+          },
+          {
+            "kind": "OP_SIGHTLINE",
+            "severity": "HIGH",
+            "callout": "Far Box",
+            "title": "Aim wedge crossing: OP #2 at Far Box (3/4 recorded aims)",
+            "detail": "Sightline wedge crossing, +7 exposure: route enters the recorded ±10° aim wedge (3/4 recorded aims, 95% CI 30–95%: 2 Op kill lines, 1 cast view, 2 series), 27.5% map-width from the perch, outside the 14.5% zone. Op window 2–5s vs your T+32s crossing (80s execute pace).",
+            "counterAction": "Smoke off the Far Box aim line before T+29s, or flash before you cross it.",
+            "u": 0.65,
+            "v": 0.5,
+            "distanceUv": 0.275,
+            "segmentIndex": 0,
+            "penalty": 7
+          }
+        ],
+        "preClearChecklist": [
+          "Smoke or flash off Near Box before T+37s, or jump-spot to bait the first shot.",
+          "Smoke off the Near Box aim line before T+33s, or flash before you cross it.",
+          "Smoke off the Far Box aim line before T+29s, or flash before you cross it."
+        ],
+        "honestyNote": "Heuristic exposure against historical Operator perches and recorded aim wedges, placeable setups, and utility cast origins/aim rays. It does not predict round outcomes.",
+        "mitigation": {
+          "rawPenalty": 24,
+          "credit": 3.5,
+          "finalPenalty": 20.5,
+          "counters": [
+            {
+              "kind": "flash",
+              "perchIndex": 0,
+              "u": 0.375,
+              "v": 0.53,
+              "startSec": 36.0,
+              "endSec": 38.0,
+              "crossingSec": 36.473,
+              "zoneArrivalSec": 40.0,
+              "blocksLine": false,
+              "wedgeCredit": 3.5,
+              "zoneCredit": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Smoke and flash target different perches",
+      "report": "normal",
+      "executePaceSec": 30,
+      "counters": [
+        {
+          "kind": "smoke",
+          "perchIndex": 0,
+          "u": 0.3125,
+          "v": 0.51,
+          "startSec": 10
+        },
+        {
+          "kind": "flash",
+          "perchIndex": 1,
+          "u": 0.375,
+          "v": 0.53,
+          "startSec": 11
+        }
+      ],
+      "result": {
+        "safetyScore": 87.5,
+        "exposureIndex": 12.5,
+        "verdict": "GREEN_LOW_EXPOSURE",
+        "verdictLabel": "Low historical exposure",
+        "executePaceSec": 30,
+        "waypointsCount": 3,
+        "hazardsCount": 3,
+        "totalHazardsFound": 3,
+        "penaltyFormula": "100 − 12.5 = 87.5",
+        "hazards": [
+          {
+            "kind": "OPERATOR_ZONE",
+            "severity": "HIGH",
+            "callout": "Near Box",
+            "title": "OP #1 anchor at Near Box (4 rounds, 2 series)",
+            "detail": "Route passes within 12.5% map-width of this historical sniper anchor (window 10–14s vs your T+15s arrival, 30s pace).",
+            "counterAction": "Smoke or flash off Near Box before T+12s, or jump-spot to bait the first shot.",
+            "u": 0.25,
+            "v": 0.5,
+            "distanceUv": 0.125,
+            "segmentIndex": 0,
+            "penalty": 7.5,
+            "rawPenalty": 15,
+            "counterIndex": 0
+          },
+          {
+            "kind": "OP_SIGHTLINE",
+            "severity": "HIGH",
+            "callout": "Near Box",
+            "title": "Aim wedge crossing: OP #1 at Near Box (3/4 recorded aims)",
+            "detail": "Sightline wedge crossing, +10 exposure: route enters the recorded ±10° aim wedge (3/4 recorded aims, 95% CI 30–95%: 2 Op kill lines, 1 cast view, 2 series), on top of its perch zone. Op window 10–14s vs your T+14s crossing (30s execute pace).",
+            "counterAction": "Smoke off the Near Box aim line before T+11s, or flash before you cross it.",
+            "u": 0.25,
+            "v": 0.5,
+            "distanceUv": 0.125,
+            "segmentIndex": 0,
+            "penalty": 0,
+            "rawPenalty": 10,
+            "counterIndex": 0
+          },
+          {
+            "kind": "OP_SIGHTLINE",
+            "severity": "HIGH",
+            "callout": "Far Box",
+            "title": "Aim wedge crossing: OP #2 at Far Box (3/4 recorded aims)",
+            "detail": "Sightline wedge crossing, +10 exposure: route enters the recorded ±10° aim wedge (3/4 recorded aims, 95% CI 30–95%: 2 Op kill lines, 1 cast view, 2 series), 27.5% map-width from the perch, outside the 14.5% zone. Op window 2–5s vs your T+12s crossing (30s execute pace).",
+            "counterAction": "Smoke off the Far Box aim line before T+9s, or flash before you cross it.",
+            "u": 0.65,
+            "v": 0.5,
+            "distanceUv": 0.275,
+            "segmentIndex": 0,
+            "penalty": 5.0,
+            "rawPenalty": 10,
+            "counterIndex": 1
+          }
+        ],
+        "preClearChecklist": [
+          "Smoke or flash off Near Box before T+12s, or jump-spot to bait the first shot.",
+          "Smoke off the Far Box aim line before T+9s, or flash before you cross it."
+        ],
+        "honestyNote": "Heuristic exposure against historical Operator perches and recorded aim wedges, placeable setups, and utility cast origins/aim rays. It does not predict round outcomes.",
+        "mitigation": {
+          "rawPenalty": 35,
+          "credit": 22.5,
+          "finalPenalty": 12.5,
+          "counters": [
+            {
+              "kind": "smoke",
+              "perchIndex": 0,
+              "u": 0.3125,
+              "v": 0.51,
+              "startSec": 10.0,
+              "endSec": 22.0,
+              "crossingSec": 13.678,
+              "zoneArrivalSec": 15.0,
+              "blocksLine": true,
+              "wedgeCredit": 10,
+              "zoneCredit": 7.5
+            },
+            {
+              "kind": "flash",
+              "perchIndex": 1,
+              "u": 0.375,
+              "v": 0.53,
+              "startSec": 11.0,
+              "endSec": 13.0,
+              "crossingSec": 12.091,
+              "zoneArrivalSec": null,
+              "blocksLine": false,
+              "wedgeCredit": 5.0,
+              "zoneCredit": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Smoke takes precedence despite placement order",
+      "report": "normal",
+      "executePaceSec": 30,
+      "counters": [
+        {
+          "kind": "flash",
+          "perchIndex": 0,
+          "u": 0.375,
+          "v": 0.53,
+          "startSec": 12
+        },
+        {
+          "kind": "smoke",
+          "perchIndex": 0,
+          "u": 0.3125,
+          "v": 0.51,
+          "startSec": 10
+        }
+      ],
+      "result": {
+        "safetyScore": 82.5,
+        "exposureIndex": 17.5,
+        "verdict": "GREEN_LOW_EXPOSURE",
+        "verdictLabel": "Low historical exposure",
+        "executePaceSec": 30,
+        "waypointsCount": 3,
+        "hazardsCount": 3,
+        "totalHazardsFound": 3,
+        "penaltyFormula": "100 − 17.5 = 82.5",
+        "hazards": [
+          {
+            "kind": "OPERATOR_ZONE",
+            "severity": "HIGH",
+            "callout": "Near Box",
+            "title": "OP #1 anchor at Near Box (4 rounds, 2 series)",
+            "detail": "Route passes within 12.5% map-width of this historical sniper anchor (window 10–14s vs your T+15s arrival, 30s pace).",
+            "counterAction": "Smoke or flash off Near Box before T+12s, or jump-spot to bait the first shot.",
+            "u": 0.25,
+            "v": 0.5,
+            "distanceUv": 0.125,
+            "segmentIndex": 0,
+            "penalty": 7.5,
+            "rawPenalty": 15,
+            "counterIndex": 1
+          },
+          {
+            "kind": "OP_SIGHTLINE",
+            "severity": "HIGH",
+            "callout": "Near Box",
+            "title": "Aim wedge crossing: OP #1 at Near Box (3/4 recorded aims)",
+            "detail": "Sightline wedge crossing, +10 exposure: route enters the recorded ±10° aim wedge (3/4 recorded aims, 95% CI 30–95%: 2 Op kill lines, 1 cast view, 2 series), on top of its perch zone. Op window 10–14s vs your T+14s crossing (30s execute pace).",
+            "counterAction": "Smoke off the Near Box aim line before T+11s, or flash before you cross it.",
+            "u": 0.25,
+            "v": 0.5,
+            "distanceUv": 0.125,
+            "segmentIndex": 0,
+            "penalty": 0,
+            "rawPenalty": 10,
+            "counterIndex": 1
+          },
+          {
+            "kind": "OP_SIGHTLINE",
+            "severity": "HIGH",
+            "callout": "Far Box",
+            "title": "Aim wedge crossing: OP #2 at Far Box (3/4 recorded aims)",
+            "detail": "Sightline wedge crossing, +10 exposure: route enters the recorded ±10° aim wedge (3/4 recorded aims, 95% CI 30–95%: 2 Op kill lines, 1 cast view, 2 series), 27.5% map-width from the perch, outside the 14.5% zone. Op window 2–5s vs your T+12s crossing (30s execute pace).",
+            "counterAction": "Smoke off the Far Box aim line before T+9s, or flash before you cross it.",
+            "u": 0.65,
+            "v": 0.5,
+            "distanceUv": 0.275,
+            "segmentIndex": 0,
+            "penalty": 10
+          }
+        ],
+        "preClearChecklist": [
+          "Smoke or flash off Near Box before T+12s, or jump-spot to bait the first shot.",
+          "Smoke off the Far Box aim line before T+9s, or flash before you cross it."
+        ],
+        "honestyNote": "Heuristic exposure against historical Operator perches and recorded aim wedges, placeable setups, and utility cast origins/aim rays. It does not predict round outcomes.",
+        "mitigation": {
+          "rawPenalty": 35,
+          "credit": 17.5,
+          "finalPenalty": 17.5,
+          "counters": [
+            {
+              "kind": "flash",
+              "perchIndex": 0,
+              "u": 0.375,
+              "v": 0.53,
+              "startSec": 12.0,
+              "endSec": 14.0,
+              "crossingSec": 13.678,
+              "zoneArrivalSec": 15.0,
+              "blocksLine": false,
+              "wedgeCredit": 0,
+              "zoneCredit": 0
+            },
+            {
+              "kind": "smoke",
+              "perchIndex": 0,
+              "u": 0.3125,
+              "v": 0.51,
+              "startSec": 10.0,
+              "endSec": 22.0,
+              "crossingSec": 13.678,
+              "zoneArrivalSec": 15.0,
+              "blocksLine": true,
+              "wedgeCredit": 10,
+              "zoneCredit": 7.5
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Mitigation keeps raw top eight membership",
+      "report": "crowded",
+      "executePaceSec": 30,
+      "counters": [
+        {
+          "kind": "smoke",
+          "perchIndex": 0,
+          "u": 0.3125,
+          "v": 0.51,
+          "startSec": 10
+        }
+      ],
+      "result": {
+        "safetyScore": 26.5,
+        "exposureIndex": 73.5,
+        "verdict": "RED_HIGH_EXPOSURE",
+        "verdictLabel": "High historical Op & setup exposure",
+        "executePaceSec": 30,
+        "waypointsCount": 3,
+        "hazardsCount": 8,
+        "totalHazardsFound": 9,
+        "penaltyFormula": "100 − 73.5 = 26.5",
+        "hazards": [
+          {
+            "kind": "OPERATOR_ZONE",
+            "severity": "HIGH",
+            "callout": "Near Box",
+            "title": "OP #1 anchor at Near Box (4 rounds, 2 series)",
+            "detail": "Route passes within 12.5% map-width of this historical sniper anchor (window 10–14s vs your T+15s arrival, 30s pace).",
+            "counterAction": "Smoke or flash off Near Box before T+12s, or jump-spot to bait the first shot.",
+            "u": 0.25,
+            "v": 0.5,
+            "distanceUv": 0.125,
+            "segmentIndex": 0,
+            "penalty": 7.5,
+            "rawPenalty": 15,
+            "counterIndex": 0
+          },
+          {
+            "kind": "OP_SYNC_UTILITY",
+            "severity": "HIGH",
+            "callout": "Lane 1",
+            "title": "Op-synced Omen Dark Cover from Lane 1 (~12s)",
+            "detail": "Paired on 3 Op rounds (25%); cast originates directly along your corridor.",
+            "counterAction": "Expect this smoke cue at ~12s. Pause 2s or counter-flash before scaling.",
+            "u": 0.375,
+            "v": 0.45,
+            "distanceUv": 0.0,
+            "segmentIndex": 1,
+            "penalty": 11
+          },
+          {
+            "kind": "OP_SYNC_UTILITY",
+            "severity": "HIGH",
+            "callout": "Lane 2",
+            "title": "Op-synced Omen Dark Cover from Lane 2 (~12s)",
+            "detail": "Paired on 3 Op rounds (25%); cast originates directly along your corridor.",
+            "counterAction": "Expect this smoke cue at ~12s. Pause 2s or counter-flash before scaling.",
+            "u": 0.375,
+            "v": 0.45,
+            "distanceUv": 0.0,
+            "segmentIndex": 1,
+            "penalty": 11
+          },
+          {
+            "kind": "OP_SYNC_UTILITY",
+            "severity": "HIGH",
+            "callout": "Lane 3",
+            "title": "Op-synced Omen Dark Cover from Lane 3 (~12s)",
+            "detail": "Paired on 3 Op rounds (25%); cast originates directly along your corridor.",
+            "counterAction": "Expect this smoke cue at ~12s. Pause 2s or counter-flash before scaling.",
+            "u": 0.375,
+            "v": 0.45,
+            "distanceUv": 0.0,
+            "segmentIndex": 1,
+            "penalty": 11
+          },
+          {
+            "kind": "OP_SYNC_UTILITY",
+            "severity": "HIGH",
+            "callout": "Lane 4",
+            "title": "Op-synced Omen Dark Cover from Lane 4 (~12s)",
+            "detail": "Paired on 3 Op rounds (25%); cast originates directly along your corridor.",
+            "counterAction": "Expect this smoke cue at ~12s. Pause 2s or counter-flash before scaling.",
+            "u": 0.375,
+            "v": 0.45,
+            "distanceUv": 0.0,
+            "segmentIndex": 1,
+            "penalty": 11
+          },
+          {
+            "kind": "OP_SYNC_UTILITY",
+            "severity": "HIGH",
+            "callout": "Lane 5",
+            "title": "Op-synced Omen Dark Cover from Lane 5 (~12s)",
+            "detail": "Paired on 3 Op rounds (25%); cast originates directly along your corridor.",
+            "counterAction": "Expect this smoke cue at ~12s. Pause 2s or counter-flash before scaling.",
+            "u": 0.375,
+            "v": 0.45,
+            "distanceUv": 0.0,
+            "segmentIndex": 1,
+            "penalty": 11
+          },
+          {
+            "kind": "OP_SYNC_UTILITY",
+            "severity": "HIGH",
+            "callout": "Lane 6",
+            "title": "Op-synced Omen Dark Cover from Lane 6 (~12s)",
+            "detail": "Paired on 3 Op rounds (25%); cast originates directly along your corridor.",
+            "counterAction": "Expect this smoke cue at ~12s. Pause 2s or counter-flash before scaling.",
+            "u": 0.375,
+            "v": 0.45,
+            "distanceUv": 0.0,
+            "segmentIndex": 1,
+            "penalty": 11
+          },
+          {
+            "kind": "OP_SIGHTLINE",
+            "severity": "HIGH",
+            "callout": "Near Box",
+            "title": "Aim wedge crossing: OP #1 at Near Box (3/4 recorded aims)",
+            "detail": "Sightline wedge crossing, +10 exposure: route enters the recorded ±10° aim wedge (3/4 recorded aims, 95% CI 30–95%: 2 Op kill lines, 1 cast view, 2 series), on top of its perch zone. Op window 10–14s vs your T+14s crossing (30s execute pace).",
+            "counterAction": "Smoke off the Near Box aim line before T+11s, or flash before you cross it.",
+            "u": 0.25,
+            "v": 0.5,
+            "distanceUv": 0.125,
+            "segmentIndex": 0,
+            "penalty": 0,
+            "rawPenalty": 10,
+            "counterIndex": 0
+          }
+        ],
+        "preClearChecklist": [
+          "Smoke or flash off Near Box before T+12s, or jump-spot to bait the first shot.",
+          "Expect this smoke cue at ~12s. Pause 2s or counter-flash before scaling.",
+          "Expect this smoke cue at ~12s. Pause 2s or counter-flash before scaling.",
+          "Expect this smoke cue at ~12s. Pause 2s or counter-flash before scaling."
+        ],
+        "honestyNote": "Heuristic exposure against historical Operator perches and recorded aim wedges, placeable setups, and utility cast origins/aim rays. It does not predict round outcomes.",
+        "mitigation": {
+          "rawPenalty": 91,
+          "credit": 17.5,
+          "finalPenalty": 73.5,
+          "counters": [
+            {
+              "kind": "smoke",
+              "perchIndex": 0,
+              "u": 0.3125,
+              "v": 0.51,
+              "startSec": 10.0,
+              "endSec": 22.0,
+              "crossingSec": 13.678,
+              "zoneArrivalSec": 15.0,
+              "blocksLine": true,
+              "wedgeCredit": 10,
+              "zoneCredit": 7.5
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Low sample stays unscored",
+      "report": "insufficient",
+      "executePaceSec": 30,
+      "counters": [
+        {
+          "kind": "smoke",
+          "perchIndex": 0,
+          "u": 0.3125,
+          "v": 0.51,
+          "startSec": 10
+        }
+      ],
+      "result": {
+        "safetyScore": null,
+        "exposureIndex": null,
+        "verdict": "INSUFFICIENT_DATA",
+        "verdictLabel": "Insufficient data for route scoring",
+        "executePaceSec": 30,
+        "waypointsCount": 3,
+        "hazardsCount": 0,
+        "totalHazardsFound": 0,
+        "hazards": [],
+        "preClearChecklist": [],
+        "penaltyFormula": "Insufficient sample (n < 3)",
+        "honestyNote": "Heuristic exposure against historical Operator perches and recorded aim wedges, placeable setups, and utility cast origins/aim rays. It does not predict round outcomes."
+      }
+    }
+  ]
+}

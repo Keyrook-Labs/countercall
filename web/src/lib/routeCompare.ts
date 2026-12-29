@@ -7,7 +7,7 @@ import { MAX_SCORED_HAZARDS, closestSegment, collectRouteHazards, evaluateExecut
 import { roundsSeen, sniperShare } from '../dossier';
 import { ciRange, titleCase, wilson } from '../format';
 import type { PresetRoute } from '../presets';
-import type { ExecuteHazard, TeamMapReport } from '../types';
+import type { CounterUtility, ExecuteHazard, TeamMapReport } from '../types';
 import { pointAt } from './executePlayback';
 
 export type Route = [number, number][];
@@ -17,6 +17,7 @@ export interface RoutePlan {
   waypoints: Route;
   /** Seconds after round start at which the squad reaches the last waypoint. */
   pace: number;
+  counters?: CounterUtility[];
 }
 
 export interface PinnedPlan extends RoutePlan {
@@ -34,6 +35,7 @@ export interface RouteScore {
   exposure: number | null;
   verdictLabel: string;
   formula: string;
+  mitigation?: { rawPenalty: number; credit: number; finalPenalty: number };
   /** Hazards counted in the score, and all hazards the route meets. */
   scored: number;
   found: number;
@@ -103,7 +105,10 @@ export function sameRoute(a: Route, b: Route): boolean {
 }
 
 export function samePlan(a: RoutePlan, b: RoutePlan): boolean {
-  return a.pace === b.pace && sameRoute(a.waypoints, b.waypoints);
+  const x = a.counters ?? [];
+  const y = b.counters ?? [];
+  return a.pace === b.pace && sameRoute(a.waypoints, b.waypoints) && x.length === y.length &&
+    x.every((c) => y.some((d) => c.kind === d.kind && c.perchIndex === d.perchIndex && c.u === d.u && c.v === d.v && c.startSec === d.startSec));
 }
 
 /** The pinned plan, only while the same team, map and side are open. */
@@ -146,7 +151,7 @@ export function pickFirstComparison(report: TeamMapReport, presets: PresetRoute[
   const next = nextAlternate(presets, live.waypoints);
   if (!next) return null;
   const asPlan = ({ label, waypoints, pace }: PresetRoute): RoutePlan => ({ label, waypoints, pace });
-  const safetyOf = (p: RoutePlan) => evaluateExecutePlanClient(report, p.waypoints, p.pace).safetyScore;
+  const safetyOf = (p: RoutePlan) => evaluateExecutePlanClient(report, p.waypoints, p.pace, p.counters).safetyScore;
   const liveSafety = safetyOf(live);
   if (liveSafety === null) return { planA: live, planB: asPlan(next), reason: 'unscored' };
 
@@ -194,7 +199,7 @@ export function tagAnchor(route: Route, other: Route): [number, number] {
 }
 
 function scoreRoute(report: TeamMapReport, plan: RoutePlan): RouteScore {
-  const r = evaluateExecutePlanClient(report, plan.waypoints, plan.pace);
+  const r = evaluateExecutePlanClient(report, plan.waypoints, plan.pace, plan.counters);
   const penalty = (keep: (h: ExecuteHazard) => boolean) => r.hazards.filter(keep).reduce((n, h) => n + h.penalty, 0);
   return {
     label: plan.label,
@@ -204,6 +209,7 @@ function scoreRoute(report: TeamMapReport, plan: RoutePlan): RouteScore {
     exposure: r.exposureIndex,
     verdictLabel: r.verdictLabel,
     formula: r.penaltyFormula,
+    mitigation: r.mitigation,
     scored: r.hazardsCount,
     found: r.totalHazardsFound,
     opPenalty: penalty((h) => isOpHazard(h.kind)),
@@ -246,7 +252,9 @@ interface Met {
 /** Hazards keyed by their record (title and position), so the same threat matches across routes. */
 function metHazards(report: TeamMapReport, plan: RoutePlan): Map<string, Met> {
   const out = new Map<string, Met>();
-  collectRouteHazards(report, plan.waypoints, plan.pace).forEach((hazard, i) => {
+  const scored = plan.counters?.length ? evaluateExecutePlanClient(report, plan.waypoints, plan.pace, plan.counters).hazards : [];
+  collectRouteHazards(report, plan.waypoints, plan.pace).forEach((raw, i) => {
+    const hazard = scored[i] ?? raw;
     const base = `${hazard.kind}|${hazard.callout}|${hazard.u}|${hazard.v}|${hazard.title}`;
     let key = base;
     for (let n = 2; out.has(key); n++) key = `${base}|${n}`;

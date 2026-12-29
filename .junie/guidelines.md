@@ -7,7 +7,7 @@
 
 ## Strict License & Hygiene Boundaries
 1. NEVER commit raw or derived official GRID data (`.zst`, `.jsonl`, `.sqlite`, `.cache/`) or real pro team/player names/IDs into `web/src/` or `docs/`.
-2. Maintain bit-for-bit integer parity between `engine/analytics.py:evaluate_execute_plan` and `web/src/api.ts:evaluateExecutePlanClient` using `tests/golden_stress_test.json`.
+2. Maintain bit-for-bit parity between `engine/analytics.py:evaluate_execute_plan` and `web/src/api.ts:evaluateExecutePlanClient`, including the counter geometry and timing in `web/src/lib/sightline.ts`. The shared fixtures are `tests/golden_stress_test.json` and `tests/golden_counter_utility.json`.
 3. Always verify changes with:
    - `.venv/bin/pytest -v`
    - `cd web && npm run typecheck && npm test && npm run build && npm run build:pages`

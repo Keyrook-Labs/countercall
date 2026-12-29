@@ -294,6 +294,26 @@ export interface TimeoutBucket {
   plantSites: Record<string, number>;
 }
 
+export type CounterKind = 'smoke' | 'flash';
+
+export interface CounterUtility {
+  kind: CounterKind;
+  /** Zero-based within this report's operatorSpots. */
+  perchIndex: number;
+  u: number;
+  v: number;
+  startSec: number;
+}
+
+export interface CounterRead extends CounterUtility {
+  endSec: number;
+  crossingSec: number | null;
+  zoneArrivalSec: number | null;
+  blocksLine: boolean;
+  wedgeCredit: number;
+  zoneCredit: number;
+}
+
 export interface ExecuteHazard {
   kind: 'OPERATOR_ZONE' | 'OP_SIGHTLINE' | 'OP_SYNC_UTILITY' | 'PLACEABLE_SETUP' | 'UTILITY_RAY';
   severity: 'CRITICAL' | 'HIGH' | 'MEDIUM';
@@ -305,6 +325,9 @@ export interface ExecuteHazard {
   v: number;
   distanceUv: number;
   penalty: number;
+  rawPenalty?: number;
+  /** Index in the plan's counter list, present when this hazard earned credit. */
+  counterIndex?: number;
   segmentIndex: number;
 }
 
@@ -323,6 +346,7 @@ export interface StressTestResult {
   preClearChecklist: string[];
   penaltyFormula: string;
   honestyNote: string;
+  mitigation?: { rawPenalty: number; credit: number; finalPenalty: number; counters: CounterRead[] };
 }
 
 export interface TeamMapReport {

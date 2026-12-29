@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 import os
 import pathlib
-from typing import Optional
+from typing import Literal, Optional
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -28,7 +28,7 @@ from engine.synthetic import build_synthetic_db
 app = FastAPI(
     title="CounterCall API",
     description="VALORANT Operator Profiler, Utility-to-Op Sync, Tactical Timeout Mode & Execute Stress-Test Engine for Cloud9 Coaches",
-    version="1.5.0",
+    version="1.7.0",
 )
 
 app.add_middleware(
@@ -125,12 +125,21 @@ def api_matchup(
         raise HTTPException(status_code=404, detail=str(exc))
 
 
+class CounterUtilityPlacement(BaseModel):
+    kind: Literal["smoke", "flash"]
+    perchIndex: int = Field(ge=0, strict=True)
+    u: float = Field(ge=0, le=1)
+    v: float = Field(ge=0, le=1)
+    startSec: float = Field(ge=0, le=95)
+
+
 class StressTestRequest(BaseModel):
     team_id: str
     map: str
     side: str = "defender"
     execute_pace_sec: float = Field(default=18.0, ge=3.0, le=95.0)
     waypoints_uv: list[tuple[float, float]] = Field(..., min_length=2, max_length=8)
+    counter_utilities: list[CounterUtilityPlacement] = Field(default_factory=list, max_length=2)
 
 
 @app.get("/api/benchmark")
@@ -172,7 +181,10 @@ def api_stress_test(req: StressTestRequest):
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
     try:
-        return evaluate_execute_plan(rep, req.waypoints_uv, execute_pace_sec=req.execute_pace_sec)
+        return evaluate_execute_plan(
+            rep, req.waypoints_uv, execute_pace_sec=req.execute_pace_sec,
+            counter_utilities=[counter.model_dump() for counter in req.counter_utilities],
+        )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 

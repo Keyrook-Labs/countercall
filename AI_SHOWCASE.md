@@ -1,26 +1,43 @@
-# CounterCall v1.6.0 · Best AI-Powered Workflow Story
+# CounterCall v1.7.0 · The smoke that had to add up
 
-**Cloud9 × JetBrains Sky’s The Limit 2026 · $1,000 JetBrains AI Workflow Bonus**
+**Cloud9 × JetBrains Sky’s The Limit 2026 · Category 1 VAL/GC, Wave 14 · $1,000 Best AI-Powered Workflow Story**
 
-The first task for Self-Scout was to make the tool answer a coach’s uncomfortable question. If an opponent studies our past series, what habit can they read, and what should we change next match? That made the engineering question testable. Would the same evidence and call appear in the zero-login browser demo and when a coach ran the engine on a local GRID cache?
+On synthetic Haven defense, a coach pins **C Long** as Plan A and clicks **Counter Top Op Wedge**. A smoke clips the C Site Operator’s recorded wedge. The same route and hit pace now read **54 → 76 safety**. A 10-point wedge goes to zero and a 24-point perch zone drops to 12, accounting for all **22 points**. The demo had to produce the same explanation in a browser on GitHub Pages and in a local FastAPI session. JetBrains Air helped a solo builder work on those two runtimes and the coach workflow in parallel. The shared tests made the result reviewable. [December 29 bonus-prize announcement](https://cloud9.devpost.com/updates/47942-tell-your-ai-story) · [Judge walkthrough](JUDGE.md)
 
-## Give the agent a contract it can test
+## Three prompts that made the work testable
 
-The project’s [agent instructions](AGENTS.md) and [Junie guidelines](.junie/guidelines.md) carry the data and evidence rules into the IDE. The task spans Python, TypeScript and the Coach Binder, so a change is complete when the evidence survives those boundaries. The shared [JetBrains run configurations](.idea/runConfigurations/) open the API and web app side by side and run **Pytest Suite** and **Vitest Suite** from the same workspace.
+The first two prompts below are reconstructed from the recorded engineering tasks. The third quotes the Wave 14 brief. Each one ended with a repository check we could run in the IDE.
 
-| Task given to the agent | How we can check the result |
+| Prompt | What we ran and reviewed |
 | --- | --- |
-| Find our repeating habits and attach a concrete adjustment | Python groups distinct rounds by perch or opening cast origin. The flag requires four opportunities, two observed series, and both an observed frequency and a blended score of at least one in three. The UI shows Wilson intervals, recorded aim consistency, and later-series recurrence. [Ledger and holdout](engine/analytics.py) |
-| Keep the same coaching answer in Python and the static browser | Four shared golden cases cover a readable perch and setup, an Op-rate gap in each direction, an opening-timing clash, and a missing half. Both suites compare the full results, including exact evidence round links, replay IDs and pre-anchor seek times. [Golden fixture](tests/golden_self_scout.json) · [Python test](tests/test_self_scout.py) · [Vitest test](web/src/lib/selfScout.test.ts) |
-| Take a coach from the map to the moment behind a call | The workbench test selects a habit, checks its focus ring on the shared minimap, opens the squad’s replay at the exact seek time, and returns to the selected habit. It also exercises the jump against mocked local API responses. [Workbench test](web/src/App.selfScout.test.tsx) |
-| Keep GRID material local while shipping a one-click demo | The exporter builds from a fresh temporary synthetic SQLite database. Pytest compares the checked-in JSON byte for byte with a fresh export and checks demo identities, the built artifact inventory and the git index. [Exporter](engine/export_demo.py) · [Release guards](tests/test_self_scout.py) |
+| “Calibrate the team-history and map-meta blend with Bühlmann–Straub empirical Bayes. Fit the prior strength from strictly earlier series. Score every same-start series as a batch before either pool learns from it. Compare chance, team, league and blend on the same held-out series.” | Junie’s guidelines made sample size and Wilson 95% intervals part of the contract. The review checked series-by-series predictions, including a deliberately leaky implementation that failed the timestamp-isolation tests. [Estimator](engine/stats.py) · [Pytest regressions](tests/test_engine.py) |
+| “Join ability supplements on the exact cast event ID. Carry the observed caster position and view into the report. Draw Cast Origin & Aim Ray and make the UI distinguish a recorded cast from a proposed counter.” | The ingest stream produced the event contract. The UI stream consumed normalized origin and direction from the report. We reviewed the replay and map against the same evidence. [Ingest](engine/ingest.py) · [Scout and map](web/src/components/TacticalMap.tsx) |
+| “Implement the EXACT same deterministic occlusion/mitigation math in BOTH Python (engine/analytics.py) and TypeScript (web/src/lib/sightline.ts) with shared golden parity tests verifying 0.000 discrepancy across all fields!” | We checked complete results, including placement windows, crossing times, credited hazard rows, checklist order and printed arithmetic. The same fixtures cover a smoke tangent, a one-millisecond flash miss, a 7-point wedge halved to 3.5, and a smoke plus flash aimed at the same perch. [Shared counter fixture](tests/golden_counter_utility.json) · [Vitest parity checks](web/src/api.test.ts) |
 
-## What changed when we checked the output
+![Synthetic Lotus Scout showing held-out calibration, sample sizes, timing evidence and a paused round replay](docs_dev/screenshot-scout.png)
 
-- A team can have enough total rounds for a map while still having too few Operator buys to flag a perch. Wilson intervals and the separate opportunity count now sit beside the score, and the audit can still report the squad’s opening utility.
-- Two sniper holders can share a buy round. Op-sync evidence counts each eligible round once per pairing, keeps the timing-anchor mix visible, and reports recurrence in later eligible series.
-- Historical data can leak through the league prior as well as the team history. The benchmark scores every series at one timestamp before adding any of them to either pool. In the fictional league, **166/192** flagged cases returned in the next eligible series (**86%, Wilson 95% CI 81–91%**). Other eligible cases returned **202/365** times (**55%, Wilson 95% CI 50–60%**). These are pooled results on the scripted demo league.
+## Bugs the checks exposed
 
-## Reproduce the workflow
+- **One bit moved the hazard to another segment.** The v1.4 goldens passed. An AI-assisted randomized sweep found a disagreement in the first 3,443 routes. Python’s `math.hypot` and JavaScript’s `Math.hypot` produced different last bits on an almost tied distance. A different segment won the tie, so the same route could show the hazard at a different point in playback. Both scorers switched to an explicitly ordered square root of the sum of squares. The follow-up sweep matched every field across **21,803 routes**. [Recorded v1.4 verification](docs_dev/JETBRAINS_AI_WORKFLOW.md#v14--blended-prediction-and-scored-aim-wedges)
+- **A late cast let a series train on itself in v0.9.** The agent-assisted review found a mismatch between the condition for listing a series and the condition for collecting its opening labels. A late first cast could list a series twice, so its next pass could learn from its own result. We fixed the distinct-series bookkeeping and pinned a regression with a late first cast. [Regression test](tests/test_engine.py) · [Recorded fix](docs_dev/JETBRAINS_AI_WORKFLOW.md#traceable-examples-task--proposed-change--verification-catch)
+- **Re-ranking after smoke would charge a ninth hazard.** In the v1.7 crowded-route case, the raw eight total **91**. A smoke earns **17.5** points, so the total must be **73.5**. Sorting on net penalty would pull another 10-point wedge into the eight and yield **83.5**. The fixture pins hazard membership and arithmetic in both runtimes. A separate case catches double credit when smoke and flash cover the same crossing. The smoke takes precedence, and the flash can still earn credit when the crossing falls outside the smoke window. [Shared counter fixture](tests/golden_counter_utility.json)
 
-Open the project in a JetBrains IDE and run **Pytest Suite** and **Vitest Suite**. Follow the C Bend habit from its map marker into **Watch S4 · R4 (T+10.4s)**, then return to the audit and export the Markdown pack. The earlier engineering log documents the ingest, rolling validation and layout iterations that established these checks. [30-second judge route](JUDGE.md) · [JetBrains Air engineering log](docs_dev/JETBRAINS_AI_WORKFLOW.md)
+## Decisions we kept in human review
+
+| Proposed shortcut | Decision |
+| --- | --- |
+| Estimate observed utility landing spots from cast direction | Reject it. GRID records the caster’s position, view direction and velocity at cast time. Those fields support **Cast Origin & Aim Ray**. The smoke and flash marks in Execute Lab are coach placements on a proposed plan. |
+| Put a scrubbed GRID export or a hand-authored imitation of its rows on GitHub Pages | Reject it. Removing display names leaves match IDs and raw statistics in the data. We generate a fictional league and run it through the normal report builder. Pytest regenerates the bundle byte for byte and checks published identities and asset inventory. |
+| Promote a high percentage from a small sample | Reject it. Coaches need the denominator, a Wilson 95% interval, and held-out repeatability where applicable. A Self-Scout flag requires at least four opportunities, appearances in at least two series, and observed and blended rates of at least one in three. |
+
+[Data contract and limits](docs_dev/METHODOLOGY.md) · [Release guards](tests/test_self_scout.py)
+
+![Earlier Execute Lab on synthetic Haven showing the pinned route and the original A/B safety arithmetic](docs_dev/screenshot-execute.png)
+
+## The JetBrains setup
+
+We opened the repository as one JetBrains project with `.venv` as the Python interpreter and the web package under `web/`. **CounterCall API (Real GRID / Synthetic)** runs `uvicorn engine.api:app --host 127.0.0.1 --port 8090 --reload` from the root. Its `STL_DATA_DIR` points to a sibling folder. **CounterCall Web (Vite)** runs `npm run dev` on port 5173 and proxies `/api` to port 8090. **Pytest Suite** runs `pytest -v` from the root. **Vitest Suite** runs `npm test` in `web/`. The project module excludes the virtualenv, local cache, npm modules and build output from indexing. [Shared run configurations](.idea/runConfigurations/) · [Project module](.idea/countercall.iml)
+
+JetBrains Air and CLI coding agents followed three parallel streams. The ingest stream owned event joins and SQLite records. The statistics stream owned the chronological evidence and JSON reports. The coach UI stream owned the map, replay, and synthetic Pages build. We reviewed changes at those interfaces in the IDE. Root `AGENTS.md` set the data, spatial, and evidence rules. `.junie/guidelines.md` carried the same constraints and the parity and release commands into agent sessions. [Agent instructions](AGENTS.md) · [Junie guidelines](.junie/guidelines.md) · [JetBrains Air engineering log](docs_dev/JETBRAINS_AI_WORKFLOW.md)
+
+Run **Pytest Suite** and **Vitest Suite**, then open Haven defense for Aurora Red GC. Pin **C Long**, apply the suggested smoke, and inspect the score. Arm **Anti-Op Flash Window** and click the C Site perch. Remove the smoke to see the flash credit, then raise the hit pace to see the crossing miss the placed flash window. In the Wave 14 release check, a separate sweep across all 54 synthetic report views matched every result field on **21,803 routes**, including **14,269** with placed counters. [Reproduction steps](JUDGE.md)

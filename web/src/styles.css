@@ -1914,6 +1914,44 @@ kbd {
   font-size: 9.5px;
 }
 
+.exec-whiteboard {
+  padding: 8px 9px;
+  border-radius: 8px;
+  background: var(--well);
+  box-shadow: var(--bevel);
+}
+
+.exec-counter-head, .exec-counter-tools, .exec-counter-list li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.exec-counter-head { justify-content: space-between; }
+.exec-counter-head h3 { margin: 0; font: 700 17px/1.1 var(--f-display); }
+.exec-counter-head .num { font-size: 10px; }
+.exec-counter-tools { flex-wrap: wrap; margin-top: 6px; }
+.exec-counter-tools .btn { min-height: 27px; padding: 4px 6px; font-size: 10.5px; }
+.exec-counter-suggest, .exec-counter-tool.is-smoke, .exec-counter-list .is-smoke b { color: #82dbec; }
+.exec-counter-tool.is-flash, .exec-counter-list .is-flash b { color: #f6c674; }
+.exec-counter-tool[aria-pressed='true'] { box-shadow: inset 0 0 0 1px currentColor; }
+.exec-counter-help { margin: 5px 0 0; color: var(--ink-2); font-size: 10.5px; }
+.exec-counter-list { padding: 0; margin: 5px 0 0; list-style: none; }
+.exec-counter-list li { flex-wrap: wrap; padding: 4px 0; border-top: 1px solid #30394a; }
+.exec-counter-read { flex: 1 1 140px; min-width: 0; font-size: 11px; overflow-wrap: anywhere; }
+.exec-counter-read small { display: block; color: var(--ink-2); font-size: 10px; }
+.exec-counter-time { white-space: nowrap; font-size: 10px; color: var(--ink-2); }
+.exec-counter-time input {
+  width: 62px;
+  font: inherit;
+  color: var(--ink);
+  background: var(--well);
+  border: 1px solid #485670;
+  border-radius: 3px;
+}
+.exec-counter-remove.btn { min-height: 25px; padding: 3px 5px; }
+.exec-counter-arithmetic, .hazard-counter { color: #82dbec; font-size: 11px; }
+
 .exec-console {
   position: sticky;
   top: calc(var(--journey-h) + 4px);
@@ -2891,6 +2929,18 @@ kbd {
 .sight.is-dim {
   opacity: 0.28;
 }
+
+.map-counter { cursor: pointer; opacity: 0.65; }
+.map-counter.is-active, .map-counter:hover, .map-counter:focus-visible { opacity: 1; }
+.map-smoke { fill: #487184; fill-opacity: 0.58; stroke: #82dbec; stroke-width: 1.6; pointer-events: none; }
+.map-counter-badge { fill: #16252f; stroke: #82dbec; stroke-width: 1.7; }
+.map-counter.is-flash .map-counter-badge { fill: #322717; stroke: #f6c674; }
+.map-smoke-mark { fill: none; stroke: #b0eeff; stroke-width: 1.5; pointer-events: none; }
+.map-flash-burst { fill: #ffd489; pointer-events: none; }
+.is-counter-placing .tnode-op, .is-counter-placing .hz-threat { cursor: crosshair; }
+.hz.is-denied { opacity: 0.5; }
+.hz.is-denied .hz-ring { stroke: #82dbec; }
+.hz.is-denied .hz-badge { fill: #82dbec; }
 
 .tmap-svg.is-plotting {
   cursor: crosshair;

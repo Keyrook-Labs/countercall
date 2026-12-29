@@ -44,8 +44,8 @@ async function waitFor(done: () => unknown): Promise<void> {
   expect(done()).toBeTruthy();
 }
 
-async function mount() {
-  window.history.replaceState(null, '', '/?team=SYN-AUR&map=lotus&side=defender');
+async function mount(view = '/?team=SYN-AUR&map=lotus&side=defender') {
+  window.history.replaceState(null, '', view);
   host = document.body.appendChild(document.createElement('div'));
   await act(async () => {
     root = createRoot(host);
@@ -119,5 +119,58 @@ describe('switching workbench tabs', () => {
     expect(pace()!.value).toBe('18');
     await click(tab('60s Timeout'));
     expect(q('.tcue-execute_call')!.textContent).toContain('on 18s');
+  });
+
+  it('scores the whiteboard through map controls, pace changes, plan swaps and tab changes', async () => {
+    await mount('/?team=SYN-AUR&map=haven&side=defender&view=execute');
+    await waitFor(() => q('.exec-counter-suggest'));
+    await click(withText('.exec-card', 'C Long'));
+    await click(withText('button', 'Pin as Plan A'));
+    await click(withText('button', 'Counter Top Op Wedge'));
+    expect(q('.exec-counter-arithmetic')?.textContent).toBe('Raw 46 − 22 counter credit = 24 penalty');
+    expect(q('.abx-delta')?.getAttribute('aria-label')).toBe('+22 safer');
+    expect(count('.map-smoke')).toBe(1);
+    expect(count('.sight.is-smoke-clipped mask')).toBe(1);
+
+    await click(withText('.exec-counter-tool', 'Anti-Op Flash Window'));
+    const perch = q('.tnode-op[aria-label*="Flash Window at C Site"]')!;
+    await act(async () => perch.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+    expect(q('.exec-counter-head .num')?.textContent).toBe('2/2');
+    expect(count('.map-flash-burst')).toBe(1);
+    expect(q('.exec-counter-arithmetic')?.textContent).toContain('− 22 counter credit');
+    const smoke = q('.map-counter.is-smoke')!;
+    await act(async () => smoke.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    expect(count('.sight.is-smoke-clipped')).toBe(0);
+    expect(q('.exec-counter-arithmetic')?.textContent).toContain('− 5 counter credit');
+
+    await click(withText('button', 'Swap A ↔ B'));
+    expect(count('.map-counter')).toBe(0);
+    expect(q('.abx-delta')?.getAttribute('aria-label')).toBe('−5 riskier');
+    await click(withText('button', 'Swap A ↔ B'));
+    expect(count('.map-flash-burst')).toBe(1);
+    const pace = q<HTMLInputElement>('[aria-label="Hit pace in seconds"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(pace, '90');
+      pace.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(q('.exec-counter-list')?.textContent).toContain('crossing after flash');
+    expect(q('.exec-counter-arithmetic')?.textContent).toContain('− 0 counter credit');
+
+    await click(withText('.exec-counter-tool', 'Anti-Op Flash Window'));
+    const svg = q<SVGSVGElement>('.tmap-svg')!;
+    const pointCount = count('.wp');
+    vi.spyOn(svg, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 640, height: 640 } as DOMRect);
+    await act(async () => svg.dispatchEvent(new MouseEvent('click', { clientX: 306, clientY: 536, bubbles: true })));
+    const transform = q('.map-counter.is-flash')?.getAttribute('transform');
+    const [x, y] = transform?.match(/[\d.]+/g)?.map(Number) ?? [];
+    expect(x).toBeCloseTo(306, 1);
+    expect(y).toBe(536);
+    expect(q('.exec-counter-list')?.textContent).toContain('crossing in flash');
+    expect(count('.wp')).toBe(pointCount);
+
+    for (const mode of ['Scout', 'Self-Scout']) {
+      await click(tab(mode));
+      expect(count('.exec-whiteboard, .map-counter, .is-smoke-clipped')).toBe(0);
+    }
   });
 });

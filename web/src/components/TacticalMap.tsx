@@ -1,5 +1,7 @@
 import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type {
+  CounterKind,
+  CounterRead,
   ExecuteHazard,
   MapCallout,
   OperatorSpot,
@@ -15,7 +17,7 @@ import { wfChip } from '../brief';
 import { CiWhisker } from './CiWhisker';
 import { travelledPath, type RoutePoint } from '../lib/executePlayback';
 import { GRID_COLUMNS, GRID_ROWS, gridRef, siteZones } from '../lib/mapTable';
-import { pointInWedge, sightlineWedge, wedgePoint, type Pt, type Wedge } from '../lib/sightline';
+import { COUNTER_LABEL, SMOKE_RADIUS_UV, counterActive, counterTime, pointInWedge, sightlineWedge, smokeBlocksLine, wedgePoint, type Pt, type Wedge } from '../lib/sightline';
 import { isOpHazard } from '../api';
 import { activeCallouts, type ReplayCallout } from '../lib/replayEvents';
 import { anchorText, PAIR_RULE } from '../lib/anchors';
@@ -72,6 +74,10 @@ export interface TacticalMapProps {
   executeMode?: boolean;
   waypoints?: [number, number][];
   hazards?: ExecuteHazard[];
+  counterTool?: CounterKind | null;
+  counters?: CounterRead[];
+  onTogglePerchCounter?: (index: number) => void;
+  onRemoveCounter?: (index: number) => void;
   onAddWaypoint?: (u: number, v: number) => void;
   onMoveWaypoint?: (idx: number, u: number, v: number) => void;
   onDeleteWaypoint?: (idx: number) => void;
@@ -256,9 +262,31 @@ function hullPath(hull: Pt[]): string {
   return `${pts.map(([u, v], i) => `${i ? 'L' : 'M'}${px(u)} ${px(v)}`).join('')}Z`;
 }
 
+/** Tangent edges cast the smoke's shadow from the perch across the SVG wedge. */
+const SmokeShadow: React.FC<{ id: string; origin: Pt; smoke: CounterRead }> = ({ id, origin, smoke }) => {
+  const x = px(smoke.u - origin[0]);
+  const y = px(smoke.v - origin[1]);
+  const distance = Math.hypot(x, y);
+  const r = px(SMOKE_RADIUS_UV);
+  if (distance <= r) return <mask id={id} maskUnits="userSpaceOnUse" x="0" y="0" width={SIZE} height={SIZE} />;
+  const tangentX = (distance * distance - r * r) / distance;
+  const tangentY = r * Math.sqrt(distance * distance - r * r) / distance;
+  const far = SIZE * 3 / tangentX;
+  const rotation = Math.atan2(y, x) * 180 / Math.PI;
+  return (
+    <mask id={id} maskUnits="userSpaceOnUse" x="0" y="0" width={SIZE} height={SIZE}>
+      <rect width={SIZE} height={SIZE} fill="white" />
+      <g transform={`translate(${px(origin[0])} ${px(origin[1])}) rotate(${rotation})`} fill="black">
+        <circle cx={distance} r={r} />
+        <path d={`M${tangentX} ${-tangentY}L${far * tangentX} ${-far * tangentY}V${far * tangentY}L${tangentX} ${tangentY}Z`} />
+      </g>
+    </mask>
+  );
+};
+
 /** Recorded Operator aim as a tapered wedge. It fades out because only the direction is recorded. */
-const SightWedge: React.FC<{ id: string; w: Wedge; className: string; ink?: boolean; color?: string }> = ({
-  id, w, className, ink = false, color = 'var(--threat)',
+const SightWedge: React.FC<{ id: string; w: Wedge; className: string; ink?: boolean; color?: string; smoke?: CounterRead }> = ({
+  id, w, className, ink = false, color = 'var(--threat)', smoke,
 }) => {
   const ox = px(w.origin[0]);
   const oy = px(w.origin[1]);
@@ -267,7 +295,7 @@ const SightWedge: React.FC<{ id: string; w: Wedge; className: string; ink?: bool
   const [bx, by] = wedgePoint(w, w.half, w.length).map(px);
   const [tx, ty] = wedgePoint(w, 0, w.length).map(px);
   return (
-    <g className={`sight ${className}`}>
+    <g className={`sight ${className}${smoke ? ' is-smoke-clipped' : ''}`}>
       <defs>
         <radialGradient id={`${id}-f`} gradientUnits="userSpaceOnUse" cx={ox} cy={oy} r={len}>
           <stop offset="0" style={{ stopColor: color, stopOpacity: ink ? 0.9 : 0.75 }} />
@@ -278,10 +306,13 @@ const SightWedge: React.FC<{ id: string; w: Wedge; className: string; ink?: bool
           <stop offset="0" style={{ stopColor: color, stopOpacity: 1 }} />
           <stop offset="1" style={{ stopColor: color, stopOpacity: 0.05 }} />
         </linearGradient>
+        {smoke && <SmokeShadow id={`${id}-smoke`} origin={w.origin} smoke={smoke} />}
       </defs>
-      <path className="sight-fill" d={`M${ox} ${oy}L${ax} ${ay}A${len} ${len} 0 0 1 ${bx} ${by}Z`} fill={`url(#${id}-f)`} />
-      <path className="sight-edge" d={`M${ax} ${ay}L${ox} ${oy}L${bx} ${by}`} stroke={`url(#${id}-e)`} />
-      <line className="sight-axis" x1={ox} y1={oy} x2={tx} y2={ty} stroke={`url(#${id}-e)`} />
+      <g mask={smoke ? `url(#${id}-smoke)` : undefined}>
+        <path className="sight-fill" d={`M${ox} ${oy}L${ax} ${ay}A${len} ${len} 0 0 1 ${bx} ${by}Z`} fill={`url(#${id}-f)`} />
+        <path className="sight-edge" d={`M${ax} ${ay}L${ox} ${oy}L${bx} ${by}`} stroke={`url(#${id}-e)`} />
+        <line className="sight-axis" x1={ox} y1={oy} x2={tx} y2={ty} stroke={`url(#${id}-e)`} />
+      </g>
     </g>
   );
 };
@@ -505,6 +536,10 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
   executeMode = false,
   waypoints = [],
   hazards = [],
+  counterTool = null,
+  counters = [],
+  onTogglePerchCounter,
+  onRemoveCounter,
   onAddWaypoint,
   onMoveWaypoint,
   onDeleteWaypoint,
@@ -528,6 +563,8 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
 
   const inReplay = replayTime !== null && replayTime !== undefined && !!replayEvents;
   const plotting = executeMode && !inReplay && !isPrint;
+  const activeCounters = plotting ? counters : [];
+  const counterClock = sim ? counterTime(sim.t) : null;
 
   const mapImgUrl = useMemo(() => {
     const id = MAP_ICON_UUIDS[mapKey.toLowerCase()];
@@ -562,7 +599,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
   const segmentExposure = useMemo(() => {
     const out: { tone: 'threat' | 'tell' | 'ink' | 'c9'; penalty: number }[] = [];
     for (let i = 0; i < Math.max(0, waypoints.length - 1); i++) {
-      const hs = hazards.filter((h) => h.segmentIndex === i);
+      const hs = hazards.filter((h) => h.segmentIndex === i && h.penalty > 0);
       const pen = hs.reduce((s, h) => s + h.penalty, 0);
       const worst = [...hs].sort((a, b) => b.penalty - a.penalty)[0];
       out.push({ tone: worst ? hazardTone(worst.kind) : 'c9', penalty: pen });
@@ -589,7 +626,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
   const route = sim && executeMode && waypoints.length > 1 ? travelledPath(waypoints, sim.progress) : null;
   const planA = executeMode && !inReplay && !isPrint && ghostRoute && ghostRoute.length > 1 ? ghostRoute : null;
   const metHazards = (idx: number) => (sim ? (sim.live.has(idx) ? 'is-live' : sim.crossed.has(idx) ? 'is-crossed' : 'is-pending') : '');
-  const liveHazards = sim ? hazards.filter((_, i) => sim.live.has(i)) : [];
+  const liveHazards = sim ? hazards.filter((h, i) => h.penalty > 0 && sim.live.has(i)) : [];
   const isLiveSync = (u: number, v: number) => liveHazards.some((h) => h.kind === 'OP_SYNC_UTILITY' && h.u === u && h.v === v);
   /** A perch lights up when the squad meets either of its hazards: passing close, or crossing its aim. */
   const isLivePerch = (u: number, v: number) => liveHazards.some((h) => isOpHazard(h.kind) && h.u === u && h.v === v);
@@ -654,16 +691,32 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
           onMouseLeave: () => setHud(null),
           onFocus: () => setHud(node),
           onBlur: () => setHud(null),
-          onClick: () => {
-            if (!plotting) onSelectCallout?.(callout);
+          onClick: (e: React.MouseEvent) => {
+            const target = counterPerch(node);
+            if (target >= 0) {
+              e.stopPropagation();
+              onTogglePerchCounter?.(target);
+            } else if (!plotting) onSelectCallout?.(callout);
           },
           onKeyDown: (e: React.KeyboardEvent) => {
             if (e.key === 'Enter' || e.key === ' ') {
               e.preventDefault();
-              onSelectCallout?.(callout);
+              const target = counterPerch(node);
+              if (target >= 0) {
+                e.stopPropagation();
+                onTogglePerchCounter?.(target);
+              } else onSelectCallout?.(callout);
             }
           },
         };
+
+  function counterPerch(node: HudNode): number {
+    if (!plotting || !counterTool) return -1;
+    if (node.kind === 'op') return node.idx;
+    if (node.kind !== 'hazard' || !isOpHazard(node.hazard.kind)) return -1;
+    const h = node.hazard;
+    return operatorSpots.findIndex((op) => op.u === h.u && op.v === h.v && op.callout === h.callout);
+  }
 
   const taken: Box[] = [];
   const scoutMarkers = (selfScout?.markers ?? []).flatMap((marker, index) => {
@@ -918,8 +971,8 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
         <svg
           ref={svgRef}
           viewBox={`0 0 ${SIZE} ${SIZE}`}
-          className={`tmap-svg ${plotting ? 'is-plotting' : ''} ${dragIdx !== null ? 'is-dragging' : ''}`}
-          role={selfScout ? 'group' : 'img'}
+          className={`tmap-svg ${plotting ? 'is-plotting' : ''} ${dragIdx !== null ? 'is-dragging' : ''} ${counterTool ? 'is-counter-placing' : ''}`}
+          role={selfScout || plotting ? 'group' : 'img'}
           aria-label={`${mapName} minimap`}
           onClick={isPrint ? undefined : handleClick}
           onPointerMove={isPrint ? undefined : handlePointerMove}
@@ -996,13 +1049,17 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
           })}
 
           {sightlines.map(({ op, idx, w }) => {
-            const hot = !!sim && pointInWedge([sim.point.u, sim.point.v], w);
+            const smoke = activeCounters.find((c) => c.kind === 'smoke' && c.perchIndex === idx && c.blocksLine &&
+              (counterClock !== null ? counterActive(counterClock, c) : c.crossingSec !== null && counterActive(c.crossingSec, c)));
+            const position: Pt | null = sim ? [sim.point.u, sim.point.v] : null;
+            const hot = !!position && pointInWedge(position, w) && (!smoke || !smokeBlocksLine(w.origin, position, [smoke.u, smoke.v]));
             const live = isLivePerch(op.u, op.v);
             return (
               <SightWedge
                 key={`sl-${idx}`}
                 id={`${uid}-sl-${idx}`}
                 w={w}
+                smoke={smoke}
                 ink={isPrint}
                 className={`${hot ? 'is-hot' : ''} ${live ? 'is-live' : ''} ${focusCallout && focusCallout !== op.callout ? 'is-dim' : ''}`}
               />
@@ -1136,7 +1193,10 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
                       className={`tnode tnode-op ${focused ? 'is-focus' : ''} ${emph || live ? 'is-emph' : ''} ${
                         focusCallout && !focused ? 'is-dim' : ''
                       }`}
-                      {...nodeProps(node, op.callout, `Operator anchor ${idx + 1} at ${op.callout}, ${op.count} rounds`)}
+                      {...nodeProps(node, op.callout, counterTool ?
+                        `Toggle ${COUNTER_LABEL[counterTool]} at ${op.callout}, Operator anchor ${idx + 1}` :
+                        `Operator anchor ${idx + 1} at ${op.callout}, ${op.count} rounds`)}
+                      aria-pressed={counterTool ? activeCounters.some((c) => c.perchIndex === idx && c.kind === counterTool) : undefined}
                     >
                       {focused && <circle className="focus-ring" cx={cx} cy={cy} r={r + 5} />}
                       <circle className="op-casing" cx={cx} cy={cy} r={r} />
@@ -1179,10 +1239,10 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
                     return (
                       <g
                         key={`h-${idx}`}
-                        className={`hz hz-${hazardTone(h.kind)} ${metHazards(idx)}`}
+                        className={`hz hz-${hazardTone(h.kind)} ${metHazards(idx)} ${h.penalty === 0 ? 'is-denied' : ''}`}
                         {...nodeProps(node, h.callout, `Hazard ${idx + 1}: ${h.title}, penalty ${h.penalty}`)}
                       >
-                        {sim?.playing && sim.live.has(idx) && <circle className="hz-pulse" cx={hx} cy={hy} r={r} />}
+                        {h.penalty > 0 && sim?.playing && sim.live.has(idx) && <circle className="hz-pulse" cx={hx} cy={hy} r={r} />}
                         <circle className="hz-ring" cx={hx} cy={hy} r={r} />
                         <rect className="hz-badge" x={badge.x} y={badge.y} width={14} height={14} rx={2} filter={lift} />
                         <text className="hz-num num" x={badge.x + 7} y={badge.y + 10.5} textAnchor="middle">
@@ -1221,7 +1281,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
                       />
                     ))}
 
-                  {plotting && cursor && dragIdx === null && waypoints.length < 8 && (
+                  {plotting && !counterTool && cursor && dragIdx === null && waypoints.length < 8 && (
                     <line
                       className="ghost"
                       x1={px(waypoints[waypoints.length - 1][0])}
@@ -1239,7 +1299,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
                       role={isPrint ? undefined : 'button'}
                       aria-label={`Waypoint ${idx + 1}. Arrow keys move, Delete removes.`}
                       onPointerDown={
-                        plotting
+                        plotting && !counterTool
                           ? (e) => {
                               if (e.altKey) return;
                               e.stopPropagation();
@@ -1250,7 +1310,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
                           : undefined
                       }
                       onClick={
-                        plotting
+                        plotting && !counterTool
                           ? (e) => {
                               e.stopPropagation();
                               if (e.altKey) onDeleteWaypoint?.(idx);
@@ -1290,6 +1350,31 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
                       </text>
                     </g>
                   ))}
+
+                  {activeCounters.map((c, index) => {
+                    const name = `${COUNTER_LABEL[c.kind]} at ${operatorSpots[c.perchIndex].callout}`;
+                    const active = counterClock !== null ? counterActive(counterClock, c) : c.wedgeCredit + c.zoneCredit > 0;
+                    return (
+                      <g key={`${c.kind}-${c.perchIndex}`} className={`map-counter is-${c.kind} ${active ? 'is-active' : ''}`}
+                        transform={`translate(${px(c.u)} ${px(c.v)})`} role="button" tabIndex={0}
+                        aria-label={`Remove planned ${name}`}
+                        onClick={(e) => { e.stopPropagation(); onRemoveCounter?.(index); }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            onRemoveCounter?.(index);
+                          }
+                        }}>
+                        <title>{name} · T+{c.startSec}–{c.endSec}s</title>
+                        {c.kind === 'smoke' && <circle className="map-smoke" r={px(SMOKE_RADIUS_UV)} />}
+                        <circle className="map-counter-badge" r={c.kind === 'flash' ? 12 : 8} />
+                        {c.kind === 'flash'
+                          ? <path className="map-flash-burst" d="M0 -9 2 -3 7 -5 5 0 9 2 4 4 4 8 0 5 -4 8 -4 4 -9 2 -5 0 -7 -5 -2 -3Z" />
+                          : <path className="map-smoke-mark" d="M-4 -2H4M-3 2H3" />}
+                      </g>
+                    );
+                  })}
 
                   {sim && (
                     <g

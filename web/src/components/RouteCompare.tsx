@@ -47,6 +47,11 @@ const PlanCell: React.FC<{ name: string; tone: 'a' | 'b'; s: RouteScore }> = ({ 
       <small>exposure</small>
     </span>
     {s.safety !== null && <span className="abx-formula num">safety {s.formula}</span>}
+    {s.mitigation && (
+      <span className="abx-formula num">
+        penalties {s.mitigation.rawPenalty} − {s.mitigation.credit} counter credit = {s.mitigation.finalPenalty}
+      </span>
+    )}
   </div>
 );
 
