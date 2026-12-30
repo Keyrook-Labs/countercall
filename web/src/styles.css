@@ -491,6 +491,35 @@ kbd {
 }
 
 /* Map pool strip */
+.pool-strip-wrap {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.pool-scroll-btn {
+  flex: none;
+  width: 20px;
+  height: 28px;
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--g3);
+  border-radius: 3px;
+  background: var(--g1);
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.pool-scroll-btn:hover {
+  background: var(--g2);
+  color: var(--ink);
+  border-color: var(--c9);
+}
+
 .pool-strip {
   flex: 1 1 auto;
   min-width: 0;
@@ -500,18 +529,25 @@ kbd {
   gap: 2px;
   overflow-x: auto;
   scrollbar-width: none;
-  -webkit-mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 26px), transparent 100%);
-  mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 26px), transparent 100%);
+}
+
+.pool-strip.has-right {
+  -webkit-mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 14px), transparent 100%);
+  mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 14px), transparent 100%);
 }
 
 .pool-strip::-webkit-scrollbar {
   display: none;
 }
 
-/* Maps scrolled off to the left get the same fade as those off to the right. */
 .pool-strip.is-scrolled {
-  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 26px, #000 calc(100% - 26px), transparent 100%);
-  mask-image: linear-gradient(to right, transparent 0, #000 26px, #000 calc(100% - 26px), transparent 100%);
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 14px, #000 100%);
+  mask-image: linear-gradient(to right, transparent 0, #000 14px, #000 100%);
+}
+
+.pool-strip.is-scrolled.has-right {
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%);
 }
 
 .pool-empty {
@@ -524,8 +560,8 @@ kbd {
   height: 34px;
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 0 9px 0 7px;
+  gap: 5px;
+  padding: 0 7px 0 6px;
   background: transparent;
   border: 0;
   color: var(--ink-2);
@@ -1020,6 +1056,80 @@ kbd {
 
 .table tr.is-selected td:first-child {
   color: var(--c9);
+}
+
+.veto-badge {
+  display: inline-block;
+  font-family: var(--f-num);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  padding: 2px 6px;
+  border-radius: 3px;
+  border: 1px solid var(--g3);
+  white-space: nowrap;
+}
+
+.veto-badge.tone-threat {
+  color: #fda4af;
+  background: rgba(244, 63, 94, 0.14);
+  border-color: rgba(244, 63, 94, 0.45);
+}
+
+.veto-badge.tone-warn {
+  color: #fcd34d;
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(245, 158, 11, 0.45);
+}
+
+.veto-badge.tone-safe {
+  color: #6ee7b7;
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(16, 185, 129, 0.45);
+}
+
+.veto-badge.tone-neutral {
+  color: var(--ink-2);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.wr-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.wr-bar {
+  position: relative;
+  width: 44px;
+  height: 6px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+  display: inline-block;
+}
+
+.wr-bar i {
+  display: block;
+  height: 100%;
+  background: var(--c9);
+}
+
+.wr-bar i.is-hi {
+  background: #f59e0b;
+}
+
+.wr-bar i.is-lo {
+  background: #10b981;
+}
+
+.wr-mid {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: rgba(255, 255, 255, 0.45);
 }
 
 .display-cell {
