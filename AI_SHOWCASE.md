@@ -4,6 +4,25 @@
 
 On synthetic Haven defense, a coach pins **C Long** as Plan A and clicks **Counter Top Op Wedge**. A smoke clips the C Site Operator’s recorded wedge. The same route and hit pace now read **54 → 76 safety**. A 10-point wedge goes to zero and a 24-point perch zone drops to 12, accounting for all **22 points**. The demo had to produce the same explanation in a browser on GitHub Pages and in a local FastAPI session. JetBrains Air helped a solo builder work on those two runtimes and the coach workflow in parallel. The shared tests made the result reviewable. [December 29 bonus-prize announcement](https://cloud9.devpost.com/updates/47942-tell-your-ai-story) · [Judge walkthrough](JUDGE.md)
 
+## JetBrains Tool Matrix & Verification Pipeline
+
+| JetBrains Tool | Committed Evidence in Repo | Role in CounterCall |
+| --- | --- | --- |
+| **PyCharm / WebStorm / IntelliJ IDEA** | [`.idea/runConfigurations/`](.idea/runConfigurations/) (6 shared configs) + [`.idea/inspectionProfiles/Project_Default.xml`](.idea/inspectionProfiles/Project_Default.xml) | Unified Python (`.venv` FastAPI + SQLite) and TypeScript (`web/` Vite + Vitest) workspace with strict type and unused-import inspections. |
+| **JetBrains HTTP Client** | [`requests/countercall-api.http`](requests/countercall-api.http) | Executable API verification suite with inline `client.test(...)` assertions across `/api/overview`, `/api/teams`, `/api/report`, `/api/matchup`, `/api/timeout`, and `POST /api/stress-test`. |
+| **Junie (AI Coding Agent)** | [`.junie/guidelines.md`](.junie/guidelines.md) + [`AGENTS.md`](AGENTS.md) | Enforced statistical honesty (Wilson 95% CIs, strict chronological isolation), GRID license isolation, and bit-exact Python ↔ TypeScript parity contracts on every task. |
+| **JetBrains Air** | [`docs_dev/JETBRAINS_AI_WORKFLOW.md`](docs_dev/JETBRAINS_AI_WORKFLOW.md) | Parallelized backend ingest/statistics streams against frontend TacticalMap/Execute Lab work while merging only behind `pytest` + `Vitest` + `21,803`-route golden parity checks. |
+
+```mermaid
+flowchart LR
+  J["Junie (.junie/guidelines.md)"] --> A["JetBrains Air Parallel Streams"]
+  A --> PY["Python Engine (PyCharm · 98 pytest)"]
+  A --> TS["React/TS Console (WebStorm · 256 Vitest)"]
+  PY <--> G["0.000 Discrepancy Golden Parity (21,803 routes)"]
+  TS <--> G
+  G --> H["JetBrains HTTP Client (.http) + 1280×800 Chrome QA"]
+```
+
 ## Three prompts that made the work testable
 
 The first two prompts below are reconstructed from the recorded engineering tasks. The third quotes the Wave 14 brief. Each one ended with a repository check we could run in the IDE.
