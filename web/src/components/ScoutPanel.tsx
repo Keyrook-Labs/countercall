@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowUpRight, ShieldCheck } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, ShieldCheck } from 'lucide-react';
 import type { LeagueBenchmark, MatchupReport, TeamMapReport } from '../types';
 import { wfChip, wfForTag } from '../brief';
 import { ciRange, pct } from '../format';
@@ -18,6 +18,7 @@ interface Props {
   squadName: string | null;
   focusCallout: string | null;
   onFocus: (callout: string | null) => void;
+  onCounterInExecute: (callout: string) => void;
   benchmark: LeagueBenchmark | null;
   isDemo: boolean;
   onOpenMethodology: () => void;
@@ -37,6 +38,7 @@ export const ScoutPanel: React.FC<Props> = ({
   squadName,
   focusCallout,
   onFocus,
+  onCounterInExecute,
   benchmark,
   isDemo,
   onOpenMethodology,
@@ -100,11 +102,13 @@ export const ScoutPanel: React.FC<Props> = ({
         {report.counterCards.map((c, i) => {
           const wf = wfChip(wfForTag(report, c.tag));
           const focused = !!c.focusCallout && focusCallout === c.focusCallout;
+          const counterCallout = c.focusCallout && (c.tag === 'OPERATOR COUNTER' ||
+            report.operatorSpots.some((spot) => spot.callout === c.focusCallout)) ? c.focusCallout : null;
           return (
             <li key={`${c.priority}-${i}`} className={`brief-item ${focused ? 'is-focus' : ''}`}>
               <button
                 type="button"
-                className="brief-btn"
+                className={`brief-btn${counterCallout ? ' has-counter' : ''}`}
                 onClick={() => onFocus(focused ? null : c.focusCallout)}
                 disabled={!c.focusCallout}
                 aria-pressed={focused}
@@ -136,6 +140,14 @@ export const ScoutPanel: React.FC<Props> = ({
                   </span>
                 </span>
               </button>
+              {counterCallout && (
+                <button type="button" className="btn brief-counter" onClick={(event) => {
+                  event.stopPropagation();
+                  onCounterInExecute(counterCallout);
+                }}>
+                  Counter in Execute Lab <ArrowRight size={13} aria-hidden="true" />
+                </button>
+              )}
             </li>
           );
         })}

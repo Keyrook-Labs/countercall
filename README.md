@@ -1,11 +1,11 @@
-# CounterCall v1.10.0
+# CounterCall v1.12.0
 
 **VALORANT & Game Changers Operator Profiler, Utility-to-Op Sync, 60-Second Tactical Timeout Mode, Anti-Op Counter-Utility Whiteboard, and Self-Scout Workbench for Cloud9 Coaches.**
 
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-Zero--Login%20Preview-00AEEF?style=flat-square)](https://keyrook-labs.github.io/countercall/)
 [![Category 1](https://img.shields.io/badge/Cloud9%20x%20JetBrains-Category%201%20VAL%2FGC-FF4655?style=flat-square)](https://cloud9.devpost.com/)
 [![JetBrains Tools](https://img.shields.io/badge/Built%20with-JetBrains%20Air%20%26%20IDE-6B57FF?style=flat-square)](docs_dev/JETBRAINS_AI_WORKFLOW.md)
-[![Tests](https://img.shields.io/badge/Tests-350%20Passing-2DD4A8?style=flat-square)](#run-tests)
+[![Tests](https://img.shields.io/badge/Tests-354%20Passing-2DD4A8?style=flat-square)](#run-tests)
 [![Spatial Honesty](https://img.shields.io/badge/Spatial-Cast%20Origin%20%2B%20Aim%20Ray-E5A93C?style=flat-square)](docs_dev/METHODOLOGY.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](LICENSE)
 
@@ -15,7 +15,7 @@
 >
 > **Built for Cloud9 × JetBrains: Sky's The Limit 2026 (Category 1: VALORANT / Game Changers)** — unifying both featured blueprints (*Utility Placement & Ability Analysis Engine* + *Operator Tendency & Sniper Profiler*) with **Tactical Timeout Mode**, **Anti-Op Counter-Utility Whiteboard**, **2D Round Replay**, and strict **out-of-sample walk-forward validation**.
 
-![CounterCall Scout workbench on the synthetic demo, Aurora Red GC on Lotus defense: the walk-forward card scores chance, team history, league map meta and their blend on the same held-out series, with the blend's Wilson interval, above the early-versus-recent adaptation strip (Op rate steady at 35% to 30%, #1 perch shifted from A Door to A Stairs), an Operator card flagged mixed timing (3/4 contact-timed), and replay S2 · R16 paused on an Operator first contact](docs_dev/screenshot-scout.png)
+![CounterCall Scout on synthetic Lotus attack showing held-out walk-forward evidence, the A Root Operator perch and the Counter in Execute Lab action](docs_dev/screenshot-scout.png)
 
 ![CounterCall 60s Tactical Timeout on synthetic Lotus defense in the final 10s: the OP ALERT and UTILITY COUNTER callouts are ticked and stamped with the time left, EXECUTE CALL is still open, and the Export Pack (.md) button sits below the clock](docs_dev/screenshot-timeout.png)
 

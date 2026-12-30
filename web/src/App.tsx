@@ -20,7 +20,7 @@ import {
 import { COPY_LABELS, TIMEOUT_SITUATIONS, coachBriefMarkdown, createCopyFeedback, writeClipboard, type CopyState } from './brief';
 import { buildDossierHash, dossierMaps, parseDossierHash } from './dossier';
 import { shortTeam } from './format';
-import { DEFAULT_PACE, buildPresetRoutes, type PresetRoute } from './presets';
+import { DEFAULT_PACE, buildPresetRoutes, presetForCallout } from './presets';
 import { pickDefaultMap, pickDefaultTeams } from './selection';
 import { CiWhisker, type WhiskerTone } from './components/CiWhisker';
 import { CommandPalette } from './components/CommandPalette';
@@ -36,7 +36,7 @@ import { TacticalMap, type MapLayer, type MapSim } from './components/TacticalMa
 import { TimeoutPanel } from './components/TimeoutPanel';
 import { useTimeoutClock } from './components/TimeoutClock';
 import { callRecord, calledIn, clearCalled, toggleCalled, type CalloutLog } from './lib/calloutLog';
-import { DEFAULT_COUNTER_BUDGET, optimizeCounterPlan, placeOnMap, planCounter, suggestCounter } from './lib/counterWhiteboard';
+import { DEFAULT_COUNTER_BUDGET, optimizeCounterPlan, placeOnMap, planCounter, suggestCounter, type OptimalCounterPlan } from './lib/counterWhiteboard';
 import {
   buildTimeoutExecuteBrief,
   executeEconomyLabel,
@@ -176,6 +176,7 @@ export function App() {
   const [pinnedPlan, setPinnedPlan] = useState<PinnedPlan | null>(null);
   const [calloutLog, setCalloutLog] = useState<CalloutLog>({});
   const seededRef = useRef('');
+  const stagePane = useRef<HTMLElement>(null);
 
   const [matchupState, setMatchupState] = useState<{
     key: string;
@@ -395,13 +396,15 @@ export function App() {
     ? suggestCounter(report, waypoints, pace, counters, clientStress) : null, [mode, report, clientStress, waypoints, pace, counters]);
   const optimalPlan = useMemo(() => mode === 'execute' && report && waypoints.length >= 2
     ? optimizeCounterPlan(report, waypoints, pace, counterBudget) : null, [mode, report, waypoints, pace, counterBudget]);
+  const applyCounterOptimization = (result: OptimalCounterPlan) => {
+    setCounters(result.counters);
+    setCounterTool(null);
+    setCounterNote(`Optimal ${result.counters.length}-piece counter: +${result.safetyGain} safety (${executeEconomyLabel(result.economy)}).`);
+  };
   const applyOptimalCounter = () => {
     if (!optimalPlan || !planB) return;
     if (!planA) setPinnedPlan({ ...planB, counters: [], scope: currentKey });
-    setCounters(optimalPlan.counters);
-    setCounterTool(null);
-    const pieces = optimalPlan.counters.length === 1 ? '1-piece' : `${optimalPlan.counters.length}-piece`;
-    setCounterNote(`Optimal ${pieces} counter: +${optimalPlan.safetyGain} safety (${executeEconomyLabel(optimalPlan.economy)}).`);
+    applyCounterOptimization(optimalPlan);
   };
   const removeCounter = (index: number) => {
     setCounters((current) => current.filter((_, i) => index !== i));
@@ -562,6 +565,23 @@ export function App() {
     setMode(m);
     // The 60s Timeout and Execute Lab read off the live map, whose Op perches, wedges and tells a replay hides.
     if (m !== 'scout' && selectedReplayId !== null) selectReplay(null);
+  };
+
+  const counterInExecute = (callout: string) => {
+    if (!report) return;
+    if (stagePane.current) stagePane.current.scrollTop = 0;
+    changeMode('execute');
+    const route = presetForCallout(report, presets, callout) ?? planB ?? presets.find((p) => p.tempo === 'default') ?? presets[0];
+    if (!route) return;
+
+    const baseline = { ...route, counters: [] };
+    seededRef.current = currentKey;
+    applyPreset(baseline);
+    setPinnedPlan({ ...baseline, scope: currentKey });
+    setCounterBudget(DEFAULT_COUNTER_BUDGET);
+    const optimized = optimizeCounterPlan(report, route.waypoints, route.pace, DEFAULT_COUNTER_BUDGET);
+    if (optimized) applyCounterOptimization(optimized);
+    else setCounterNote('No eligible counter-utility crossing on this route.');
   };
 
   const teamById = (id: string | null) => (id ? teams.find((t) => t.teamId === id) ?? null : null);
@@ -938,7 +958,7 @@ export function App() {
           )}
         </section>
 
-        <section className="stage-pane">
+        <section className="stage-pane" ref={stagePane}>
           {report && op ? (
             <>
               <header className="pane-head">
@@ -1019,6 +1039,7 @@ export function App() {
                   squadName={squadName}
                   focusCallout={focusCallout}
                   onFocus={setFocusCallout}
+                  onCounterInExecute={counterInExecute}
                   benchmark={benchmark}
                   isDemo={isDemo}
                   onOpenMethodology={() => setMethodOpen(true)}

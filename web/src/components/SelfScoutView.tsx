@@ -77,7 +77,7 @@ function HabitCard({ habit, controls }: { habit: SelfScoutHabit; controls: Habit
   const id = `ours:${habit.id}`;
   return (
     <article {...habitInteraction(id, controls)}
-      className={`ss-habit ${habit.readable ? 'ss-readable' : ''} ${controls.activeId === id ? 'is-focus' : ''}`}>
+      className={`ss-habit ${controls.activeId === id ? 'is-focus' : ''}`}>
       <div className="ss-habit-top">
         <div>
           <span className="ss-label">{HABIT_LABEL[habit.kind]}</span>
@@ -183,12 +183,16 @@ function MatchupPanel({ delta, controls }: { delta: MatchupDelta; controls: Habi
         <tbody>
           <tr>
             <th scope="row">Op buy rate</th>
-            {[gap.ours, gap.theirs].map((ci, i) => (
-              <td key={i}>
+            {(['ours', 'theirs'] as const).map((team) => {
+              const ci = gap[team];
+              return <td key={team}>
                 <b className="num">{ci.n ? pct(ci.rate) : '—'}</b>
+                <span className={`rate-track ss-op-meter is-${team}`} aria-hidden="true">
+                  {ci.n > 0 && <span className="rate-fill" style={{ width: `${ci.rate * 100}%` }} />}
+                </span>
                 <small>{ci.n ? `${ci.k}/${ci.n} rounds · 95% CI ${ciRange(ci)}` : 'n=0 rounds'}</small>
-              </td>
-            ))}
+              </td>;
+            })}
           </tr>
           <tr>
             <th scope="row">Top Op perch</th>

@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Check, Copy, Crosshair, X } from 'lucide-react';
 import type { TeamMapReport } from '../types';
 import { TIMEOUT_SITUATIONS, timeoutCall } from '../brief';
-import { liftsAbove, plural } from '../format';
+import { ciRange, liftsAbove, pct, plural } from '../format';
 import type { CalledCallout } from '../lib/calloutLog';
 import { executeEconomyLabel, executeTime, type TimeoutExecuteBrief } from '../lib/timeoutExecuteHandoff';
 import { CiWhisker } from './CiWhisker';
@@ -63,6 +63,7 @@ export const TimeoutPanel: React.FC<Props> = ({
   const pack = usePackExport(onBuildPack);
   const buckets = report.timeoutBuckets ?? {};
   const baseline = buckets.all ?? null;
+  const baselineRate = baseline?.opProbCI.n ? baseline.opProbCI.rate : null;
   const active = buckets[situationKey] ?? null;
   const sit = TIMEOUT_SITUATIONS.find((s) => s.key === situationKey);
   const call = useMemo(() => timeoutCall(active, baseline, sit?.label ?? situationKey), [active, baseline, sit, situationKey]);
@@ -141,40 +142,54 @@ export const TimeoutPanel: React.FC<Props> = ({
         </p>
         <ExportPackButton pack={pack} includesPinnedExecute={hasPackExecute} />
       </div>
-      <ul className="buckets" role="listbox" aria-label="Round state">
-        {TIMEOUT_SITUATIONS.map((s, i) => {
-          const b = buckets[s.key];
-          const lift = !!b && s.key !== 'all' && b.rounds >= 4 && liftsAbove(b.opProbCI, baseline?.opProbCI.rate);
-          return (
-            <li key={s.key}>
-              <button
-                type="button"
-                role="option"
-                aria-selected={situationKey === s.key}
-                className={`bucket ${situationKey === s.key ? 'is-active' : ''}`}
-                disabled={!b}
-                onClick={() => onSituation(s.key)}
-                title={b ? s.hint : `${s.hint}. Not computed in this data build.`}
-              >
-                <kbd>{i + 1}</kbd>
-                <span className="bucket-label">{s.label}</span>
-                <span className="bucket-n num">{b ? `n=${b.rounds}` : 'n/a'}</span>
-                {b ? (
-                  <CiWhisker
-                    ci={b.opProbCI}
-                    baseline={s.key === 'all' ? null : baseline?.opProbCI.rate ?? null}
-                    tone="threat"
-                    label={`${s.label} Op probability`}
-                  />
-                ) : (
-                  <span className="muted bucket-na">not in this build</span>
-                )}
-                <span className={`bucket-lift ${lift ? 'is-threat' : ''}`}>{lift ? 'lift' : ''}</span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+      <section className="round-state-risk" aria-label="Round-state Op risk">
+        <div className="bucket-heading">
+          <h3 className="block-title">Round-state Op risk</h3>
+          {baselineRate !== null && <span className="bucket-legend num">Baseline {pct(baselineRate)}</span>}
+        </div>
+        <ul className="buckets" role="listbox" aria-label="Round state">
+          {TIMEOUT_SITUATIONS.map((s, i) => {
+            const b = buckets[s.key];
+            const ci = b?.opProbCI;
+            const tick = s.key === 'all' ? null : baselineRate;
+            const lift = liftsAbove(ci, tick);
+            return (
+              <li key={s.key}>
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={situationKey === s.key}
+                  className={`bucket ${situationKey === s.key ? 'is-active' : ''}`}
+                  disabled={!b}
+                  onClick={() => onSituation(s.key)}
+                  title={b ? s.hint : `${s.hint}. Not computed in this data build.`}
+                >
+                  <kbd>{i + 1}</kbd>
+                  <span className="bucket-label">{s.label}</span>
+                  <span className="bucket-n num">{b ? `n=${b.rounds}` : 'n/a'}</span>
+                  {ci ? (
+                    <span className="bucket-risk">
+                      <span className={`rate-track bucket-track${lift ? ' is-lift' : ''}`} aria-hidden="true">
+                        {ci.n > 0 && <span className="rate-fill" style={{ width: `${ci.rate * 100}%` }} />}
+                        {tick !== null && <span className="bucket-baseline" style={{ left: `${tick * 100}%` }} />}
+                      </span>
+                      {ci.n > 0 ? (
+                        <span className="bucket-readout num">
+                          <b>{pct(ci.rate)}</b>
+                          <small aria-label={`Wilson 95% CI ${ciRange(ci)}`} title="Wilson 95% confidence interval">{ciRange(ci)}</small>
+                        </span>
+                      ) : <span className="bucket-na muted">No sample</span>}
+                    </span>
+                  ) : (
+                    <span className="muted bucket-na">not in this build</span>
+                  )}
+                  {lift && <span className="bucket-lift num" title="Wilson 95% lower bound exceeds the map-side baseline">Lift</span>}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
 
       {active ? (
         <section className={`call call-${call.level}`} aria-live="polite">
@@ -192,7 +207,7 @@ export const TimeoutPanel: React.FC<Props> = ({
           <dl className="call-metrics">
             <dt>Op probability</dt>
             <dd>
-              <CiWhisker ci={active.opProbCI} baseline={situationKey === 'all' ? null : baseline?.opProbCI.rate ?? null} tone="threat" label="Op probability" />
+              <CiWhisker ci={active.opProbCI} baseline={situationKey === 'all' ? null : baselineRate} tone="threat" label="Op probability" />
             </dd>
             <dt>Outlaw</dt>
             <dd>

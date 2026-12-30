@@ -89,6 +89,16 @@ describe('Self-Scout workbench', () => {
     expect(element('[data-habit-id="theirs:op|A Root"]')).not.toBeNull();
   });
 
+  it('compares both Op buy rates on the same scale alongside the round counts and intervals', async () => {
+    await mount(FEATURED, offline);
+    const ours = element('.ss-op-meter.is-ours .rate-fill');
+    const opponent = element('.ss-op-meter.is-theirs .rate-fill');
+    expect(ours?.style.width).toBe('35.42%');
+    expect(parseFloat(opponent!.style.width)).toBeCloseTo(16.67);
+    expect(ours?.closest('td')?.textContent).toContain('17/48 rounds · 95% CI 23–50%');
+    expect(opponent?.closest('td')?.textContent).toContain('8/48 rounds · 95% CI 9–30%');
+  });
+
   it('opens the featured squad replay on defense at T+8.4s and returns to the focused habit', async () => {
     await mount(FEATURED, offline);
     const matchupUrl = location.search;

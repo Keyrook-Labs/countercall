@@ -21,6 +21,7 @@ const chips = (report: TeamMapReport) =>
         squadName={null}
         focusCallout={null}
         onFocus={noop}
+        onCounterInExecute={noop}
         benchmark={BUNDLE.benchmark}
         isDemo
         onOpenMethodology={noop}

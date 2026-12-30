@@ -26,6 +26,15 @@ const MIDS = ['courtyard', 'link', 'top', 'doors', 'connector', 'plaza', 'mail',
 const r4 = (x: number) => Number(x.toFixed(4));
 const pt = (c: MapCallout): [number, number] => [r4(c.u), r4(c.v)];
 
+/** Prefer a named approach through the callout, then the probe through the recorded perch. */
+export function presetForCallout(report: TeamMapReport, presets: PresetRoute[], callout: string): PresetRoute | undefined {
+  const mapCallout = report.map.callouts.find((c) => c.label === callout);
+  const lane = mapCallout && pt(mapCallout);
+  return (lane && presets.find((preset) => preset.tempo !== 'probe' &&
+    preset.waypoints.slice(1).some(([u, v]) => u === lane[0] && v === lane[1]))) ??
+    (report.operatorSpots[0]?.callout === callout ? presets.find((preset) => preset.tempo === 'probe') : undefined);
+}
+
 function firstOf(callouts: MapCallout[], superRegion: string, regions: string[]): MapCallout | null {
   const sr = superRegion.toLowerCase();
   for (const region of regions) {

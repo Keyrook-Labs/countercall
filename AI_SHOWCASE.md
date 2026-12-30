@@ -1,4 +1,4 @@
-# CounterCall v1.10.0 · The smoke that had to add up
+# CounterCall v1.12.0 · The smoke that had to add up
 
 **Cloud9 × JetBrains Sky’s The Limit 2026 · Category 1 VAL/GC, Wave 17 · $1,000 Best AI-Powered Workflow Story**
 
@@ -14,7 +14,7 @@ The first two prompts below are reconstructed from the recorded engineering task
 | “Join ability supplements on the exact cast event ID. Carry the observed caster position and view into the report. Draw Cast Origin & Aim Ray and make the UI distinguish a recorded cast from a proposed counter.” | The ingest stream produced the event contract. The UI stream consumed normalized origin and direction from the report. We reviewed the replay and map against the same evidence. [Ingest](engine/ingest.py) · [Scout and map](web/src/components/TacticalMap.tsx) |
 | “Implement the EXACT same deterministic occlusion/mitigation math in BOTH Python (engine/analytics.py) and TypeScript (web/src/lib/sightline.ts) with shared golden parity tests verifying 0.000 discrepancy across all fields!” | We checked complete results, including placement windows, crossing times, credited hazard rows, checklist order and printed arithmetic. The same fixtures cover a smoke tangent, a one-millisecond flash miss, a 7-point wedge halved to 3.5, and a smoke plus flash aimed at the same perch. [Shared counter fixture](tests/golden_counter_utility.json) · [Vitest parity checks](web/src/api.test.ts) |
 
-![Synthetic Lotus Scout showing held-out calibration, sample sizes, timing evidence and a paused round replay](docs_dev/screenshot-scout.png)
+![Synthetic Lotus Scout showing held-out calibration, timing evidence, the A Root Operator perch and the Counter in Execute Lab action](docs_dev/screenshot-scout.png)
 
 ## Bugs the checks exposed
 
@@ -22,8 +22,6 @@ The first two prompts below are reconstructed from the recorded engineering task
 - **A late cast let a series train on itself in v0.9.** The agent-assisted review found a mismatch between the condition for listing a series and the condition for collecting its opening labels. A late first cast could list a series twice, so its next pass could learn from its own result. We fixed the distinct-series bookkeeping and pinned a regression with a late first cast. [Regression test](tests/test_engine.py) · [Recorded fix](docs_dev/JETBRAINS_AI_WORKFLOW.md#traceable-examples-task--proposed-change--verification-catch)
 - **Re-ranking after smoke would charge a ninth hazard.** In the v1.7 crowded-route case, the raw eight total **91**. A smoke earns **17.5** points, so the total must be **73.5**. Sorting on net penalty would pull another 10-point wedge into the eight and yield **83.5**. The fixture pins hazard membership and arithmetic in both runtimes. A separate case catches double credit when smoke and flash cover the same crossing. The smoke takes precedence, and the flash can still earn credit when the crossing falls outside the smoke window. [Shared counter fixture](tests/golden_counter_utility.json)
 - **Visual screenshot QA caught unrounded float cue timestamps in v1.8.0.** When we wired **Send to 60s Timeout** (`buildTimeoutExecuteBrief`) so coaches could pin an Execute Lab counter-utility plan straight beneath the live 60-second clock, all 339 unit tests passed—but inspecting the `1280×800` Chrome screenshot immediately exposed `T+14.864s Smoke LoS Block C Site` on the headset card. Rounding display cues to `0.1s` (`T+14.9s`) while keeping underlying occlusion arithmetic untouched made the card readable at a glance during a timeout. [Handoff builder](web/src/lib/counterWhiteboard.ts) · [Handoff tests](web/src/lib/timeoutExecuteHandoff.test.ts)
-
-![CounterCall v1.8.0 60s Timeout with pinned Anti-Op Execute Lab handoff on synthetic Haven: Safety 76 (+22 safer), 46 raw − 22 counter credit = 24 net penalty, T+14.9s Smoke LoS Block C Site cue, and 1-click Copy Call](docs_dev/screenshot-timeout-handoff-v18.png)
 
 ## Decisions we kept in human review
 
@@ -58,4 +56,9 @@ Run **Pytest Suite** and **Vitest Suite**, then open Haven defense for Aurora Re
   2. Replaced prose-only Plan A/B numbers with side-by-side **Safety Meter Bars** (`0–100` color-coded bars + Op/Utility/Credit breakdown strips) and rounded whiteboard start/end timestamps to `0.1s` (`14.1–26.1s`).
   3. Vitest (`App.replay.test.tsx:138`) immediately caught a real DOM ordering bug when the budget pills reused `.num` before the `2/2` slot counter — fixed by placing the slot counter first and keeping `252/252` Vitest + `98/98` pytest green. [Optimizer & economy tests](web/src/lib/timeoutExecuteHandoff.test.ts)
 
-![CounterCall v1.11.0 Execute Lab with unclipped 5-step workflow tabs, Plan A/B safety meter bars, and 3-tier economy budget pills](docs_dev/screenshot-execute-graphic-v111.png)
+## Wave 19 (v1.12.0) · Scout-to-Execute handoff
+
+- **Counter in Execute Lab** opens the matching route from an Operator card and compares the same route and pace with up to 450 credits of counter-utility. On synthetic Lotus, the A Root card opens **Through Op #1 at T+18s**. The optimizer earns **12.5 penalty points of credit** and **+10.5 safety** after the score floor. The coach can send the plan to Timeout and print it in the three-page A4 Dossier. [Handoff tests](web/src/App.replay.test.tsx)
+- Timeout puts each round-state rate on a 0–100% bar with a map-side baseline tick. On synthetic Lotus attack, **Late / clutch** earns **LIFT** at **50%** (8/16 rounds, Wilson 95% CI 28–72%) against a **17%** baseline. Self-Scout uses the same scale for both squads alongside their counts and intervals. [Risk bars](docs_dev/screenshot-timeout-handoff-v18.png) · [Matchup bars](docs_dev/screenshot-selfscout.png)
+
+![Execute Lab on synthetic Lotus attack immediately after the Scout handoff, with the same route in both plans and +10.5 safety under a 450-credit budget](docs_dev/screenshot-execute-graphic-v111.png)

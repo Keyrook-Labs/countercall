@@ -792,7 +792,7 @@ kbd {
   white-space: nowrap;
 }
 
-/* Matchday journey: 01–03 switch the workbench, 04 opens the printable dossier. */
+/* Matchday journey: four workbench views and the printable dossier. */
 .journey {
   display: flex;
   align-items: stretch;
@@ -1236,6 +1236,23 @@ kbd {
 
 .brief-btn:disabled {
   cursor: default;
+}
+
+.brief-btn.has-counter {
+  padding-bottom: 8px;
+}
+
+.btn.brief-counter {
+  margin: 0 16px 12px 64px;
+  padding: 4px 8px;
+  border-color: rgba(0, 174, 239, 0.4);
+  color: var(--c9);
+  font-size: var(--t12);
+}
+
+.btn.brief-counter:hover {
+  border-color: var(--c9);
+  color: var(--ink);
 }
 
 .brief-rank {
@@ -1708,6 +1725,32 @@ kbd {
   }
 }
 
+.bucket-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+
+.bucket-heading .block-title {
+  margin: 0;
+}
+
+.bucket-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-2);
+  font-size: var(--t11);
+}
+
+.bucket-legend::before {
+  content: '';
+  height: 9px;
+  border-left: 1px dashed var(--ink-2);
+}
+
 .buckets {
   list-style: none;
   margin: 0;
@@ -1723,9 +1766,9 @@ kbd {
 
 .bucket {
   display: grid;
-  grid-template-columns: 22px minmax(0, 1fr) 50px minmax(185px, 200px) 34px;
+  grid-template-columns: 22px minmax(0, 1fr) auto minmax(0, 1.8fr) 34px;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   width: 100%;
   padding: 7px 8px;
   background: transparent;
@@ -1765,11 +1808,72 @@ kbd {
   font-size: var(--t11);
 }
 
-.bucket-lift {
-  font-size: var(--t11);
+.rate-track {
+  position: relative;
+  display: block;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--g3);
+}
+
+.rate-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--rate-fill, var(--threat));
+}
+
+.bucket-risk {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.bucket-track {
+  --rate-fill: #9f4854;
+}
+
+.bucket-track.is-lift {
+  --rate-fill: var(--threat);
+}
+
+.bucket-baseline {
+  position: absolute;
+  inset-block: -3px;
+  border-left: 1px dashed var(--ink);
+  transform: translateX(-50%);
+}
+
+.bucket-readout {
+  display: grid;
+  grid-template-columns: 4ch 7ch;
+  gap: 5px;
+  align-items: baseline;
+  font-size: var(--t12);
+}
+
+.bucket-readout b {
   font-weight: 600;
   text-align: right;
+}
+
+.bucket-readout small {
+  color: var(--ink-2);
   white-space: nowrap;
+  font-size: var(--t11);
+}
+
+.bucket-lift {
+  justify-self: end;
+  padding: 1px 4px;
+  border: 1px solid rgba(255, 184, 77, 0.5);
+  border-radius: 3px;
+  background: rgba(255, 184, 77, 0.10);
+  color: var(--tell);
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
 }
 
 .call {
@@ -5386,24 +5490,18 @@ button.rstrip-next:hover {
 }
 
 .ss-habit {
-  padding: 7px 9px 7px 11px;
+  padding: 7px 9px;
   background: var(--plate);
   border: 1px solid var(--g3);
   cursor: pointer;
 }
 
-.ss-habit.ss-readable {
-  box-shadow: inset 1px 0 var(--threat);
-}
-
 .ss-habit.is-focus {
-  border-color: var(--tell);
+  border-color: var(--ink-3);
   background: var(--well);
 }
 
-.ss-habit.is-focus:has(.ss-habit-select[aria-pressed='true']) { box-shadow: inset 2px 0 var(--tell); }
-.ss-habit.ss-readable.is-focus { border-color: var(--threat); }
-.ss-habit.ss-readable.is-focus:has(.ss-habit-select[aria-pressed='true']) { box-shadow: inset 2px 0 var(--threat); }
+.ss-habit:has(.ss-habit-select[aria-pressed='true']) { border-color: var(--c9); }
 
 .ss-habit-select {
   border: 0;
@@ -5556,11 +5654,21 @@ button.rstrip-next:hover {
   display: block;
 }
 
+.ss-op-meter {
+  --rate-fill: var(--c9);
+  margin: 4px 0 5px;
+}
+
+.ss-op-meter.is-theirs {
+  --rate-fill: var(--threat);
+}
+
 .ss-deltas {
   display: grid;
   gap: 4px;
   padding: 6px 8px;
-  box-shadow: inset 1px 0 var(--tell);
+  border: 1px solid var(--g3);
+  border-radius: 4px;
   background: var(--well);
 }
 
@@ -5640,7 +5748,7 @@ button.rstrip-next:hover {
 
 .ss-replay-pane h1 { margin: 5px 0 0; }
 .ss-replay-team { margin: 5px 0 16px; color: var(--ink-2); }
-.ss-replay-evidence { width: 100%; padding: 12px; background: var(--well); border-left: 2px solid var(--c9); }
+.ss-replay-evidence { width: 100%; padding: 12px; background: var(--well); border: 1px solid var(--g3); border-radius: 4px; }
 .ss-replay-evidence h2 { margin: 4px 0; font: 700 22px/1.1 var(--f-display); }
 .ss-replay-evidence p { margin: 5px 0 0; }
 
@@ -5721,4 +5829,7 @@ button.rstrip-next:hover {
   .self-workbench .step-link { flex: none; }
   .step-text b { font-size: 11px; }
   .step-text small { display: none; }
+  .bucket { grid-template-columns: 19px minmax(0, 1fr) auto minmax(0, 1.45fr) 32px; gap: 5px; }
+  .bucket-risk { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .bucket-readout b { text-align: left; }
 }
