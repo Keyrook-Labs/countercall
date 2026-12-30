@@ -1,11 +1,11 @@
-# CounterCall v1.12.0
+# CounterCall v1.14.0
 
-**VALORANT & Game Changers Operator Profiler, Utility-to-Op Sync, 60-Second Tactical Timeout Mode, Anti-Op Counter-Utility Whiteboard, and Self-Scout Workbench for Cloud9 Coaches.**
+**VALORANT & Game Changers Operator Profiler, Utility-to-Op Sync, 60-Second Tactical Timeout Mode, Anti-Op Counter-Utility Whiteboard, Self-Scout Workbench, and JetBrains Junie MCP Server for Cloud9 Coaches.**
 
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-Zero--Login%20Preview-00AEEF?style=flat-square)](https://keyrook-labs.github.io/countercall/)
 [![Category 1](https://img.shields.io/badge/Cloud9%20x%20JetBrains-Category%201%20VAL%2FGC-FF4655?style=flat-square)](https://cloud9.devpost.com/)
-[![JetBrains Tools](https://img.shields.io/badge/Built%20with-JetBrains%20Air%20%26%20IDE-6B57FF?style=flat-square)](docs_dev/JETBRAINS_AI_WORKFLOW.md)
-[![Tests](https://img.shields.io/badge/Tests-354%20Passing-2DD4A8?style=flat-square)](#run-tests)
+[![JetBrains Tools](https://img.shields.io/badge/Built%20with-JetBrains%20Air%20%2B%20Junie%20MCP-6B57FF?style=flat-square)](AI_SHOWCASE.md)
+[![Tests](https://img.shields.io/badge/Tests-360%20Passing-2DD4A8?style=flat-square)](#run-tests)
 [![Spatial Honesty](https://img.shields.io/badge/Spatial-Cast%20Origin%20%2B%20Aim%20Ray-E5A93C?style=flat-square)](docs_dev/METHODOLOGY.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](LICENSE)
 
@@ -26,6 +26,13 @@
 **Shareable coach view:** every view syncs to the URL (`?team=SYN-AUR&map=split&side=defender&bucket=eco`), and **Copy view link** next to **Copy brief** puts that permalink on the clipboard for Discord. Unknown teams, maps, sides or buckets fall back to the defaults, and the `#/dossier` hash route is left untouched.
 
 ---
+
+## What's new in v1.13.0–v1.14.0 · JetBrains Junie MCP Server & Graphic Pool Veto Matrix
+
+- **Native JetBrains Junie MCP Server (`.junie/mcp/mcp.json` → `engine/mcp_server.py`).** Zero-dependency JSON-RPC 2.0 stdio MCP server exposing 4 live coaching tools (`countercall_overview`, `countercall_scout_team`, `countercall_map_pool`, `countercall_stress_test`) directly inside PyCharm / JetBrains Junie alongside executable JetBrains HTTP Client tests (`requests/countercall-api.http`) and strict `.idea/inspectionProfiles/`.
+- **Unclipped Centered Topbar Map Strip & Graphic Veto/Op-Threat Pool Matrix.** Auto-centered map strip with `<` / `>` scroll controls at `1280×800`, plus **`OP THREAT` / `BAN RISK` / `TARGET` / `CONTEST`** badges and 50%-ticked **Round WR bars** in the Pool modal.
+
+![CounterCall v1.13.0 Pool Matrix displaying OP THREAT veto cues, Round WR bars with 50% mid-ticks, and DEF/ATK Wilson 95% CI whiskers](docs_dev/screenshot-pool-v113.png)
 
 ## What's new in v1.10.0
 

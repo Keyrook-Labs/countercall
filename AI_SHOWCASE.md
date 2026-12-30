@@ -10,7 +10,7 @@ On synthetic Haven defense, a coach pins **C Long** as Plan A and clicks **Count
 | --- | --- | --- |
 | **PyCharm / WebStorm / IntelliJ IDEA** | [`.idea/runConfigurations/`](.idea/runConfigurations/) (6 shared configs) + [`.idea/inspectionProfiles/Project_Default.xml`](.idea/inspectionProfiles/Project_Default.xml) | Unified Python (`.venv` FastAPI + SQLite) and TypeScript (`web/` Vite + Vitest) workspace with strict type and unused-import inspections. |
 | **JetBrains HTTP Client** | [`requests/countercall-api.http`](requests/countercall-api.http) | Executable API verification suite with inline `client.test(...)` assertions across `/api/overview`, `/api/teams`, `/api/report`, `/api/matchup`, `/api/timeout`, and `POST /api/stress-test`. |
-| **Junie (AI Coding Agent)** | [`.junie/guidelines.md`](.junie/guidelines.md) + [`AGENTS.md`](AGENTS.md) | Enforced statistical honesty (Wilson 95% CIs, strict chronological isolation), GRID license isolation, and bit-exact Python ↔ TypeScript parity contracts on every task. |
+| **Junie (AI Coding Agent) & MCP Server** | [`.junie/guidelines.md`](.junie/guidelines.md) + [`.junie/mcp/mcp.json`](.junie/mcp/mcp.json) + [`engine/mcp_server.py`](engine/mcp_server.py) | Enforced statistical honesty (Wilson 95% CIs, strict chronological isolation), GRID license isolation, bit-exact parity, and exposes 4 live scouting/stress-test MCP tools directly inside PyCharm/Junie. |
 | **JetBrains Air** | [`docs_dev/JETBRAINS_AI_WORKFLOW.md`](docs_dev/JETBRAINS_AI_WORKFLOW.md) | Parallelized backend ingest/statistics streams against frontend TacticalMap/Execute Lab work while merging only behind `pytest` + `Vitest` + `21,803`-route golden parity checks. |
 
 ```mermaid

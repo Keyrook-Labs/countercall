@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "countercall": {
+      "command": ".venv/bin/python",
+      "args": ["-m", "engine.mcp_server"],
+      "env": {
+        "COUNTERCALL_MODE": "auto"
+      }
+    }
+  }
+}
