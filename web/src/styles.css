@@ -1948,6 +1948,8 @@ kbd {
 }
 .exec-counter-tools { flex-wrap: wrap; margin-top: 6px; }
 .exec-counter-tools .btn { min-height: 27px; padding: 4px 6px; font-size: 10.5px; }
+.exec-counter-optimize { color: #2dd4a8; border-color: rgba(45, 212, 168, 0.45); background: rgba(45, 212, 168, 0.08); }
+.exec-counter-optimize:hover:not(:disabled) { border-color: #2dd4a8; background: rgba(45, 212, 168, 0.16); }
 .exec-counter-suggest, .exec-counter-tool.is-smoke, .exec-counter-list .is-smoke b { color: #82dbec; }
 .exec-counter-tool.is-flash, .exec-counter-list .is-flash b { color: #f6c674; }
 .exec-counter-tool[aria-pressed='true'] { box-shadow: inset 0 0 0 1px currentColor; }

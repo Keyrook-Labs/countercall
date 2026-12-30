@@ -1,11 +1,11 @@
-# CounterCall v1.9.0
+# CounterCall v1.10.0
 
 **VALORANT & Game Changers Operator Profiler, Utility-to-Op Sync, 60-Second Tactical Timeout Mode, Anti-Op Counter-Utility Whiteboard, and Self-Scout Workbench for Cloud9 Coaches.**
 
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-Zero--Login%20Preview-00AEEF?style=flat-square)](https://keyrook-labs.github.io/countercall/)
 [![Category 1](https://img.shields.io/badge/Cloud9%20x%20JetBrains-Category%201%20VAL%2FGC-FF4655?style=flat-square)](https://cloud9.devpost.com/)
 [![JetBrains Tools](https://img.shields.io/badge/Built%20with-JetBrains%20Air%20%26%20IDE-6B57FF?style=flat-square)](docs_dev/JETBRAINS_AI_WORKFLOW.md)
-[![Tests](https://img.shields.io/badge/Tests-347%20Passing-2DD4A8?style=flat-square)](#run-tests)
+[![Tests](https://img.shields.io/badge/Tests-350%20Passing-2DD4A8?style=flat-square)](#run-tests)
 [![Spatial Honesty](https://img.shields.io/badge/Spatial-Cast%20Origin%20%2B%20Aim%20Ray-E5A93C?style=flat-square)](docs_dev/METHODOLOGY.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](LICENSE)
 
@@ -26,6 +26,12 @@
 **Shareable coach view:** every view syncs to the URL (`?team=SYN-AUR&map=split&side=defender&bucket=eco`), and **Copy view link** next to **Copy brief** puts that permalink on the clipboard for Discord. Unknown teams, maps, sides or buckets fall back to the defaults, and the `#/dossier` hash route is left untouched.
 
 ---
+
+## What's new in v1.10.0
+
+- **1-Click Budget-Bounded Counter-Utility Optimizer (`Optimize (≤450 cr)`).** `optimizeCounterPlan()` enumerates valid 1- and 2-piece Smoke (`200 cr`) and Flash (`250 cr`) counter placements across all scored Operator perches along the active route using the exact golden-pinned scorer, strictly rejecting redundant second placements and breaking safety ties by lowest credit spend. Clicking **Optimize (≤450 cr)** automatically pins the unmitigated baseline route as **Plan A** and applies the optimal counter plan on **Plan B** with instant credit efficiency (`+Δ safety`, `safety/100cr`), ready to hand off straight into **60s Timeout** and the **A4 Coach Binder**.
+
+![CounterCall v1.10.0 Execute Lab on synthetic Haven defense after 1 click on Optimize (≤450 cr): auto-pinned Plan A baseline (54 safety) vs optimal counter Plan B (76 safety, +22 safer, 200 cr · +11.0 safety/100cr, 46 raw − 22 credit = 24 penalty)](docs_dev/screenshot-optimizer-v110.png)
 
 ## What's new in v1.9.0
 

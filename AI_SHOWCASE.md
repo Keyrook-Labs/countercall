@@ -1,6 +1,6 @@
-# CounterCall v1.8.0 · The smoke that had to add up
+# CounterCall v1.10.0 · The smoke that had to add up
 
-**Cloud9 × JetBrains Sky’s The Limit 2026 · Category 1 VAL/GC, Wave 15 · $1,000 Best AI-Powered Workflow Story**
+**Cloud9 × JetBrains Sky’s The Limit 2026 · Category 1 VAL/GC, Wave 17 · $1,000 Best AI-Powered Workflow Story**
 
 On synthetic Haven defense, a coach pins **C Long** as Plan A and clicks **Counter Top Op Wedge**. A smoke clips the C Site Operator’s recorded wedge. The same route and hit pace now read **54 → 76 safety**. A 10-point wedge goes to zero and a 24-point perch zone drops to 12, accounting for all **22 points**. The demo had to produce the same explanation in a browser on GitHub Pages and in a local FastAPI session. JetBrains Air helped a solo builder work on those two runtimes and the coach workflow in parallel. The shared tests made the result reviewable. [December 29 bonus-prize announcement](https://cloud9.devpost.com/updates/47942-tell-your-ai-story) · [Judge walkthrough](JUDGE.md)
 
@@ -49,3 +49,7 @@ Run **Pytest Suite** and **Vitest Suite**, then open Haven defense for Aurora Re
 
 - The release check compared complete Python and TypeScript results for **21,803 synthetic routes** across 54 reports, including 14,269 with counter placements. The maximum safety discrepancy was **0.000**. The handoff tests separately check credit spend, rounded cast cues and safety gained above the score floor. [Scorer parity fixtures](tests/golden_counter_utility.json) · [Handoff tests](web/src/lib/timeoutExecuteHandoff.test.ts)
 - The Discord budget tests keep messages **under 2,000 characters** with the Anti-Op call intact across every synthetic report, including filled timeout logs. The binder integration test pins synthetic Haven’s C Long smoke in Execute Lab, checks the Timeout economy pill and reloads the binder to verify that the call appears on exactly one A4 page. [Export budget tests](web/src/brief.test.ts) · [Binder tests](web/src/dossier.test.ts)
+
+## Wave 17 (v1.10.0)
+
+- Added a deterministic budget-bounded **1- and 2-piece Counter-Utility Optimizer (`optimizeCounterPlan`, `≤ 450 cr`)** over the exact golden-pinned execute scorer, strictly pruning redundant second placements that fail to beat both individual pieces and auto-pinning the unmitigated baseline route as Plan A so coaches see immediate `+Δ safety` and `safety/100cr` ROI in one click. Verified with `350/350` automated tests (`98` pytest + `252` Vitest) and `1280×800` Chrome QA. [Optimizer & economy tests](web/src/lib/timeoutExecuteHandoff.test.ts)

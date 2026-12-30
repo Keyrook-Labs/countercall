@@ -7,6 +7,7 @@ export type { TimeoutExecuteBrief } from './timeoutExecuteHandoff';
 
 /** Reference purchase costs per placed counter-utility. */
 export const COUNTER_COST_CREDITS: Readonly<Record<CounterKind, number>> = Object.freeze({ smoke: 200, flash: 250 });
+export const DEFAULT_COUNTER_BUDGET = 450;
 
 export interface CounterEconomy {
   smokeCount: number;
@@ -14,6 +15,16 @@ export interface CounterEconomy {
   totalCostCredits: number;
   safetyDelta: number;
   safetyPer100Cr: number | null;
+}
+
+export interface OptimalCounterPlan {
+  counters: CounterUtility[];
+  baselineSafety: number;
+  mitigatedSafety: number;
+  safetyGain: number;
+  economy: CounterEconomy;
+  result: StressTestResult;
+  budgetCredits: number;
 }
 
 export function computeCounterEconomy(
@@ -158,4 +169,90 @@ export function suggestCounter(
     }
   }
   return null;
+}
+
+/**
+ * Deterministic budget-bounded solver over 1- and 2-piece counter-utility placements.
+ * Uses the exact golden-pinned execute scorer, never adds a redundant second piece
+ * that fails to beat both single pieces, and breaks safety ties by lowest credit spend.
+ */
+export function optimizeCounterPlan(
+  report: TeamMapReport,
+  route: Pt[],
+  pace: number,
+  budgetCredits = DEFAULT_COUNTER_BUDGET,
+): OptimalCounterPlan | null {
+  if (route.length < 2 || budgetCredits < Math.min(COUNTER_COST_CREDITS.smoke, COUNTER_COST_CREDITS.flash)) return null;
+  const baseline = evaluateExecutePlanClient(report, route, pace, []);
+  if (baseline.verdict === 'INSUFFICIENT_DATA') return null;
+  const baselineSafety = baseline.safetyScore ?? Math.max(SAFETY_FLOOR, 100 - (baseline.exposureIndex ?? 0));
+  const baselinePenalty = baseline.hazards.reduce((sum, h) => sum + h.penalty, 0);
+
+  interface Candidate {
+    placement: CounterUtility;
+    cost: number;
+    safety: number;
+    finalPenalty: number;
+    result: StressTestResult;
+  }
+
+  const singles: Candidate[] = [];
+  for (let i = 0; i < report.operatorSpots.length; i++) {
+    for (const kind of ['smoke', 'flash'] as const) {
+      const cost = COUNTER_COST_CREDITS[kind];
+      if (cost > budgetCredits) continue;
+      const placement = planCounter(report, route, pace, kind, i);
+      if (!placement) continue;
+      const scored = evaluateExecutePlanClient(report, route, pace, [placement]);
+      const credit = scored.mitigation?.credit ?? 0;
+      if (credit <= 0) continue;
+      const safety = scored.safetyScore ?? Math.max(SAFETY_FLOOR, 100 - (scored.exposureIndex ?? 0));
+      const finalPenalty = scored.mitigation?.finalPenalty ?? baselinePenalty;
+      singles.push({ placement, cost, safety, finalPenalty, result: scored });
+    }
+  }
+  if (!singles.length) return null;
+
+  type ScoredPlan = OptimalCounterPlan & { finalPenalty: number };
+  const plans: ScoredPlan[] = [];
+  const pushPlan = (counters: CounterUtility[], result: StressTestResult) => {
+    const mitigatedSafety = result.safetyScore ?? Math.max(SAFETY_FLOOR, 100 - (result.exposureIndex ?? 0));
+    const finalPenalty = result.mitigation?.finalPenalty ?? baselinePenalty;
+    const credit = result.mitigation?.credit ?? 0;
+    if (credit <= 0) return;
+    const safetyGain = Number((mitigatedSafety - baselineSafety).toFixed(1));
+    const economy = computeCounterEconomy(counters, baselineSafety, mitigatedSafety);
+    if (economy.totalCostCredits > budgetCredits) return;
+    plans.push({ counters, baselineSafety, mitigatedSafety, safetyGain, economy, result, budgetCredits, finalPenalty });
+  };
+
+  for (const s of singles) pushPlan([s.placement], s.result);
+
+  if (COUNTER_LIMIT >= 2) {
+    for (let i = 0; i < singles.length; i++) {
+      for (let j = i + 1; j < singles.length; j++) {
+        const a = singles[i];
+        const b = singles[j];
+        if (a.placement.perchIndex === b.placement.perchIndex && a.placement.kind === b.placement.kind) continue;
+        if (a.cost + b.cost > budgetCredits) continue;
+        const pair = [a.placement, b.placement];
+        const scored = evaluateExecutePlanClient(report, route, pace, pair);
+        const finalPenalty = scored.mitigation?.finalPenalty ?? baselinePenalty;
+        // Only adopt a 2-piece combo if it strictly removes more penalty than either single piece.
+        if (finalPenalty < Math.min(a.finalPenalty, b.finalPenalty)) {
+          pushPlan(pair, scored);
+        }
+      }
+    }
+  }
+
+  if (!plans.length) return null;
+  plans.sort((a, b) =>
+    (b.mitigatedSafety - a.mitigatedSafety)
+    || (a.finalPenalty - b.finalPenalty)
+    || (a.economy.totalCostCredits - b.economy.totalCostCredits)
+    || ((b.economy.safetyPer100Cr ?? -Infinity) - (a.economy.safetyPer100Cr ?? -Infinity))
+    || (a.counters.length - b.counters.length));
+  const { finalPenalty: _ignored, ...best } = plans[0];
+  return best;
 }

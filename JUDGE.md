@@ -1,14 +1,14 @@
-# CounterCall v1.8.0 · 30-Second Judge Fast-Path
+# CounterCall v1.10.0 · 30-Second Judge Fast-Path
 
-**Cloud9 × JetBrains Sky’s The Limit 2026 · Category 1 · VALORANT / Game Changers · Wave 15**
+**Cloud9 × JetBrains Sky’s The Limit 2026 · Category 1 · VALORANT / Game Changers · Wave 17**
 
 [Open the synthetic Haven Execute Lab](https://keyrook-labs.github.io/countercall/?team=SYN-AUR&map=haven&side=defender&view=execute)
 
 | Time | What to look for |
 | --- | --- |
-| **0–10s** | Choose **C Long** and **Pin as Plan A**. The T+22s route has **54 safety** against the reported hazards, including the C Site Op zone and aim wedge. |
-| **10–20s** | Click **Counter Top Op Wedge**. The slate/cyan smoke clips the C Site wedge. The wedge goes **10 → 0** and the zone **24 → 12**. Read **46 raw − 22 credit = 24 penalty** and **+22 safer** on Plan B. |
-| **20–30s** | Click **Send to 60s Timeout** (or **Copy Comms Call**). The timestamped Smoke/Flash counter-play (`T+18s Smoke C Site → Hit T+22s · 46 raw − 22 credit = 24 net (+22 safer)`) pins straight beneath the live 60-second Timeout Clock so the coach reads the exact call on headset. |
+| **0–10s** | Choose **C Long** and click **Optimize (≤450 cr)**. CounterCall deterministically evaluates 1- and 2-piece Smoke/Flash combos, auto-pins the baseline route (`54 safety`) as **Plan A**, and applies the budget-optimal C Site smoke (`200 cr · +11.0 safety/100cr`). |
+| **10–20s** | Read the live Plan A → Plan B diff: **+22 safer** (`54 → 76`), C Site wedge **10 → 0**, perch zone **24 → 12**, and exact arithmetic **46 raw − 22 credit = 24 penalty**. |
+| **20–30s** | Click **Send to 60s Timeout** (or **Copy Comms Call**). The timestamped counter-play + economy (`200 cr · +11.0 safety/100cr`) pins beneath the 60-second clock and carries straight into **Export Pack (.md)**, `<2,000`-char Discord brief, and the 1-page A4 **Coach Binder (`#/dossier`)**. |
 
 ## Self-Scout and evidence replay
 

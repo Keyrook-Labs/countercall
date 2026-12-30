@@ -36,9 +36,10 @@ import { TacticalMap, type MapLayer, type MapSim } from './components/TacticalMa
 import { TimeoutPanel } from './components/TimeoutPanel';
 import { useTimeoutClock } from './components/TimeoutClock';
 import { callRecord, calledIn, clearCalled, toggleCalled, type CalloutLog } from './lib/calloutLog';
-import { placeOnMap, planCounter, suggestCounter } from './lib/counterWhiteboard';
+import { DEFAULT_COUNTER_BUDGET, optimizeCounterPlan, placeOnMap, planCounter, suggestCounter } from './lib/counterWhiteboard';
 import {
   buildTimeoutExecuteBrief,
+  executeEconomyLabel,
   matchingPinnedExecute,
   readPinnedExecute,
   storePinnedExecute,
@@ -391,6 +392,16 @@ export function App() {
 
   const suggestion = useMemo(() => mode === 'execute' && report && clientStress
     ? suggestCounter(report, waypoints, pace, counters, clientStress) : null, [mode, report, clientStress, waypoints, pace, counters]);
+  const optimalPlan = useMemo(() => mode === 'execute' && report && waypoints.length >= 2
+    ? optimizeCounterPlan(report, waypoints, pace, DEFAULT_COUNTER_BUDGET) : null, [mode, report, waypoints, pace]);
+  const applyOptimalCounter = () => {
+    if (!optimalPlan || !planB) return;
+    if (!planA) setPinnedPlan({ ...planB, counters: [], scope: currentKey });
+    setCounters(optimalPlan.counters);
+    setCounterTool(null);
+    const pieces = optimalPlan.counters.length === 1 ? '1-piece' : `${optimalPlan.counters.length}-piece`;
+    setCounterNote(`Optimal ${pieces} counter: +${optimalPlan.safetyGain} safety (${executeEconomyLabel(optimalPlan.economy)}).`);
+  };
   const removeCounter = (index: number) => {
     setCounters((current) => current.filter((_, i) => index !== i));
     setCounterNote('');
@@ -1065,6 +1076,8 @@ export function App() {
                     onTool: selectCounterTool,
                     suggestion,
                     onSuggest: () => { if (suggestion) putCounter(suggestion); },
+                    optimalPlan,
+                    onOptimize: applyOptimalCounter,
                     onRemove: removeCounter,
                     onTiming: (index, value) => setCounters((current) => current.map((c, i) =>
                       i === index ? { ...c, startSec: counterTime(Math.max(0, Math.min(95, value))) } : c)),

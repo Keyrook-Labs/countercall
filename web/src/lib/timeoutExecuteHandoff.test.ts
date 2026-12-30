@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { computeCounterEconomy, COUNTER_COST_CREDITS } from './counterWhiteboard';
+import { reportKey, type SyntheticBundle } from '../api';
+import syntheticBundle from '../data/synthetic-bundle.json';
+import { computeCounterEconomy, COUNTER_COST_CREDITS, DEFAULT_COUNTER_BUDGET, optimizeCounterPlan } from './counterWhiteboard';
 import { buildTimeoutExecuteBrief, executeEconomyLabel } from './timeoutExecuteHandoff';
+import { buildPresetRoutes } from '../presets';
 import type { StressTestResult, TeamMapReport } from '../types';
+
+const BUNDLE = syntheticBundle as unknown as SyntheticBundle;
+const getDemoReport = (team: string, map: string, side: 'defender' | 'attacker') => BUNDLE.reports[reportKey(team, map, side)] ?? null;
 
 const REPORT = {
   team: { teamId: 'SYN-AUR' },
@@ -97,5 +103,54 @@ describe('buildTimeoutExecuteBrief', () => {
     expect(brief.rawPenalty).toBeNull();
     expect(brief.economy).toMatchObject({ totalCostCredits: 0, safetyDelta: 0, safetyPer100Cr: null });
     expect(brief.commsLine).toBe('[HAVEN · Custom Route T+28s] Hit T+28s · safety 54');
+  });
+});
+
+describe('optimizeCounterPlan', () => {
+  it('finds the budget-optimal counter plan on synthetic Haven C Long without wasting credits', () => {
+    const report = getDemoReport('SYN-AUR', 'haven', 'defender');
+    expect(report).toBeTruthy();
+    const cLong = buildPresetRoutes(report!).find((p) => p.label === 'C Long')!;
+    const plan = optimizeCounterPlan(report!, cLong.waypoints, cLong.pace, DEFAULT_COUNTER_BUDGET);
+    expect(plan).not.toBeNull();
+    expect(plan!.budgetCredits).toBe(450);
+    expect(plan!.counters.length).toBeGreaterThanOrEqual(1);
+    expect(plan!.counters.length).toBeLessThanOrEqual(2);
+    expect(plan!.economy.totalCostCredits).toBeLessThanOrEqual(450);
+    expect(plan!.safetyGain).toBeGreaterThanOrEqual(22);
+    expect(plan!.mitigatedSafety).toBe(plan!.baselineSafety + plan!.safetyGain);
+    expect(plan!.economy.safetyPer100Cr).toBeGreaterThan(0);
+  });
+
+  it('respects a tight 200 cr budget cap (single smoke only) and rejects unaffordable budgets', () => {
+    const report = getDemoReport('SYN-AUR', 'haven', 'defender')!;
+    const cLong = buildPresetRoutes(report).find((p) => p.label === 'C Long')!;
+    const smokeOnly = optimizeCounterPlan(report, cLong.waypoints, cLong.pace, 200);
+    expect(smokeOnly).not.toBeNull();
+    expect(smokeOnly!.counters).toHaveLength(1);
+    expect(smokeOnly!.counters[0].kind).toBe('smoke');
+    expect(smokeOnly!.economy.totalCostCredits).toBe(200);
+    expect(smokeOnly!.safetyGain).toBe(22);
+    expect(smokeOnly!.economy.safetyPer100Cr).toBe(11);
+    expect(optimizeCounterPlan(report, cLong.waypoints, cLong.pace, 100)).toBeNull();
+  });
+
+  it('selects a 2-piece counter combo when a route crosses two distinct scored Operator perches', () => {
+    const report = getDemoReport('SYN-AUR', 'haven', 'defender')!;
+    const [op0, op1] = report.operatorSpots;
+    expect(op0 && op1).toBeTruthy();
+    const dualRoute: [number, number][] = [
+      [Math.max(0.05, op0.u - 0.1), Math.min(0.95, op0.v + 0.1)],
+      [Math.min(0.95, op0.u + 0.04), Math.max(0.05, op0.v - 0.04)],
+      [Math.min(0.95, op1.u + 0.04), Math.max(0.05, op1.v - 0.04)],
+      [Math.min(0.95, op1.u + 0.1), Math.max(0.05, op1.v - 0.1)],
+    ];
+    const singleBudget = optimizeCounterPlan(report, dualRoute, 22, 200);
+    const fullBudget = optimizeCounterPlan(report, dualRoute, 22, 450);
+    expect(singleBudget).not.toBeNull();
+    expect(fullBudget).not.toBeNull();
+    expect(fullBudget!.counters.length).toBe(2);
+    expect(fullBudget!.economy.totalCostCredits).toBeLessThanOrEqual(450);
+    expect(fullBudget!.result.mitigation!.finalPenalty).toBeLessThan(singleBudget!.result.mitigation!.finalPenalty);
   });
 });

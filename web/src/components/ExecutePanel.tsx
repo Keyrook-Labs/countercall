@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { Check, Circle, Copy, Crosshair, RotateCcw, Send, Trash2, X, Zap } from 'lucide-react';
+import { Check, Circle, Copy, Crosshair, RotateCcw, Send, ShieldCheck, Trash2, X, Zap } from 'lucide-react';
 import { SAFETY_FLOOR } from '../api';
 import type { CounterKind, CounterRead, CounterUtility, StressTestResult, TeamMapReport } from '../types';
 import { TEMPO_LABEL, type PresetRoute } from '../presets';
@@ -10,6 +10,7 @@ import { describeHazard, sameRoute, type PinnedPlan, type RouteComparison } from
 import { COUNTER_LABEL, COUNTER_LIMIT, counterActive } from '../lib/sightline';
 import { ciRange } from '../format';
 import { executeEconomyLabel, scoredCounterEconomy } from '../lib/timeoutExecuteHandoff';
+import { DEFAULT_COUNTER_BUDGET, type OptimalCounterPlan } from '../lib/counterWhiteboard';
 
 interface Props {
   report: TeamMapReport;
@@ -42,6 +43,8 @@ interface Props {
     onTool: (kind: CounterKind) => void;
     suggestion: CounterUtility | null;
     onSuggest: () => void;
+    optimalPlan?: OptimalCounterPlan | null;
+    onOptimize?: () => void;
     onRemove: (index: number) => void;
     onTiming: (index: number, start: number) => void;
     note: string;
@@ -235,6 +238,14 @@ export const ExecutePanel: React.FC<Props> = ({
             </div>
           </div>
           <div className="exec-counter-tools" role="group" aria-label="Counter-utility placement">
+            {whiteboard.onOptimize && (
+              <button className="btn exec-counter-optimize" id="optimize-counter-plan" type="button" onClick={whiteboard.onOptimize} disabled={!whiteboard.optimalPlan}
+                title={whiteboard.optimalPlan
+                  ? `Best ≤${DEFAULT_COUNTER_BUDGET} cr counter: +${whiteboard.optimalPlan.safetyGain} safety (${executeEconomyLabel(whiteboard.optimalPlan.economy)}) and pins baseline as Plan A`
+                  : 'No counter-utility placement improves safety on this route'}>
+                <ShieldCheck size={13} /> Optimize (≤{DEFAULT_COUNTER_BUDGET} cr)
+              </button>
+            )}
             <button className="btn exec-counter-suggest" type="button" onClick={whiteboard.onSuggest} disabled={!whiteboard.suggestion}
               title={whiteboard.suggestion ? COUNTER_LABEL[whiteboard.suggestion.kind] + ' at ' + report.operatorSpots[whiteboard.suggestion.perchIndex].callout
                 : 'Requires an exposed scored aim wedge and a free slot'}>
