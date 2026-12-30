@@ -130,6 +130,21 @@ function clampBox(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v));
 }
 
+export const UTILITY_TIERS = [
+  { id: 'all', label: 'Top' },
+  { id: 'placeable', label: 'Setups' },
+  { id: 'smoke', label: 'Smokes' },
+  { id: 'flash', label: 'Flashes' },
+  { id: 'recon', label: 'Recon' },
+  { id: 'molly', label: 'Stall' },
+] as const;
+
+export function countUtilityTier(spots: readonly UtilitySpot[], tier: string): number {
+  if (tier === 'all') return Math.min(10, spots.length);
+  if (tier === 'placeable') return spots.filter((u) => u.isPlaceable).length;
+  return spots.filter((u) => u.category === tier).length;
+}
+
 function glyphShape(category: string, isPlaceable: boolean): 'square' | 'circle' | 'star' | 'ring2' | 'triangle' | 'diamond' {
   if (isPlaceable || category === 'trap') return 'square';
   if (category === 'smoke') return 'circle';
@@ -920,25 +935,28 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
               <button type="button" className="layer" aria-pressed={layers.utilities} onClick={() => onToggleLayer('utilities')}>
                 <i className="sw sw-util" /> Utility <span className="num">{utilitySpots.length}</span>
               </button>
-              {layers.utilities && onChangeCategoryFilter && (
-                <select
-                  className="layer-select"
-                  value={categoryFilter}
-                  onChange={(e) => onChangeCategoryFilter(e.target.value)}
-                  aria-label="Utility category"
-                >
-                  <option value="all">Top 10</option>
-                  <option value="placeable">Setups</option>
-                  <option value="smoke">Smokes</option>
-                  <option value="flash">Flashes</option>
-                  <option value="recon">Recon</option>
-                  <option value="molly">Mollies</option>
-                  <option value="stun">Stuns</option>
-                  <option value="mobility">Mobility</option>
-                </select>
-              )}
             </div>
           )}
+        </div>
+      )}
+      {!isPrint && !inReplay && layers.utilities && onChangeCategoryFilter && (
+        <div className="tmap-tierbar" role="group" aria-label="Utility category">
+          {UTILITY_TIERS.map((t) => {
+            const n = countUtilityTier(utilitySpots, t.id);
+            const active = categoryFilter === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                className={`tier-pill ${active ? 'is-active' : ''}`}
+                aria-pressed={active}
+                disabled={t.id !== 'all' && n === 0}
+                onClick={() => onChangeCategoryFilter(t.id)}
+              >
+                {t.label} <span className="num">{n}</span>
+              </button>
+            );
+          })}
         </div>
       )}
       {isPrint && title && <div className="tmap-print-title">{title}</div>}

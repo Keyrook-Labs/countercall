@@ -2997,6 +2997,47 @@ kbd {
   padding: 0 4px;
 }
 
+.tmap-tierbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px 6px;
+  border-bottom: 1px solid var(--rule);
+  background: rgba(12, 14, 18, 0.72);
+}
+
+.tier-pill {
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 8px;
+  border-radius: 3px;
+  border: 1px solid var(--g3);
+  background: var(--g1);
+  color: var(--ink-2);
+  font-size: var(--t11);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tier-pill:hover:not(:disabled) {
+  background: var(--g2);
+  color: var(--ink);
+}
+
+.tier-pill.is-active {
+  background: rgba(0, 174, 239, 0.16);
+  border-color: var(--c9);
+  color: var(--ink);
+}
+
+.tier-pill:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+
 .tmap-stage {
   flex: 1 1 auto;
   min-height: 0;

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { mapVetoCue } from './MapPool';
-import type { MapPoolEntry, MapPoolSide } from '../types';
+import { countUtilityTier, UTILITY_TIERS } from './TacticalMap';
+import type { MapPoolEntry, MapPoolSide, UtilitySpot } from '../types';
 
 function makeEntry(overrides: Partial<MapPoolEntry> = {}): MapPoolEntry {
   const baseSide: MapPoolSide = {
@@ -48,5 +49,21 @@ describe('mapVetoCue', () => {
   it('flags TARGET on low win-rate maps and CONTEST in the middle', () => {
     expect(mapVetoCue(makeEntry({ roundWinRate: 0.41 })).label).toBe('TARGET');
     expect(mapVetoCue(makeEntry({ roundWinRate: 0.5 })).label).toBe('CONTEST');
+  });
+
+  it('counts priority utility tiers accurately for the TacticalMap pill strip', () => {
+    const spots = [
+      { category: 'smoke', isPlaceable: false },
+      { category: 'smoke', isPlaceable: false },
+      { category: 'trap', isPlaceable: true },
+      { category: 'flash', isPlaceable: false },
+      { category: 'recon', isPlaceable: false },
+    ] as unknown as UtilitySpot[];
+    expect(UTILITY_TIERS.map((t) => t.id)).toEqual(['all', 'placeable', 'smoke', 'flash', 'recon', 'molly']);
+    expect(countUtilityTier(spots, 'all')).toBe(5);
+    expect(countUtilityTier(Array.from({ length: 15 }, () => spots[0]), 'all')).toBe(10);
+    expect(countUtilityTier(spots, 'placeable')).toBe(1);
+    expect(countUtilityTier(spots, 'smoke')).toBe(2);
+    expect(countUtilityTier(spots, 'molly')).toBe(0);
   });
 });
