@@ -811,10 +811,10 @@ kbd {
 }
 
 .journey-tabs {
-  flex: 3.2 1 0;
+  flex: 4.5 1 0;
   min-width: 0;
   display: flex;
-  gap: 3px;
+  gap: 2px;
   padding: 3px;
   border-radius: 9px;
   background: var(--well);
@@ -826,8 +826,8 @@ kbd {
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 7px;
-  padding: 0 6px;
+  gap: 5px;
+  padding: 0 5px;
   background: transparent;
   border: 0;
   border-radius: 7px;
@@ -841,15 +841,15 @@ kbd {
 }
 
 .step-num {
-  width: 22px;
-  height: 22px;
+  width: 19px;
+  height: 19px;
   flex: none;
   display: grid;
   place-items: center;
   border-radius: 4px;
   background: #171b24;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09);
-  font-size: var(--t11);
+  font-size: 10px;
   font-weight: 600;
 }
 
@@ -857,7 +857,7 @@ kbd {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  line-height: 1.2;
+  line-height: 1.15;
   white-space: nowrap;
 }
 
@@ -865,12 +865,12 @@ kbd {
   display: flex;
   align-items: center;
   gap: 2px;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
 }
 
 .step-text small {
-  font-size: 10.5px;
+  font-size: 10px;
   color: var(--ink-3);
 }
 
@@ -892,14 +892,29 @@ kbd {
 }
 
 .step-link {
-  flex: 1 1 0;
+  flex: 0.9 0 auto;
+  padding: 0 8px;
   background: var(--plate-face);
   box-shadow: var(--bevel);
 }
 
-@container (max-width: 480px) {
+@container (max-width: 560px) {
   .step-num {
     display: none;
+  }
+  .step {
+    padding: 0 6px;
+    justify-content: center;
+    text-align: center;
+  }
+  .step-text {
+    align-items: center;
+  }
+  .step-text b {
+    font-size: 11.5px;
+  }
+  .step-text small {
+    font-size: 9.5px;
   }
 }
 
@@ -2492,8 +2507,97 @@ kbd {
 
 .abx-formula {
   flex-basis: 100%;
+  font-size: 10px;
+  color: var(--ink-3);
+}
+
+.abx-meter {
+  flex-basis: 100%;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 3px;
+}
+
+.abx-meter-track {
+  flex: 1;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.abx-meter-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--c9);
+  transition: width 220ms ease;
+}
+
+.abx-meter.is-safe .abx-meter-fill {
+  background: linear-gradient(90deg, #1b9b78, var(--gain));
+}
+
+.abx-meter.is-mid .abx-meter-fill {
+  background: linear-gradient(90deg, #c28020, var(--urgent));
+}
+
+.abx-meter.is-danger .abx-meter-fill {
+  background: linear-gradient(90deg, #b82834, var(--cost));
+}
+
+.abx-meter-val {
+  flex: none;
   font-size: 10.5px;
-  color: var(--ink-2);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.abx-segbar {
+  flex-basis: 100%;
+  display: flex;
+  gap: 2px;
+  height: 4px;
+  border-radius: 2px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.abx-segbar i {
+  display: block;
+  height: 100%;
+}
+
+.abx-segbar .seg-op { background: var(--threat); }
+.abx-segbar .seg-util { background: var(--tell); }
+.abx-segbar .seg-credit { background: var(--gain); }
+
+.exec-budget-pills {
+  display: inline-flex;
+  border: 1px solid var(--g3);
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--well);
+}
+
+.exec-budget-pill {
+  border: 0;
+  background: transparent;
+  color: var(--ink-3);
+  padding: 2px 6px;
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.exec-budget-pill + .exec-budget-pill {
+  border-left: 1px solid var(--g3);
+}
+
+.exec-budget-pill[aria-pressed='true'] {
+  background: rgba(45, 212, 168, 0.16);
+  color: var(--gain);
 }
 
 .abx-changes {

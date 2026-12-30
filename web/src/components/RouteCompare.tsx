@@ -31,29 +31,52 @@ interface Props {
   onClear: () => void;
 }
 
-const PlanCell: React.FC<{ name: string; tone: 'a' | 'b'; s: RouteScore }> = ({ name, tone, s }) => (
-  <div className={`abx-plan is-${tone}`}>
-    <span className="abx-plan-id">
-      <span className="abx-tag">
-        <i aria-hidden="true" />
-        {name}
+const PlanCell: React.FC<{ name: string; tone: 'a' | 'b'; s: RouteScore }> = ({ name, tone, s }) => {
+  const safety = s.safety ?? (s.exposure !== null ? Math.max(0, 100 - s.exposure) : null);
+  const barTone = safety === null ? '' : safety >= 70 ? 'is-safe' : safety >= 45 ? 'is-mid' : 'is-danger';
+  const rawTotal = Math.max(1, s.opPenalty + s.utilityPenalty + (s.mitigation?.credit ?? 0));
+  const opPct = Math.round((s.opPenalty / rawTotal) * 100);
+  const utilPct = Math.round((s.utilityPenalty / rawTotal) * 100);
+  const creditPct = s.mitigation ? Math.round((s.mitigation.credit / rawTotal) * 100) : 0;
+  return (
+    <div className={`abx-plan is-${tone}`}>
+      <span className="abx-plan-id">
+        <span className="abx-tag">
+          <i aria-hidden="true" />
+          {name}
+        </span>
+        <span className="abx-route">
+          {s.label} · <span className="num">T+{s.pace}s</span>
+        </span>
       </span>
-      <span className="abx-route">
-        {s.label} · <span className="num">T+{s.pace}s</span>
+      <span className="abx-exp" title="Exposure index of this route at its pace (heuristic, lower is safer)">
+        <b className="num">{s.exposure ?? '–'}</b>
+        <small>exposure</small>
       </span>
-    </span>
-    <span className="abx-exp" title="Exposure index of this route at its pace (heuristic, lower is safer)">
-      <b className="num">{s.exposure ?? '–'}</b>
-      <small>exposure</small>
-    </span>
-    {s.safety !== null && <span className="abx-formula num">safety {s.formula}</span>}
-    {s.mitigation && (
-      <span className="abx-formula num">
-        penalties {s.mitigation.rawPenalty} − {s.mitigation.credit} counter credit = {s.mitigation.finalPenalty}
-      </span>
-    )}
-  </div>
-);
+      {safety !== null && (
+        <div className={`abx-meter ${barTone}`} role="meter" aria-label={`${name} safety ${safety} of 100`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={safety}>
+          <div className="abx-meter-track">
+            <span className="abx-meter-fill" style={{ width: `${Math.max(4, Math.min(100, safety))}%` }} />
+          </div>
+          <span className="abx-meter-val num">{safety}/100</span>
+        </div>
+      )}
+      {s.opPenalty + s.utilityPenalty > 0 && (
+        <div className="abx-segbar" title={`Op penalty ${s.opPenalty} · Utility ${s.utilityPenalty}${s.mitigation ? ` · Counter credit −${s.mitigation.credit}` : ''}`}>
+          {opPct > 0 && <i className="seg-op" style={{ width: `${opPct}%` }} />}
+          {utilPct > 0 && <i className="seg-util" style={{ width: `${utilPct}%` }} />}
+          {creditPct > 0 && <i className="seg-credit" style={{ width: `${creditPct}%` }} />}
+        </div>
+      )}
+      {s.safety !== null && <span className="abx-formula num">safety {s.formula}</span>}
+      {s.mitigation && (
+        <span className="abx-formula num">
+          penalties {s.mitigation.rawPenalty} − {s.mitigation.credit} counter credit = {s.mitigation.finalPenalty}
+        </span>
+      )}
+    </div>
+  );
+};
 
 export const RouteCompare: React.FC<Props> = ({ planA, comparison, canPin, canAlternate, pickNote, onPin, onAlternate, onSwap, onClear }) => {
   const [allChanges, setAllChanges] = useState(false);

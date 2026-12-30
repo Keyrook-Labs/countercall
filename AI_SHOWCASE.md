@@ -50,6 +50,12 @@ Run **Pytest Suite** and **Vitest Suite**, then open Haven defense for Aurora Re
 - The release check compared complete Python and TypeScript results for **21,803 synthetic routes** across 54 reports, including 14,269 with counter placements. The maximum safety discrepancy was **0.000**. The handoff tests separately check credit spend, rounded cast cues and safety gained above the score floor. [Scorer parity fixtures](tests/golden_counter_utility.json) · [Handoff tests](web/src/lib/timeoutExecuteHandoff.test.ts)
 - The Discord budget tests keep messages **under 2,000 characters** with the Anti-Op call intact across every synthetic report, including filled timeout logs. The binder integration test pins synthetic Haven’s C Long smoke in Execute Lab, checks the Timeout economy pill and reloads the binder to verify that the call appears on exactly one A4 page. [Export budget tests](web/src/brief.test.ts) · [Binder tests](web/src/dossier.test.ts)
 
-## Wave 17 (v1.10.0)
+## Wave 17–18 (v1.10.0–v1.11.0) · Budget Optimizer & Coach-Readable Visual Meter Overhaul
 
-- Added a deterministic budget-bounded **1- and 2-piece Counter-Utility Optimizer (`optimizeCounterPlan`, `≤ 450 cr`)** over the exact golden-pinned execute scorer, strictly pruning redundant second placements that fail to beat both individual pieces and auto-pinning the unmitigated baseline route as Plan A so coaches see immediate `+Δ safety` and `safety/100cr` ROI in one click. Verified with `350/350` automated tests (`98` pytest + `252` Vitest) and `1280×800` Chrome QA. [Optimizer & economy tests](web/src/lib/timeoutExecuteHandoff.test.ts)
+- Added a deterministic budget-bounded **1- and 2-piece Counter-Utility Optimizer (`optimizeCounterPlan`)** with interactive **3-tier economy pills (`Eco ≤250` · `Std ≤450` · `Full ≤500`)** over the exact golden-pinned execute scorer, pruning redundant second placements and auto-pinning baseline Plan A.
+- **Visual audit & real bugs caught in Wave 18:**
+  1. At `1280×800`, our 5-step `.journey` tab bar clipped `60s Timeout` and `Execute Lab` behind `Dossier`; switching `.journey` to a `560px` container breakpoint with centered compact labels eliminated every pixel of clipping (`tabsOverflow: false`).
+  2. Replaced prose-only Plan A/B numbers with side-by-side **Safety Meter Bars** (`0–100` color-coded bars + Op/Utility/Credit breakdown strips) and rounded whiteboard start/end timestamps to `0.1s` (`14.1–26.1s`).
+  3. Vitest (`App.replay.test.tsx:138`) immediately caught a real DOM ordering bug when the budget pills reused `.num` before the `2/2` slot counter — fixed by placing the slot counter first and keeping `252/252` Vitest + `98/98` pytest green. [Optimizer & economy tests](web/src/lib/timeoutExecuteHandoff.test.ts)
+
+![CounterCall v1.11.0 Execute Lab with unclipped 5-step workflow tabs, Plan A/B safety meter bars, and 3-tier economy budget pills](docs_dev/screenshot-execute-graphic-v111.png)

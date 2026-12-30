@@ -44,6 +44,8 @@ interface Props {
     suggestion: CounterUtility | null;
     onSuggest: () => void;
     optimalPlan?: OptimalCounterPlan | null;
+    budget?: number;
+    onBudget?: (credits: number) => void;
     onOptimize?: () => void;
     onRemove: (index: number) => void;
     onTiming: (index: number, start: number) => void;
@@ -234,6 +236,21 @@ export const ExecutePanel: React.FC<Props> = ({
             <h3>Anti-Op Counter-Utility Whiteboard</h3>
             <div className="execute-economy-readout">
               <span className="num muted">{result?.mitigation?.counters.length ?? 0}/{COUNTER_LIMIT}</span>
+              {whiteboard.onBudget && (
+                <span className="exec-budget-pills" role="group" aria-label="Counter-utility credit budget">
+                  {([['Eco', 250], ['Std', 450], ['Full', 500]] as const).map(([label, cr]) => (
+                    <button
+                      key={cr}
+                      type="button"
+                      className="exec-budget-pill"
+                      aria-pressed={(whiteboard.budget ?? DEFAULT_COUNTER_BUDGET) === cr}
+                      onClick={() => whiteboard.onBudget?.(cr)}
+                    >
+                      {label} ≤{cr}
+                    </button>
+                  ))}
+                </span>
+              )}
               {economy && <span className="execute-economy num" title="Safety lift vs the same route without utility">{executeEconomyLabel(economy)}</span>}
             </div>
           </div>
@@ -241,9 +258,9 @@ export const ExecutePanel: React.FC<Props> = ({
             {whiteboard.onOptimize && (
               <button className="btn exec-counter-optimize" id="optimize-counter-plan" type="button" onClick={whiteboard.onOptimize} disabled={!whiteboard.optimalPlan}
                 title={whiteboard.optimalPlan
-                  ? `Best ≤${DEFAULT_COUNTER_BUDGET} cr counter: +${whiteboard.optimalPlan.safetyGain} safety (${executeEconomyLabel(whiteboard.optimalPlan.economy)}) and pins baseline as Plan A`
+                  ? `Best ≤${whiteboard.budget ?? DEFAULT_COUNTER_BUDGET} cr counter: +${whiteboard.optimalPlan.safetyGain} safety (${executeEconomyLabel(whiteboard.optimalPlan.economy)}) and pins baseline as Plan A`
                   : 'No counter-utility placement improves safety on this route'}>
-                <ShieldCheck size={13} /> Optimize (≤{DEFAULT_COUNTER_BUDGET} cr)
+                <ShieldCheck size={13} /> Optimize (≤{whiteboard.budget ?? DEFAULT_COUNTER_BUDGET} cr)
               </button>
             )}
             <button className="btn exec-counter-suggest" type="button" onClick={whiteboard.onSuggest} disabled={!whiteboard.suggestion}
@@ -271,10 +288,10 @@ export const ExecutePanel: React.FC<Props> = ({
                   <li className={`is-${c.kind}`} key={`${c.kind}-${c.perchIndex}`}>
                     <span className="exec-counter-read"><b>{name}</b><small>{counterStatus(c)}</small></span>
                     <label className="exec-counter-time num">
-                      T+<input type="number" aria-label={`Start time for ${name}`} min={0} max={95} step={0.001} value={c.startSec}
+                      T+<input type="number" aria-label={`Start time for ${name}`} min={0} max={95} step={0.1} value={Number(c.startSec.toFixed(1))}
                         onChange={(e) => {
                           if (Number.isFinite(e.target.valueAsNumber)) whiteboard.onTiming(i, e.target.valueAsNumber);
-                        }} />–{c.endSec}s
+                        }} />–{c.endSec.toFixed(1)}s
                     </label>
                     <button className="btn btn-quiet exec-counter-remove" type="button" aria-label={`Remove ${name}`} onClick={() => whiteboard.onRemove(i)}>
                       <X size={13} />

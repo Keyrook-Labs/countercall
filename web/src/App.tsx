@@ -171,6 +171,7 @@ export function App() {
   const [counters, setCounters] = useState<CounterUtility[]>([]);
   const [counterTool, setCounterTool] = useState<CounterKind | null>(null);
   const [counterNote, setCounterNote] = useState('');
+  const [counterBudget, setCounterBudget] = useState<number>(DEFAULT_COUNTER_BUDGET);
   const [liveStress, setLiveStress] = useState<{ key: string; result: StressTestResult } | null>(null);
   const [pinnedPlan, setPinnedPlan] = useState<PinnedPlan | null>(null);
   const [calloutLog, setCalloutLog] = useState<CalloutLog>({});
@@ -393,7 +394,7 @@ export function App() {
   const suggestion = useMemo(() => mode === 'execute' && report && clientStress
     ? suggestCounter(report, waypoints, pace, counters, clientStress) : null, [mode, report, clientStress, waypoints, pace, counters]);
   const optimalPlan = useMemo(() => mode === 'execute' && report && waypoints.length >= 2
-    ? optimizeCounterPlan(report, waypoints, pace, DEFAULT_COUNTER_BUDGET) : null, [mode, report, waypoints, pace]);
+    ? optimizeCounterPlan(report, waypoints, pace, counterBudget) : null, [mode, report, waypoints, pace, counterBudget]);
   const applyOptimalCounter = () => {
     if (!optimalPlan || !planB) return;
     if (!planA) setPinnedPlan({ ...planB, counters: [], scope: currentKey });
@@ -1077,6 +1078,8 @@ export function App() {
                     suggestion,
                     onSuggest: () => { if (suggestion) putCounter(suggestion); },
                     optimalPlan,
+                    budget: counterBudget,
+                    onBudget: setCounterBudget,
                     onOptimize: applyOptimalCounter,
                     onRemove: removeCounter,
                     onTiming: (index, value) => setCounters((current) => current.map((c, i) =>
