@@ -24,7 +24,8 @@ from engine.analytics import (
 from engine.api import resolve_db_path
 
 PROTOCOL_VERSION = "2024-11-05"
-SERVER_INFO = {"name": "countercall-mcp", "version": "1.14.0"}
+SERVER_INFO = {"name": "countercall-mcp", "version": "1.16.0"}
+COUNTER_COST_CREDITS = {"smoke": 200, "flash": 250}
 
 TOOLS: list[dict[str, Any]] = [
     {
@@ -74,6 +75,27 @@ TOOLS: list[dict[str, Any]] = [
                 },
                 "execute_pace_sec": {"type": "number", "default": 18.0},
                 "counter_utilities": {"type": "array", "items": {"type": "object"}, "default": []},
+            },
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "countercall_optimize_plan",
+        "description": "Deterministically optimize 1- or 2-piece Smoke (200 cr) / Flash (250 cr) counter-utility placements under a credit budget (default 450 cr) for maximum safety/100cr ROI.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["waypoints_uv"],
+            "properties": {
+                "team_id": {"type": "string"},
+                "map": {"type": "string", "default": "lotus"},
+                "side": {"type": "string", "enum": ["defender", "attacker"], "default": "defender"},
+                "waypoints_uv": {
+                    "type": "array",
+                    "minItems": 2,
+                    "items": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
+                },
+                "execute_pace_sec": {"type": "number", "default": 18.0},
+                "budget_credits": {"type": "integer", "minimum": 200, "maximum": 1000, "default": 450},
             },
             "additionalProperties": False,
         },
@@ -131,7 +153,92 @@ def execute_tool(name: str, arguments: dict[str, Any] | None = None) -> dict[str
         counters = args.get("counter_utilities") or []
         return evaluate_execute_plan(rep, wps, execute_pace_sec=pace, counter_utilities=counters)
 
+    if name == "countercall_optimize_plan":
+        tid = _default_team_id(db_path, args.get("team_id"))
+        map_key = str(args.get("map") or "lotus").lower()
+        side = str(args.get("side") or "defender").lower()
+        rep = build_team_map_report(db_path, team_id=tid, map_key=map_key, side=side)
+        wps = [(float(p[0]), float(p[1])) for p in args["waypoints_uv"]]
+        pace = float(args.get("execute_pace_sec", 18.0))
+        budget = int(args.get("budget_credits", 450))
+        return _optimize_counter_plan(rep, wps, pace, budget)
+
     raise KeyError(f"Unknown MCP tool: {name}")
+
+
+def _optimize_counter_plan(
+    rep: dict[str, Any],
+    wps: list[tuple[float, float]],
+    pace: float,
+    budget: int,
+) -> dict[str, Any]:
+    baseline = evaluate_execute_plan(rep, wps, execute_pace_sec=pace, counter_utilities=[])
+    if baseline.get("verdict") == "INSUFFICIENT_DATA":
+        return {"budgetCredits": budget, "baseline": baseline, "optimal": None}
+    base_safety = float(baseline.get("safetyScore") or 0)
+    spots = rep.get("operatorSpots", [])
+    mid_u = sum(p[0] for p in wps) / len(wps)
+    mid_v = sum(p[1] for p in wps) / len(wps)
+
+    singles: list[dict[str, Any]] = []
+    for idx, op in enumerate(spots):
+        cu = max(0.02, min(0.98, (float(op["u"]) + mid_u) / 2.0))
+        cv = max(0.02, min(0.98, (float(op["v"]) + mid_v) / 2.0))
+        for kind in ("smoke", "flash"):
+            cost = COUNTER_COST_CREDITS[kind]
+            if cost > budget:
+                continue
+            start_candidates = [max(0.0, min(95.0, pace * f)) for f in (0.15, 0.35, 0.55, 0.75)]
+            best_for_spot = None
+            for start_sec in start_candidates:
+                placement = {"kind": kind, "perchIndex": idx, "u": round(cu, 4), "v": round(cv, 4), "startSec": round(start_sec, 1)}
+                scored = evaluate_execute_plan(rep, wps, execute_pace_sec=pace, counter_utilities=[placement])
+                mit_safety = float(scored.get("safetyScore") or 0)
+                if best_for_spot is None or mit_safety > best_for_spot["mitigatedSafety"]:
+                    best_for_spot = {"placement": placement, "cost": cost, "mitigatedSafety": mit_safety, "result": scored}
+            if best_for_spot and best_for_spot["mitigatedSafety"] > base_safety:
+                singles.append(best_for_spot)
+
+    plans: list[dict[str, Any]] = []
+    for s in singles:
+        gain = round(s["mitigatedSafety"] - base_safety, 1)
+        plans.append({
+            "counters": [s["placement"]],
+            "totalCostCredits": s["cost"],
+            "baselineSafety": base_safety,
+            "mitigatedSafety": s["mitigatedSafety"],
+            "safetyGain": gain,
+            "safetyPer100Cr": round((gain / s["cost"]) * 100.0, 2),
+        })
+    for i in range(len(singles)):
+        for j in range(i + 1, len(singles)):
+            a, b = singles[i], singles[j]
+            if a["placement"]["perchIndex"] == b["placement"]["perchIndex"] and a["placement"]["kind"] == b["placement"]["kind"]:
+                continue
+            total_cost = a["cost"] + b["cost"]
+            if total_cost > budget:
+                continue
+            pair = [a["placement"], b["placement"]]
+            scored = evaluate_execute_plan(rep, wps, execute_pace_sec=pace, counter_utilities=pair)
+            mit_safety = float(scored.get("safetyScore") or 0)
+            if mit_safety > max(a["mitigatedSafety"], b["mitigatedSafety"]):
+                gain = round(mit_safety - base_safety, 1)
+                plans.append({
+                    "counters": pair,
+                    "totalCostCredits": total_cost,
+                    "baselineSafety": base_safety,
+                    "mitigatedSafety": mit_safety,
+                    "safetyGain": gain,
+                    "safetyPer100Cr": round((gain / total_cost) * 100.0, 2),
+                })
+
+    plans.sort(key=lambda p: (-p["mitigatedSafety"], p["totalCostCredits"], -p["safetyPer100Cr"], len(p["counters"])))
+    return {
+        "budgetCredits": budget,
+        "baselineSafety": base_safety,
+        "optimal": plans[0] if plans else None,
+        "candidatesEvaluated": len(plans),
+    }
 
 
 def handle_request(msg: dict[str, Any]) -> dict[str, Any] | None:

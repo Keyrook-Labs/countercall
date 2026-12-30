@@ -21,6 +21,7 @@ def test_mcp_initialize_and_list_tools():
         "countercall_scout_team",
         "countercall_map_pool",
         "countercall_stress_test",
+        "countercall_optimize_plan",
     }
 
 
@@ -70,6 +71,30 @@ def test_mcp_tools_execute_live_in_synthetic_mode(monkeypatch):
     assert stress["result"]["isError"] is False
     stress_data = json.loads(stress["result"]["content"][0]["text"])
     assert 0 <= stress_data["safetyScore"] <= 100
+
+    opt = handle_request({
+        "jsonrpc": "2.0",
+        "id": 7,
+        "method": "tools/call",
+        "params": {
+            "name": "countercall_optimize_plan",
+            "arguments": {
+                "team_id": tid,
+                "map": "lotus",
+                "side": "defender",
+                "waypoints_uv": [[0.2, 0.8], [0.55, 0.45], [0.78, 0.28]],
+                "execute_pace_sec": 18.0,
+                "budget_credits": 450,
+            },
+        },
+    })
+    assert opt["result"]["isError"] is False
+    opt_data = json.loads(opt["result"]["content"][0]["text"])
+    assert opt_data["budgetCredits"] == 450
+    assert 0 <= opt_data["baselineSafety"] <= 100
+    if opt_data["optimal"]:
+        assert opt_data["optimal"]["totalCostCredits"] <= 450
+        assert opt_data["optimal"]["safetyGain"] > 0
 
 
 def test_mcp_stdio_roundtrip():
