@@ -1,6 +1,6 @@
-# CounterCall v1.7.0 · 30-Second Judge Fast-Path
+# CounterCall v1.8.0 · 30-Second Judge Fast-Path
 
-**Cloud9 × JetBrains Sky’s The Limit 2026 · Category 1 · VALORANT / Game Changers · Wave 14**
+**Cloud9 × JetBrains Sky’s The Limit 2026 · Category 1 · VALORANT / Game Changers · Wave 15**
 
 [Open the synthetic Haven Execute Lab](https://keyrook-labs.github.io/countercall/?team=SYN-AUR&map=haven&side=defender&view=execute)
 
@@ -8,7 +8,7 @@
 | --- | --- |
 | **0–10s** | Choose **C Long** and **Pin as Plan A**. The T+22s route has **54 safety** against the reported hazards, including the C Site Op zone and aim wedge. |
 | **10–20s** | Click **Counter Top Op Wedge**. The slate/cyan smoke clips the C Site wedge. The wedge goes **10 → 0** and the zone **24 → 12**. Read **46 raw − 22 credit = 24 penalty** and **+22 safer** on Plan B. |
-| **20–30s** | Arm **Anti-Op Flash Window** and select the **C Site** Op perch. The amber burst marks the planned flash. Remove the smoke to see the flash’s **5-point** wedge credit, then raise the hit pace to move the crossing past the flash. |
+| **20–30s** | Click **Send to 60s Timeout** (or **Copy Comms Call**). The timestamped Smoke/Flash counter-play (`T+18s Smoke C Site → Hit T+22s · 46 raw − 22 credit = 24 net (+22 safer)`) pins straight beneath the live 60-second Timeout Clock so the coach reads the exact call on headset. |
 
 ## Self-Scout and evidence replay
 

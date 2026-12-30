@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { Circle, Crosshair, RotateCcw, Trash2, X, Zap } from 'lucide-react';
+import { Check, Circle, Copy, Crosshair, RotateCcw, Send, Trash2, X, Zap } from 'lucide-react';
 import { SAFETY_FLOOR } from '../api';
 import type { CounterKind, CounterRead, CounterUtility, StressTestResult, TeamMapReport } from '../types';
 import { TEMPO_LABEL, type PresetRoute } from '../presets';
@@ -44,6 +44,9 @@ interface Props {
     onRemove: (index: number) => void;
     onTiming: (index: number, start: number) => void;
     note: string;
+    onSendToTimeout?: () => void;
+    onCopyComms?: () => void;
+    commsCopied?: boolean;
   };
 }
 
@@ -264,6 +267,20 @@ export const ExecutePanel: React.FC<Props> = ({
                 );
               })}
             </ul>
+          )}
+          {(whiteboard.onSendToTimeout || whiteboard.onCopyComms) && (
+            <div className="exec-handoff">
+              {whiteboard.onSendToTimeout && (
+                <button type="button" className="btn exec-handoff-btn" id="send-to-timeout" onClick={whiteboard.onSendToTimeout}>
+                  <Send size={13} /> Send to 60s Timeout
+                </button>
+              )}
+              {whiteboard.onCopyComms && (
+                <button type="button" className="btn btn-quiet" id="copy-comms-call" onClick={whiteboard.onCopyComms}>
+                  {whiteboard.commsCopied ? <><Check size={13} /> Copied Call</> : <><Copy size={13} /> Copy Comms Call</>}
+                </button>
+              )}
+            </div>
           )}
         </section>
       )}

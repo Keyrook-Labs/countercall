@@ -36,7 +36,7 @@ import { TacticalMap, type MapLayer, type MapSim } from './components/TacticalMa
 import { TimeoutPanel } from './components/TimeoutPanel';
 import { useTimeoutClock } from './components/TimeoutClock';
 import { callRecord, calledIn, clearCalled, toggleCalled, type CalloutLog } from './lib/calloutLog';
-import { placeOnMap, planCounter, suggestCounter } from './lib/counterWhiteboard';
+import { buildTimeoutExecuteBrief, placeOnMap, planCounter, suggestCounter, type TimeoutExecuteBrief } from './lib/counterWhiteboard';
 import { crossingState, hazardContacts, pointAt, progressAt } from './lib/executePlayback';
 import { COUNTER_LIMIT, counterTime, type Pt } from './lib/sightline';
 import { replayTimeline, seekTime } from './lib/replayEvents';
@@ -193,6 +193,8 @@ export function App() {
   const linkFeedback = useRef<ReturnType<typeof createCopyFeedback> | null>(null);
   if (!linkFeedback.current) linkFeedback.current = createCopyFeedback(setLinkState);
   useEffect(() => () => linkFeedback.current?.dispose(), []);
+  const [pinnedExecute, setPinnedExecute] = useState<(TimeoutExecuteBrief & { scope: string }) | null>(null);
+  const [commsCopied, setCommsCopied] = useState(false);
   const timeoutClock = useTimeoutClock();
 
   useEffect(() => {
@@ -1004,6 +1006,9 @@ export function App() {
                   onToggleCalled={toggleCallout}
                   onClearCalled={() => setCalloutLog((log) => clearCalled(log, currentKey))}
                   packCalls={packCalls}
+                  pinnedExecute={pinnedExecute?.scope === currentKey ? pinnedExecute : null}
+                  onEditExecute={() => setMode('execute')}
+                  onClearExecute={() => setPinnedExecute(null)}
                 />
               )}
               {mode === 'execute' && (
@@ -1040,6 +1045,36 @@ export function App() {
                     onTiming: (index, value) => setCounters((current) => current.map((c, i) =>
                       i === index ? { ...c, startSec: counterTime(Math.max(0, Math.min(95, value))) } : c)),
                     note: counterNote,
+                    onSendToTimeout: stressResult && report ? () => {
+                      const label = routeLabel(presets, waypoints);
+                      const planADelta = comparison && comparison.a.exposure !== null && comparison.b.exposure !== null
+                        ? comparison.a.exposure - comparison.b.exposure : null;
+                      const brief = buildTimeoutExecuteBrief({
+                        report,
+                        routeLabel: label,
+                        paceSec: pace,
+                        result: stressResult,
+                        planADelta,
+                      });
+                      setPinnedExecute({ ...brief, scope: currentKey });
+                      setMode('timeout');
+                    } : undefined,
+                    onCopyComms: stressResult && report ? () => {
+                      const label = routeLabel(presets, waypoints);
+                      const planADelta = comparison && comparison.a.exposure !== null && comparison.b.exposure !== null
+                        ? comparison.a.exposure - comparison.b.exposure : null;
+                      const brief = buildTimeoutExecuteBrief({
+                        report,
+                        routeLabel: label,
+                        paceSec: pace,
+                        result: stressResult,
+                        planADelta,
+                      });
+                      void writeClipboard(brief.commsLine);
+                      setCommsCopied(true);
+                      window.setTimeout(() => setCommsCopied(false), 1800);
+                    } : undefined,
+                    commsCopied,
                   }}
                 />
               )}

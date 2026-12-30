@@ -1,8 +1,10 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
+import { Check, Copy, Crosshair, X } from 'lucide-react';
 import type { TeamMapReport } from '../types';
 import { TIMEOUT_SITUATIONS, timeoutCall } from '../brief';
 import { liftsAbove, plural } from '../format';
 import type { CalledCallout } from '../lib/calloutLog';
+import type { TimeoutExecuteBrief } from '../lib/counterWhiteboard';
 import { CiWhisker } from './CiWhisker';
 import { TimeoutClock } from './TimeoutClock';
 import { ExportPackButton, usePackExport } from './ExportPack';
@@ -29,6 +31,10 @@ interface Props {
   onClearCalled: () => void;
   /** Checked-off calls on both sides of this map, all of which go into the pack. */
   packCalls: number;
+  /** Execute Lab counter-utility plan pinned into this 60s Timeout. */
+  pinnedExecute?: TimeoutExecuteBrief | null;
+  onEditExecute?: () => void;
+  onClearExecute?: () => void;
 }
 
 export const TimeoutPanel: React.FC<Props> = ({
@@ -47,13 +53,24 @@ export const TimeoutPanel: React.FC<Props> = ({
   onToggleCalled,
   onClearCalled,
   packCalls,
+  pinnedExecute,
+  onEditExecute,
+  onClearExecute,
 }) => {
+  const [copiedExec, setCopiedExec] = useState(false);
   const pack = usePackExport(onBuildPack);
   const buckets = report.timeoutBuckets ?? {};
   const baseline = buckets.all ?? null;
   const active = buckets[situationKey] ?? null;
   const sit = TIMEOUT_SITUATIONS.find((s) => s.key === situationKey);
   const call = useMemo(() => timeoutCall(active, baseline, sit?.label ?? situationKey), [active, baseline, sit, situationKey]);
+
+  const copyExecCall = () => {
+    if (!pinnedExecute) return;
+    navigator.clipboard?.writeText(pinnedExecute.commsLine).catch(() => {});
+    setCopiedExec(true);
+    window.setTimeout(() => setCopiedExec(false), 1800);
+  };
 
   return (
     <div className="pane-body">
@@ -68,6 +85,48 @@ export const TimeoutPanel: React.FC<Props> = ({
         onToggleCalled={onToggleCalled}
         onClearCalled={onClearCalled}
       />
+      {pinnedExecute && (
+        <section className="timeout-exec-pin" aria-label="Pinned Execute Counter-Play">
+          <div className="timeout-exec-head">
+            <span className="timeout-exec-kicker">
+              <Crosshair size={12} /> PINNED EXECUTE · {pinnedExecute.routeLabel} · T+{pinnedExecute.paceSec}s
+            </span>
+            <span className="timeout-exec-score num">
+              Safety <b>{pinnedExecute.safetyScore}</b>
+              {pinnedExecute.planADelta !== null && pinnedExecute.planADelta !== 0 && (
+                <em className={pinnedExecute.planADelta > 0 ? 'is-gain' : 'is-cost'}>
+                  {' '}({pinnedExecute.planADelta > 0 ? `+${pinnedExecute.planADelta} safer` : `${Math.abs(pinnedExecute.planADelta)} riskier`})
+                </em>
+              )}
+            </span>
+          </div>
+          {pinnedExecute.rawPenalty !== null && (
+            <p className="timeout-exec-math num">
+              {pinnedExecute.rawPenalty} raw − {pinnedExecute.credit} counter credit = {pinnedExecute.finalPenalty} net penalty
+            </p>
+          )}
+          {pinnedExecute.cues.length > 0 && (
+            <ul className="timeout-exec-cues num">
+              {pinnedExecute.cues.map((c, idx) => (
+                <li key={`${c.kind}-${c.callout}-${idx}`} className={`is-${c.kind}`}>{c.summary}</li>
+              ))}
+            </ul>
+          )}
+          <div className="timeout-exec-actions">
+            <button type="button" className="btn btn-quiet" onClick={copyExecCall}>
+              {copiedExec ? <><Check size={12} /> Copied</> : <><Copy size={12} /> Copy Call</>}
+            </button>
+            {onEditExecute && (
+              <button type="button" className="btn btn-quiet" onClick={onEditExecute}>Edit in Execute Lab</button>
+            )}
+            {onClearExecute && (
+              <button type="button" className="btn btn-quiet" aria-label="Clear pinned execute" onClick={onClearExecute}>
+                <X size={12} />
+              </button>
+            )}
+          </div>
+        </section>
+      )}
       <div className="pack-bar">
         <p className="pack-bar-text" role="status">
           {pack.status ||

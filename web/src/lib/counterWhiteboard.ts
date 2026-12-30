@@ -1,6 +1,91 @@
 import { evaluateExecutePlanClient, opCounterContacts } from '../api';
 import type { CounterKind, CounterUtility, StressTestResult, TeamMapReport } from '../types';
-import { COUNTER_LIMIT, counterTime, type Pt } from './sightline';
+import { COUNTER_LABEL, COUNTER_LIMIT, counterTime, type Pt } from './sightline';
+
+export interface ExecuteCueLine {
+  kind: CounterKind;
+  callout: string;
+  startSec: number;
+  endSec: number;
+  credit: number;
+  summary: string;
+}
+
+export interface TimeoutExecuteBrief {
+  routeLabel: string;
+  paceSec: number;
+  safetyScore: number;
+  exposureIndex: number;
+  rawPenalty: number | null;
+  credit: number;
+  finalPenalty: number | null;
+  planADelta: number | null;
+  cues: ExecuteCueLine[];
+  commsLine: string;
+}
+
+/**
+ * Compile the active Execute Lab whiteboard into a timestamped 60s Timeout call card
+ * and one-line coach headset script. Pure function: reads only scored public data.
+ */
+export function buildTimeoutExecuteBrief(input: {
+  report: TeamMapReport;
+  routeLabel: string;
+  paceSec: number;
+  result: StressTestResult;
+  planADelta?: number | null;
+}): TimeoutExecuteBrief {
+  const { report, routeLabel, paceSec, result, planADelta = null } = input;
+  const mitigation = result.mitigation;
+  const cues: ExecuteCueLine[] = (mitigation?.counters ?? [])
+    .map((c) => {
+      const callout = report.operatorSpots[c.perchIndex]?.callout ?? `OP #${c.perchIndex + 1}`;
+      const credit = c.wedgeCredit + c.zoneCredit;
+      const tLabel = Number(c.startSec.toFixed(1));
+      const detail = c.kind === 'smoke'
+        ? (c.blocksLine ? `blocks LoS (${c.wedgeCredit}w + ${c.zoneCredit}z)` : 'off sightline')
+        : (c.wedgeCredit > 0 ? `flashes crossing (−${c.wedgeCredit}w)` : 'outside crossing');
+      return {
+        kind: c.kind,
+        callout,
+        startSec: c.startSec,
+        endSec: c.endSec,
+        credit,
+        summary: `T+${tLabel}s ${COUNTER_LABEL[c.kind]} ${callout} · ${detail}`,
+      };
+    })
+    .sort((a, b) => a.startSec - b.startSec);
+
+  const exposureIndex = result.exposureIndex ?? 0;
+  const safetyScore = result.safetyScore ?? Math.max(0, 100 - exposureIndex);
+  const rawPenalty = mitigation ? mitigation.rawPenalty : null;
+  const credit = mitigation ? mitigation.credit : 0;
+  const finalPenalty = mitigation ? mitigation.finalPenalty : null;
+
+  const cueScript = cues.length
+    ? `${cues.map((c) => `T+${Number(c.startSec.toFixed(1))}s ${c.kind === 'smoke' ? 'Smoke' : 'Flash'} ${c.callout}`).join(' → ')} → `
+    : '';
+  const mathPart = mitigation
+    ? `${mitigation.rawPenalty} raw − ${mitigation.credit} credit = ${mitigation.finalPenalty} net`
+    : `safety ${safetyScore}`;
+  const deltaPart = planADelta !== null && planADelta !== 0
+    ? ` (${planADelta > 0 ? `+${planADelta} safer` : `${Math.abs(planADelta)} riskier`} vs Plan A)`
+    : '';
+  const commsLine = `[${report.map.name.toUpperCase()} · ${routeLabel} T+${paceSec}s] ${cueScript}Hit T+${paceSec}s · ${mathPart}${deltaPart}`;
+
+  return {
+    routeLabel,
+    paceSec,
+    safetyScore,
+    exposureIndex,
+    rawPenalty,
+    credit,
+    finalPenalty,
+    planADelta,
+    cues,
+    commsLine,
+  };
+}
 
 export function planCounter(
   report: TeamMapReport, route: Pt[], pace: number, kind: CounterKind, perchIndex: number, spot?: Pt,

@@ -1,11 +1,11 @@
-# CounterCall v1.7.0
+# CounterCall v1.8.0
 
 **VALORANT & Game Changers Operator Profiler, Utility-to-Op Sync, 60-Second Tactical Timeout Mode, Anti-Op Counter-Utility Whiteboard, and Self-Scout Workbench for Cloud9 Coaches.**
 
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-Zero--Login%20Preview-00AEEF?style=flat-square)](https://keyrook-labs.github.io/countercall/)
 [![Category 1](https://img.shields.io/badge/Cloud9%20x%20JetBrains-Category%201%20VAL%2FGC-FF4655?style=flat-square)](https://cloud9.devpost.com/)
 [![JetBrains Tools](https://img.shields.io/badge/Built%20with-JetBrains%20Air%20%26%20IDE-6B57FF?style=flat-square)](docs_dev/JETBRAINS_AI_WORKFLOW.md)
-[![Tests](https://img.shields.io/badge/Tests-337%20Passing-2DD4A8?style=flat-square)](#run-tests)
+[![Tests](https://img.shields.io/badge/Tests-339%20Passing-2DD4A8?style=flat-square)](#run-tests)
 [![Spatial Honesty](https://img.shields.io/badge/Spatial-Cast%20Origin%20%2B%20Aim%20Ray-E5A93C?style=flat-square)](docs_dev/METHODOLOGY.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](LICENSE)
 
@@ -26,6 +26,12 @@
 **Shareable coach view:** every view syncs to the URL (`?team=SYN-AUR&map=split&side=defender&bucket=eco`), and **Copy view link** next to **Copy brief** puts that permalink on the clipboard for Discord. Unknown teams, maps, sides or buckets fall back to the defaults, and the `#/dossier` hash route is left untouched.
 
 ---
+
+## New in v1.8.0 · Wave 15
+
+- **Execute Lab → 60s Timeout Live Handoff & 1-Click Comms Call.** Craft an Anti-Op counter-utility execute on the whiteboard (Smoke LoS Block + Flash Window), then press **Send to 60s Timeout** to pin the exact timestamped cast sequence (`T+14.9s Smoke LoS Block C Site · blocks LoS (10w + 12z)`), raw→credit→net arithmetic (`46 raw − 22 counter credit = 24 net penalty`), and Plan B safety delta (`+22 safer`) straight beneath the live 60-second Timeout Clock — or press **Copy Comms Call** for a single-line Discord/headset script.
+
+![CounterCall v1.8.0 60s Timeout with pinned Anti-Op Execute Lab handoff on synthetic Haven: Safety 76 (+22 safer), 46 raw − 22 counter credit = 24 net penalty, T+14.9s Smoke LoS Block C Site cue, and 1-click Copy Call / Edit in Execute Lab](docs_dev/screenshot-timeout-handoff-v18.png)
 
 ## New in v1.7.0 · Wave 14
 

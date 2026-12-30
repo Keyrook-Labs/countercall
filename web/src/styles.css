@@ -5468,6 +5468,66 @@ button.rstrip-next:hover {
 .ss-replay-evidence h2 { margin: 4px 0; font: 700 22px/1.1 var(--f-display); }
 .ss-replay-evidence p { margin: 5px 0 0; }
 
+/* Wave 15: Execute Lab → 60s Timeout Handoff */
+.exec-handoff {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--g3);
+}
+.exec-handoff-btn {
+  border-color: rgba(45, 212, 168, 0.5);
+  color: var(--gain);
+}
+.timeout-exec-pin {
+  padding: 9px 11px;
+  border: 1px solid rgba(45, 212, 168, 0.45);
+  border-left: 3px solid var(--gain);
+  border-radius: 6px;
+  background: var(--well);
+  display: grid;
+  gap: 5px;
+}
+.timeout-exec-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.timeout-exec-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--gain);
+}
+.timeout-exec-score { font-size: 11.5px; color: var(--ink); }
+.timeout-exec-score em { font-style: normal; }
+.timeout-exec-score em.is-gain { color: var(--gain); }
+.timeout-exec-score em.is-cost { color: var(--cost); }
+.timeout-exec-math { margin: 0; font-size: 11px; color: var(--ink-2); }
+.timeout-exec-cues {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 3px;
+  font-size: 11px;
+}
+.timeout-exec-cues li {
+  padding: 3px 6px;
+  border-radius: 4px;
+  background: var(--plate);
+  border-left: 2px solid var(--c9);
+}
+.timeout-exec-cues li.is-flash { border-left-color: var(--tell); }
+.timeout-exec-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+
 @media (max-width: 1100px) {
   .ss-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ss-grid > :last-child { grid-column: 1 / -1; }
