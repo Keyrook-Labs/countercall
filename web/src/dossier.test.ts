@@ -1,10 +1,14 @@
-import { describe, expect, it } from 'vitest';
-import { fetchMapPool, reportKey, type SyntheticBundle } from './api';
+// @vitest-environment jsdom
+import { act, createElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { evaluateExecutePlanClient, fetchMapPool, reportKey, type SyntheticBundle } from './api';
 import syntheticBundle from './data/synthetic-bundle.json';
 import { adaptation } from './lib/adaptation';
 import {
   DOSSIER_SETUPS,
   SYNTHETIC_WATERMARK,
+  buildDossierBrief,
   buildDossierLink,
   composeDossier,
   dossierMaps,
@@ -12,7 +16,10 @@ import {
   parseDossierHash,
   voiceCallouts,
 } from './dossier';
+import { planCounter } from './lib/counterWhiteboard';
+import { buildTimeoutExecuteBrief, readPinnedExecute } from './lib/timeoutExecuteHandoff';
 import { parseViewSearch } from './lib/urlState';
+import { buildPresetRoutes } from './presets';
 import { pickDefaultMap, pickDefaultTeams } from './selection';
 
 const BUNDLE = syntheticBundle as unknown as SyntheticBundle;
@@ -146,6 +153,95 @@ describe('dossier binder page', () => {
     expect(link.pathname).toBe('/countercall/');
     expect(parseDossierHash(link.hash)).toEqual(params);
     expect(parseViewSearch(link.search)).toMatchObject({ team: 'SYN-KRN', map: 'pearl' });
+  });
+});
+
+describe('pinned execute in the A4 Coach Binder', () => {
+  const team = BUNDLE.teams.find((t) => t.teamId === 'SYN-AUR')!;
+  const maps = ['lotus', 'haven', 'ascent'].map((mapKey) => ({
+    mapKey, defense: report(team.teamId, mapKey, 'defender'), attack: report(team.teamId, mapKey, 'attacker'),
+  }));
+  const defense = maps[1].defense;
+  const route = buildPresetRoutes(defense).find((p) => p.label === 'C Long')!;
+  const smoke = planCounter(defense, route.waypoints, route.pace, 'smoke', 0)!;
+  const result = evaluateExecutePlanClient(defense, route.waypoints, route.pace, [smoke]);
+  const pin = buildTimeoutExecuteBrief({ report: defense, routeLabel: route.label, paceSec: route.pace, result });
+  const input = { team, isSynthetic: true, maps, benchmark: BUNDLE.benchmark };
+  let root: Root | undefined;
+
+  afterEach(async () => {
+    if (root) await act(async () => root?.unmount());
+    root = undefined;
+    document.body.replaceChildren();
+    window.sessionStorage.clear();
+    vi.unstubAllGlobals();
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('serializes a pin only on its team and map, with or without a redundant scope', () => {
+    const scope = reportKey(team.teamId, 'haven', 'defender');
+    for (const pinnedExecute of [pin, { ...pin, scope }]) {
+      const dossier = composeDossier({ ...input, pinnedExecute });
+      expect(dossier.pages.map((p) => p.pinnedExecute?.routeLabel ?? null)).toEqual([null, 'C Long', null]);
+      expect(dossier.discordBrief).toBe(buildDossierBrief(dossier));
+      expect(dossier.discordBrief.split('\n').at(-1)).toMatch(/^Anti-Op Call: vs DEF · .*HAVEN.*C Long.*200 cr$/);
+    }
+    for (const pinnedExecute of [{ ...pin, teamId: 'SYN-KRN' }, { ...pin, mapKey: 'bind' }, { ...pin, scope: 'SYN-AUR|haven|attacker' }]) {
+      const dossier = composeDossier({ ...input, pinnedExecute });
+      expect(dossier.pages.every((p) => !p.pinnedExecute)).toBe(true);
+      expect(dossier.discordBrief).not.toContain('Anti-Op Call:');
+    }
+  });
+
+  it('keeps the pinned call in a crowded binder Discord brief', () => {
+    const dossier = composeDossier({ ...input, team: { ...team, name: 'Synthetic '.repeat(400) }, pinnedExecute: pin });
+    expect(dossier.discordBrief.length).toBeLessThan(2000);
+    expect(dossier.discordBrief).toContain('Trimmed to fit');
+    expect(dossier.discordBrief.split('\n').at(-1)).toContain('T+14.9s Smoke C Site');
+  });
+
+  it('pins from Execute Lab, renders the Timeout pill and restores a single print card after a reload', async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline'); }));
+    const { App } = await import('./App');
+    const host = document.body.appendChild(document.createElement('div'));
+    const mount = async () => {
+      root = createRoot(host);
+      await act(async () => root?.render(createElement(App)));
+    };
+    const click = async (selector: string, label?: string) => {
+      const button = [...host.querySelectorAll<HTMLElement>(selector)].find((node) => !label || node.textContent?.includes(label));
+      expect(button, label ?? selector).toBeTruthy();
+      await act(async () => button!.click());
+    };
+    window.history.replaceState(null, '', '/?team=SYN-AUR&map=haven&side=defender&view=execute');
+    await mount();
+    await click('.exec-card', 'C Long');
+    await click('.exec-counter-suggest');
+    expect(host.querySelector('.exec-whiteboard .execute-economy')?.textContent).toBe('200 cr · +11.0 safety/100cr');
+    await click('#send-to-timeout');
+    expect(host.querySelector('.timeout-exec-pin .execute-economy')?.textContent).toContain('200 cr');
+    expect(readPinnedExecute(true)?.commsLine).toContain('T+14.9s Smoke C Site');
+    expect(readPinnedExecute(false)).toBeNull();
+    await click('.step-link', 'Dossier');
+    await act(async () => window.dispatchEvent(new Event('hashchange')));
+
+    function expectPrintCard() {
+      const pages = [...host.querySelectorAll('.dz-page')];
+      expect(pages).toHaveLength(3);
+      const card = pages[0].querySelector('.dz-execute');
+      expect(pages[0].querySelector('.dz-title')?.textContent).toContain('Haven');
+      expect(card?.querySelector('h2')?.textContent).toBe('PINNED ANTI-OP EXECUTE');
+      expect(card?.textContent).toContain('C Long · vs DEF');
+      expect(card?.textContent).toContain('Safety 76 (+22 with utility) · 200 cr');
+      expect(card?.querySelector('li')?.textContent).toContain('T+14.9s Smoke LoS Block C Site');
+      expect(card?.querySelector('.dz-execute-comms')?.textContent).toContain('46 raw − 22 credit = 24 net');
+      expect(host.querySelectorAll('.dz-execute')).toHaveLength(1);
+    }
+    expectPrintCard();
+    await act(async () => root?.unmount());
+    await mount();
+    expectPrintCard();
   });
 });
 

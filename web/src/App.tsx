@@ -36,7 +36,14 @@ import { TacticalMap, type MapLayer, type MapSim } from './components/TacticalMa
 import { TimeoutPanel } from './components/TimeoutPanel';
 import { useTimeoutClock } from './components/TimeoutClock';
 import { callRecord, calledIn, clearCalled, toggleCalled, type CalloutLog } from './lib/calloutLog';
-import { buildTimeoutExecuteBrief, placeOnMap, planCounter, suggestCounter, type TimeoutExecuteBrief } from './lib/counterWhiteboard';
+import { placeOnMap, planCounter, suggestCounter } from './lib/counterWhiteboard';
+import {
+  buildTimeoutExecuteBrief,
+  matchingPinnedExecute,
+  readPinnedExecute,
+  storePinnedExecute,
+  type ScopedExecuteBrief,
+} from './lib/timeoutExecuteHandoff';
 import { crossingState, hazardContacts, pointAt, progressAt } from './lib/executePlayback';
 import { COUNTER_LIMIT, counterTime, type Pt } from './lib/sightline';
 import { replayTimeline, seekTime } from './lib/replayEvents';
@@ -193,7 +200,7 @@ export function App() {
   const linkFeedback = useRef<ReturnType<typeof createCopyFeedback> | null>(null);
   if (!linkFeedback.current) linkFeedback.current = createCopyFeedback(setLinkState);
   useEffect(() => () => linkFeedback.current?.dispose(), []);
-  const [pinnedExecute, setPinnedExecute] = useState<(TimeoutExecuteBrief & { scope: string }) | null>(null);
+  const [pinnedExecute, setPinnedExecute] = useState<ScopedExecuteBrief | null>(null);
   const [commsCopied, setCommsCopied] = useState(false);
   const timeoutClock = useTimeoutClock();
 
@@ -212,6 +219,7 @@ export function App() {
         setOverview(ov);
         setTeams(tlist);
         setBenchmark(bm);
+        setPinnedExecute(readPinnedExecute(ov?.mode === 'synthetic_demo' || isStaticDemoActive()));
         const d = pickDefaultTeams(tlist, readStoredSquad());
         const linkedSquad = resolveKnown(initialView.current.own, tlist.map((t) => t.teamId)) ?? d.squadId;
         setSquadId(linkedSquad);
@@ -344,6 +352,12 @@ export function App() {
     [presets, waypoints, pace, counters]
   );
   const comparison = useMemo(() => (report && planA && planB ? compareRoutes(report, planA, planB) : null), [report, planA, planB]);
+  const executeBrief = useMemo(() => {
+    if (mode !== 'execute' || !report || !planB || !stressResult || stressResult.verdict === 'INSUFFICIENT_DATA') return null;
+    const planADelta = comparison && comparison.a.exposure !== null && comparison.b.exposure !== null
+      ? comparison.a.exposure - comparison.b.exposure : null;
+    return buildTimeoutExecuteBrief({ report, routeLabel: planB.label, paceSec: pace, result: stressResult, planADelta });
+  }, [mode, report, planB, pace, stressResult, comparison]);
   const alternate = nextAlternate(presets, waypoints, planA?.waypoints ?? null);
   const applyPreset = (p: Pick<RoutePlan, 'waypoints' | 'pace' | 'counters'>) => {
     setWaypoints(p.waypoints);
@@ -543,6 +557,11 @@ export function App() {
   const squadTeam = teamById(squadId);
   const squadName = squadTeam ? shortTeam(squadTeam.name) : null;
   const isDemo = overview?.mode === 'synthetic_demo' || isStaticDemoActive();
+  const activeExecute = matchingPinnedExecute(pinnedExecute, scoutId, selectedMap, side);
+  const updatePinnedExecute = (pin: ScopedExecuteBrief | null) => {
+    setPinnedExecute(pin);
+    storePinnedExecute(isDemo, pin);
+  };
 
   const activeBucket = report?.timeoutBuckets?.[timeoutKey] ?? null;
   const cadence = useMemo(
@@ -584,6 +603,7 @@ export function App() {
       benchmark,
       isSynthetic: isDemo,
       comparison: pinnedComparison,
+      pinnedExecute,
       calloutLog,
       ownWatches: Object.values(squadReports ?? {}).flatMap((rep) => rep?.habitLedger ? [selfScoutAudit(rep)] : []),
     });
@@ -622,7 +642,9 @@ export function App() {
   };
 
   const copyText = (): string | null =>
-    report ? coachBriefMarkdown(report, { mode, timeoutKey, stress: stressResult, synthetic: isDemo, calloutLog, ownAudit, delta }) : null;
+    report ? coachBriefMarkdown(report, {
+      mode, timeoutKey, stress: stressResult, synthetic: isDemo, calloutLog, ownAudit, delta, pinnedExecute: activeExecute,
+    }) : null;
 
   const handleCopy = () => {
     const text = copyText();
@@ -701,6 +723,7 @@ export function App() {
         benchmark={benchmark}
         isDemo={isDemo}
         comparison={pinnedComparison}
+        pinnedExecute={pinnedExecute}
         calloutLog={calloutLog}
         ownTeamId={dossierParams.vsTeamId ?? ownId}
         onBack={closeDossier}
@@ -1006,9 +1029,10 @@ export function App() {
                   onToggleCalled={toggleCallout}
                   onClearCalled={() => setCalloutLog((log) => clearCalled(log, currentKey))}
                   packCalls={packCalls}
-                  pinnedExecute={pinnedExecute?.scope === currentKey ? pinnedExecute : null}
+                  pinnedExecute={activeExecute}
+                  hasPackExecute={!!matchingPinnedExecute(pinnedExecute, scoutId, selectedMap)}
                   onEditExecute={() => setMode('execute')}
-                  onClearExecute={() => setPinnedExecute(null)}
+                  onClearExecute={() => updatePinnedExecute(null)}
                 />
               )}
               {mode === 'execute' && (
@@ -1045,32 +1069,12 @@ export function App() {
                     onTiming: (index, value) => setCounters((current) => current.map((c, i) =>
                       i === index ? { ...c, startSec: counterTime(Math.max(0, Math.min(95, value))) } : c)),
                     note: counterNote,
-                    onSendToTimeout: stressResult && report ? () => {
-                      const label = routeLabel(presets, waypoints);
-                      const planADelta = comparison && comparison.a.exposure !== null && comparison.b.exposure !== null
-                        ? comparison.a.exposure - comparison.b.exposure : null;
-                      const brief = buildTimeoutExecuteBrief({
-                        report,
-                        routeLabel: label,
-                        paceSec: pace,
-                        result: stressResult,
-                        planADelta,
-                      });
-                      setPinnedExecute({ ...brief, scope: currentKey });
+                    onSendToTimeout: executeBrief ? () => {
+                      updatePinnedExecute({ ...executeBrief, scope: currentKey });
                       setMode('timeout');
                     } : undefined,
-                    onCopyComms: stressResult && report ? () => {
-                      const label = routeLabel(presets, waypoints);
-                      const planADelta = comparison && comparison.a.exposure !== null && comparison.b.exposure !== null
-                        ? comparison.a.exposure - comparison.b.exposure : null;
-                      const brief = buildTimeoutExecuteBrief({
-                        report,
-                        routeLabel: label,
-                        paceSec: pace,
-                        result: stressResult,
-                        planADelta,
-                      });
-                      void writeClipboard(brief.commsLine);
+                    onCopyComms: executeBrief ? () => {
+                      void writeClipboard(executeBrief.commsLine);
                       setCommsCopied(true);
                       window.setTimeout(() => setCommsCopied(false), 1800);
                     } : undefined,

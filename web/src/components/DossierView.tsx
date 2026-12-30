@@ -5,6 +5,7 @@ import { fetchOwnMapReports, isAbortError } from '../api';
 import { createCopyFeedback, writeClipboard, type CopyState } from '../brief';
 import {
   DOSSIER_SETUPS,
+  buildDossierBrief,
   buildDossierLink,
   loadDossier,
   type Dossier,
@@ -24,9 +25,9 @@ import {
 } from '../lib/adaptation';
 import { bestPick, rowDetail, type WfRow } from '../lib/calibration';
 import type { CalloutLog } from '../lib/calloutLog';
-import { fitLines } from '../lib/discord';
-import { ownWatchMarkdown, selfScoutAudit } from '../lib/selfScout';
+import { selfScoutAudit } from '../lib/selfScout';
 import { buildScoutingPack, type PinnedComparison } from '../lib/scoutingPack';
+import { executeEconomyLabel, executeTime, type ScopedExecuteBrief, type TimeoutExecuteBrief } from '../lib/timeoutExecuteHandoff';
 import { ExportPackButton, usePackExport } from './ExportPack';
 import { TacticalMap } from './TacticalMap';
 
@@ -37,6 +38,7 @@ interface Props {
   isDemo: boolean;
   /** Plan A vs Plan B from the Execute Lab, added to the pack of the map it was pinned on. */
   comparison: PinnedComparison | null;
+  pinnedExecute?: ScopedExecuteBrief | null;
   /** Callouts checked off in the 60s timeout, added to the pack of their map. */
   calloutLog: CalloutLog;
   ownTeamId?: string | null;
@@ -309,6 +311,27 @@ const WalkForward: React.FC<{ page: DossierPage; league: WfRow[] }> = ({ page, l
   );
 };
 
+const PinnedExecuteCard: React.FC<{ pin: TimeoutExecuteBrief }> = ({ pin }) => {
+  const { safetyDelta } = pin.economy;
+  return (
+    <section className="dz-execute" aria-label="Pinned Anti-Op Execute">
+      <div className="dz-execute-head">
+        <h2>PINNED ANTI-OP EXECUTE</h2>
+        <strong>{pin.routeLabel} · vs {sideShort(pin.side)} · Hit {executeTime(pin.paceSec)}</strong>
+        <span className="num">
+          Safety {pin.safetyScore} ({safetyDelta > 0 ? '+' : ''}{safetyDelta} with utility) · {executeEconomyLabel(pin.economy)}
+        </span>
+      </div>
+      {pin.cues.length > 0 && (
+        <ol className="dz-execute-cues num">
+          {pin.cues.map((cue, i) => <li key={i}>{cue.summary}</li>)}
+        </ol>
+      )}
+      <p className="dz-execute-comms"><b>Comms</b> {pin.commsLine}</p>
+    </section>
+  );
+};
+
 const Sheet: React.FC<{ dossier: Dossier; page: DossierPage; index: number }> = ({ dossier, page, index }) => {
   const sides = [page.defense, page.attack];
   const rounds = sides.reduce((n, s) => n + (s.report?.sample.roundsCount ?? 0), 0);
@@ -355,6 +378,8 @@ const Sheet: React.FC<{ dossier: Dossier; page: DossierPage; index: number }> = 
           </div>
         </div>
       </header>
+
+      {page.pinnedExecute && <PinnedExecuteCard pin={page.pinnedExecute} />}
 
       <div className="dz-grid">
         <SideColumn s={page.defense} />
@@ -445,7 +470,7 @@ const Sheet: React.FC<{ dossier: Dossier; page: DossierPage; index: number }> = 
   );
 };
 
-export const DossierView: React.FC<Props> = ({ params, teams, benchmark, isDemo, comparison, calloutLog, ownTeamId, onBack }) => {
+export const DossierView: React.FC<Props> = ({ params, teams, benchmark, isDemo, comparison, pinnedExecute, calloutLog, ownTeamId, onBack }) => {
   const [dossier, setDossier] = useState<Dossier | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [briefState, copyBrief] = useCopyState();
@@ -477,10 +502,7 @@ export const DossierView: React.FC<Props> = ({ params, teams, benchmark, isDemo,
 
   const copyDossierBrief = () => {
     if (!dossier) return;
-    const lines = dossier.discordBrief.split('\n');
-    const watchLines = ownWatchMarkdown(ownWatches);
-    if (watchLines.length) lines.splice(1, 0, '', ...watchLines, '');
-    copyBrief(fitLines(lines.join('\n')));
+    copyBrief(ownWatches.length ? buildDossierBrief(dossier, ownWatches) : dossier.discordBrief);
   };
 
   const pack = usePackExport(() => {
@@ -494,6 +516,7 @@ export const DossierView: React.FC<Props> = ({ params, teams, benchmark, isDemo,
       benchmark,
       isSynthetic: dossier.isSynthetic,
       comparison,
+      pinnedExecute: packPage.pinnedExecute,
       calloutLog,
       ownWatches,
     });
@@ -503,7 +526,7 @@ export const DossierView: React.FC<Props> = ({ params, teams, benchmark, isDemo,
     const ctrl = new AbortController();
     setDossier(null);
     setError(null);
-    loadDossier(params, teams, isDemo, ctrl.signal, benchmark)
+    loadDossier(params, teams, isDemo, ctrl.signal, benchmark, pinnedExecute)
       .then((d) => {
         if (!ctrl.signal.aborted) setDossier(d);
       })
@@ -511,7 +534,7 @@ export const DossierView: React.FC<Props> = ({ params, teams, benchmark, isDemo,
         if (!isAbortError(err)) setError(String(err));
       });
     return () => ctrl.abort();
-  }, [paramsKey, teams, isDemo, benchmark]);
+  }, [paramsKey, teams, isDemo, benchmark, pinnedExecute]);
 
   // Browsers offer the document title as the PDF file name.
   useEffect(() => {
@@ -559,6 +582,7 @@ export const DossierView: React.FC<Props> = ({ params, teams, benchmark, isDemo,
           pack={pack}
           disabled={!packPage || watchLoading}
           title={packPage ? `Download the ${packPage.mapName} scouting pack as Markdown` : undefined}
+          includesPinnedExecute={!!packPage?.pinnedExecute}
         />
         <button type="button" className="btn btn-primary" onClick={() => window.print()} disabled={!dossier}>
           <Printer size={14} /> Print / Save A4 PDF

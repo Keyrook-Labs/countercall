@@ -1927,9 +1927,25 @@ kbd {
   gap: 6px;
 }
 
-.exec-counter-head { justify-content: space-between; }
+.exec-counter-head { justify-content: space-between; flex-wrap: wrap; }
 .exec-counter-head h3 { margin: 0; font: 700 17px/1.1 var(--f-display); }
 .exec-counter-head .num { font-size: 10px; }
+.execute-economy-readout {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.execute-economy {
+  display: inline-block;
+  padding: 2px 6px;
+  border: 1px solid var(--g3);
+  border-radius: 4px;
+  background: var(--plate);
+  color: var(--ink);
+  font-size: 10px;
+  line-height: 1.35;
+  white-space: nowrap;
+}
 .exec-counter-tools { flex-wrap: wrap; margin-top: 6px; }
 .exec-counter-tools .btn { min-height: 27px; padding: 4px 6px; font-size: 10.5px; }
 .exec-counter-suggest, .exec-counter-tool.is-smoke, .exec-counter-list .is-smoke b { color: #82dbec; }
@@ -4628,6 +4644,60 @@ button.rstrip-next:hover {
   min-height: 0;
   padding-top: 9px;
 }
+
+.dz-execute {
+  flex: none;
+  margin-top: 8px;
+  padding: 5px 8px;
+  border: 1px solid #c9c6bf;
+  border-left: 3px solid #0c6b53;
+  background: #f3f1ec;
+  font-size: 11px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  break-inside: avoid;
+}
+
+.dz-execute-head, .dz-execute-cues {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 3px 12px;
+}
+
+.dz-execute-head h2 {
+  margin: 0;
+  font: 700 11px/1.3 var(--f-ui);
+  letter-spacing: 0.04em;
+  color: #0c6b53;
+}
+
+.dz-execute-head .num { margin-left: auto; }
+
+.dz-execute-cues {
+  margin: 3px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dz-execute-cues li {
+  padding-left: 5px;
+  border-left: 1px solid #0c6b53;
+}
+
+.dz-execute-comms { margin: 3px 0 0; }
+.dz-execute-comms b { margin-right: 4px; }
+
+/* Reserve vertical space for the call card on the matched A4 page. */
+.dz-execute + .dz-grid .dz-side .tmap--print .tmap-canvas {
+  width: calc(100% - 112px);
+}
+
+.dz-execute + .dz-grid .dz-calls-col { gap: 3px; }
+.dz-execute + .dz-grid .dz-calls li { padding-block: 1px; }
+.dz-execute + .dz-grid .dz-table { line-height: 1.2; }
+.dz-execute + .dz-grid .dz-calls-col td { padding-block: 0; }
+.dz-execute + .dz-grid .dz-calls-col .dz-wf td { line-height: 12px; }
 
 .dz-side {
   display: flex;

@@ -24,12 +24,19 @@ export function usePackExport(build: () => ScoutingPack | Promise<ScoutingPack>)
   return { run, state, status };
 }
 
-export const ExportPackButton: React.FC<{ pack: ReturnType<typeof usePackExport>; disabled?: boolean; title?: string }> = ({
+export const ExportPackButton: React.FC<{
+  pack: ReturnType<typeof usePackExport>;
+  disabled?: boolean;
+  title?: string;
+  includesPinnedExecute?: boolean;
+}> = ({
   pack,
   disabled = false,
   title = 'Download the scouting pack for this map as Markdown',
+  includesPinnedExecute = false,
 }) => (
-  <button type="button" className="btn" onClick={pack.run} disabled={disabled} title={title}>
+  <button type="button" className="btn" onClick={pack.run} disabled={disabled}
+    title={includesPinnedExecute ? `${title} · includes pinned Anti-Op execute` : title}>
     {pack.state === 'copied' ? <Check size={14} /> : <Download size={14} />} Export Pack (.md)
   </button>
 );

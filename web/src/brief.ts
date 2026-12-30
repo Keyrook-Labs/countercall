@@ -6,6 +6,7 @@ import { DISCORD_LIMIT, fitLines } from './lib/discord';
 import { ownWatchMarkdown } from './lib/selfScout';
 import type { MatchupDelta, SelfScoutAudit } from './types';
 import { escapeMd } from './lib/markdown';
+import { executeEconomyLabel, executeTime, matchingPinnedExecute, type TimeoutExecuteBrief } from './lib/timeoutExecuteHandoff';
 
 export interface Situation {
   key: string;
@@ -142,6 +143,33 @@ export interface BriefContext {
   calloutLog?: CalloutLog;
   ownAudit?: SelfScoutAudit | null;
   delta?: MatchupDelta | null;
+  pinnedExecute?: TimeoutExecuteBrief | null;
+}
+
+export function pinnedExecuteMarkdown(pin: TimeoutExecuteBrief): string[] {
+  const { safetyDelta } = pin.economy;
+  const delta = `${safetyDelta > 0 ? '+' : ''}${safetyDelta}`;
+  return [
+    '## Pinned Anti-Op Execute',
+    '',
+    `${escapeMd(pin.mapName)} · vs ${sideShort(pin.side)} · **Plan ${escapeMd(pin.routeLabel)}** · Hit ${executeTime(pin.paceSec)}`,
+    `Heuristic safety ${pin.safetyScore} (${delta} vs same route without utility) · ${executeEconomyLabel(pin.economy)}`,
+    ...(pin.rawPenalty === null ? [] : [`Penalty: ${pin.rawPenalty} raw − ${pin.credit} counter credit = ${pin.finalPenalty} net`]),
+    '',
+    ...(pin.cues.length ? pin.cues.map((cue) => `- ${escapeMd(cue.summary)}`) : ['No counter-utility casts.']),
+    '',
+    `**Comms:** ${escapeMd(pin.commsLine)}`,
+  ];
+}
+
+export function antiOpCallLine(pin: TimeoutExecuteBrief): string {
+  const prefix = `Anti-Op Call: vs ${sideShort(pin.side)} · `;
+  const full = prefix + escapeMd(pin.commsLine);
+  if (full.length <= 500) return full;
+  const short = (label: string) => escapeMd(label.length > 28 ? label.slice(0, 28) + '…' : label);
+  const cues = pin.cues.map((c) => `${executeTime(c.startSec)} ${c.kind === 'smoke' ? 'Smoke' : 'Flash'} ${short(c.callout)}`);
+  return prefix + [`${short(pin.mapName)} · ${short(pin.routeLabel)}`, ...cues,
+    `Hit ${executeTime(pin.paceSec)} · ${pin.economy.totalCostCredits} cr`].join(' → ');
 }
 
 interface BriefBudget {
@@ -254,17 +282,19 @@ function renderBrief(report: TeamMapReport, ctx: BriefContext, budget: BriefBudg
 }
 
 /**
- * Discord / coach-channel markdown card that fits one message (2,000 characters). Every number carries
- * its sample size and Wilson 95% CI.
+ * Discord / coach-channel Markdown. Reserve space for the pinned call even in the fallback layout.
  */
 export function coachBriefMarkdown(report: TeamMapReport, ctx: BriefContext): string {
   const calls = calledIn(ctx.calloutLog ?? {}, reportKey(report.team.teamId, report.map.key, report.side)).length;
+  const pin = matchingPinnedExecute(ctx.pinnedExecute, report.team.teamId, report.map.key, report.side);
+  const suffix = pin ? `\n\n${antiOpCallLine(pin)}` : '';
+  const limit = DISCORD_LIMIT - 1 - suffix.length;
   let md = '';
   for (const budget of briefBudgets(calls)) {
     md = renderBrief(report, ctx, budget);
-    if (md.length <= DISCORD_LIMIT) return md;
+    if (md.length <= limit) return md + suffix;
   }
-  return fitLines(md);
+  return fitLines(md, limit) + suffix;
 }
 
 export type CopyState = 'idle' | 'copied' | 'failed';

@@ -1,11 +1,11 @@
-# CounterCall v1.8.0
+# CounterCall v1.9.0
 
 **VALORANT & Game Changers Operator Profiler, Utility-to-Op Sync, 60-Second Tactical Timeout Mode, Anti-Op Counter-Utility Whiteboard, and Self-Scout Workbench for Cloud9 Coaches.**
 
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-Zero--Login%20Preview-00AEEF?style=flat-square)](https://keyrook-labs.github.io/countercall/)
 [![Category 1](https://img.shields.io/badge/Cloud9%20x%20JetBrains-Category%201%20VAL%2FGC-FF4655?style=flat-square)](https://cloud9.devpost.com/)
 [![JetBrains Tools](https://img.shields.io/badge/Built%20with-JetBrains%20Air%20%26%20IDE-6B57FF?style=flat-square)](docs_dev/JETBRAINS_AI_WORKFLOW.md)
-[![Tests](https://img.shields.io/badge/Tests-339%20Passing-2DD4A8?style=flat-square)](#run-tests)
+[![Tests](https://img.shields.io/badge/Tests-347%20Passing-2DD4A8?style=flat-square)](#run-tests)
 [![Spatial Honesty](https://img.shields.io/badge/Spatial-Cast%20Origin%20%2B%20Aim%20Ray-E5A93C?style=flat-square)](docs_dev/METHODOLOGY.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](LICENSE)
 
@@ -26,6 +26,13 @@
 **Shareable coach view:** every view syncs to the URL (`?team=SYN-AUR&map=split&side=defender&bucket=eco`), and **Copy view link** next to **Copy brief** puts that permalink on the clipboard for Discord. Unknown teams, maps, sides or buckets fall back to the defaults, and the `#/dossier` hash route is left untouched.
 
 ---
+
+## What's new in v1.9.0
+
+- **Counter-utility economy.** Execute Lab and 60s Timeout show reference spend (200 credits per smoke and 250 per flash) and safety gained per 100 credits against the same route without utility. On synthetic Haven defense, the C Long smoke costs **200 cr** and gains **+11.0 safety per 100 cr**.
+- **One pin from Execute Lab to print.** Send the plan to 60s Timeout to carry its cast cues, safety lift, spend and comms into the Markdown Export Pack, the Discord brief and the matching A4 Coach Binder page. The pin survives a binder reload in the same browser tab.
+
+![CounterCall v1.9.0 Printable A4 Coach Binder (#/dossier) showing the live PINNED ANTI-OP EXECUTE banner handed off from Execute Lab → 60s Timeout: B Main Hit T+18s, Safety 70.5 (+17.5 with utility), 200 cr · +8.8 safety/100cr, T+14.1s Smoke LoS Block B Upper, and headset Comms call](docs_dev/screenshot-binder-execute-v19.png)
 
 ## New in v1.8.0 · Wave 15
 
@@ -203,14 +210,14 @@ cd web && npm install && npm run build && cd ..
 
 ## Run Tests
 
-The v1.7.0 suites check complete Python/TypeScript result parity for smoke and flash, the map and A/B workflow, replay evidence, walk-forward isolation, export length, and the public GRID license boundary.
+The suites check complete Python/TypeScript result parity for smoke and flash, the map and A/B workflow, replay evidence, walk-forward isolation, the pinned execute in exports and the binder, and the public GRID license boundary.
 
 ```bash
 .venv/bin/pytest -q
 cd web
 npm run typecheck
-npm test -- --run
-npm audit
+npm test
+npm audit --omit=dev
 ```
 
 To rebuild the zero-login demo from the repository root:
@@ -227,7 +234,7 @@ npm run build:pages
 ## Documentation & JetBrains Workflow
 
 - **[JUDGE.md](JUDGE.md)** · Open the featured Self-Scout matchup and follow the coach calls.
-- **[AI_SHOWCASE.md](AI_SHOWCASE.md)** · Follow the v1.7.0 case study through the prompts, bugs and review decisions in the shared JetBrains project.
+- **[AI_SHOWCASE.md](AI_SHOWCASE.md)** · Follow the prompts, bugs and verification from counter-utility scoring through the Wave 16 coach handoff.
 
 - **[`docs_dev/METHODOLOGY.md`](docs_dev/METHODOLOGY.md)** — Statistical formulas, GRID caveat handling, Op+Utility sync algorithm, and walk-forward validation design.
 - **[`docs_dev/JETBRAINS_AI_WORKFLOW.md`](docs_dev/JETBRAINS_AI_WORKFLOW.md)** — **Bonus Prize (*Best AI-Powered Workflow Story*)**: how JetBrains Air, `.idea/` run configurations, and agentic verification loops built CounterCall and caught real production bugs.

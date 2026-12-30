@@ -1,12 +1,14 @@
 import { fetchReport, fetchTeamMaps } from './api';
-import { TIMEOUT_SITUATIONS, timeoutCall, wfChip, type TimeoutCall } from './brief';
+import { TIMEOUT_SITUATIONS, antiOpCallLine, timeoutCall, wfChip, type TimeoutCall } from './brief';
 import { ciRange, ciText, liftsAbove, pct, plural, shortTeam, sideShort, titleCase, wilson } from './format';
 import { adaptation, type Adaptation } from './lib/adaptation';
 import { contactCount, isMixed } from './lib/anchors';
 import { leagueRows, notScoredReason, teamRows, type WfRow } from './lib/calibration';
 import { DISCORD_LIMIT, fitLines } from './lib/discord';
+import { ownWatchMarkdown } from './lib/selfScout';
+import { matchingPinnedExecute, type ScopedExecuteBrief, type TimeoutExecuteBrief } from './lib/timeoutExecuteHandoff';
 import { EMPTY_VIEW, buildViewSearch } from './lib/urlState';
-import type { LeagueBenchmark, SniperHolder, TeamItem, TeamMapReport, WilsonCI } from './types';
+import type { LeagueBenchmark, SelfScoutAudit, SniperHolder, TeamItem, TeamMapReport, WilsonCI } from './types';
 
 export const SYNTHETIC_WATERMARK = 'SYNTHETIC DEMO · NOT REAL MATCH DATA';
 /** Paired setups drawn and lettered on each dossier minimap. */
@@ -125,6 +127,7 @@ export interface DossierPage {
   timeoutRows: DossierTimeoutRow[];
   holders: DossierHolder[];
   callouts: VoiceCallout[];
+  pinnedExecute: TimeoutExecuteBrief | null;
 }
 
 export interface Dossier {
@@ -150,6 +153,7 @@ export interface DossierInput {
   isSynthetic: boolean;
   maps: DossierMapInput[];
   benchmark?: LeagueBenchmark | null;
+  pinnedExecute?: ScopedExecuteBrief | null;
 }
 
 /** Rounds with at least one such cast out of the side's rounds, with its Wilson 95% CI. */
@@ -343,15 +347,13 @@ export function composeDossier(input: DossierInput): Dossier {
       .sort((a, b) => b.rounds - a.rounds)
       .slice(0, 3);
     const callouts = voiceCallouts(m.defense, m.attack);
-    return { mapKey: m.mapKey, mapName, defense, attack, timeoutRows, holders, callouts };
+    const pinnedExecute = matchingPinnedExecute(input.pinnedExecute, input.team.teamId, m.mapKey);
+    return { mapKey: m.mapKey, mapName, defense, attack, timeoutRows, holders, callouts, pinnedExecute };
   });
 
   const teamName = shortTeam(input.team.name);
   const vsTeamName = input.vsTeam ? shortTeam(input.vsTeam.name) : null;
-  const header = [`**CounterCall dossier · ${teamName}${vsTeamName ? ` (prep for ${vsTeamName})` : ''}**`];
-  if (input.isSynthetic) header.push(`_${SYNTHETIC_WATERMARK}_`);
-
-  return {
+  const dossier = {
     teamId: input.team.teamId,
     teamName,
     vsTeamName,
@@ -359,12 +361,21 @@ export function composeDossier(input: DossierInput): Dossier {
     watermark: input.isSynthetic ? SYNTHETIC_WATERMARK : null,
     pages,
     league: leagueRows(input.benchmark),
-    discordBrief: discordBrief(header, pages),
   };
+  return { ...dossier, discordBrief: buildDossierBrief(dossier) };
 }
 
 /** One Discord message: fewer voice calls per map before any line is cut. */
-function discordBrief(header: string[], pages: DossierPage[]): string {
+export function buildDossierBrief(
+  { teamName, vsTeamName, watermark, pages }: Omit<Dossier, 'discordBrief'>, ownWatches: SelfScoutAudit[] = [],
+): string {
+  const header = [`**CounterCall dossier · ${teamName}${vsTeamName ? ` (prep for ${vsTeamName})` : ''}**`];
+  if (watermark) header.push(`_${watermark}_`);
+  const watches = ownWatchMarkdown(ownWatches);
+  if (watches.length) header.push('', ...watches);
+  const calls = pages.flatMap((p) => p.pinnedExecute ? [antiOpCallLine(p.pinnedExecute)] : []);
+  const suffix = calls.length ? `\n\n${calls.join('\n')}` : '';
+  const limit = DISCORD_LIMIT - 1 - suffix.length;
   const render = (callsPerMap: number) => {
     const brief = [...header];
     for (const p of pages) {
@@ -392,9 +403,9 @@ function discordBrief(header: string[], pages: DossierPage[]): string {
   };
   for (const callsPerMap of [3, 2, 1]) {
     const text = render(callsPerMap);
-    if (text.length <= DISCORD_LIMIT) return text;
+    if (text.length <= limit) return text + suffix;
   }
-  return fitLines(render(1));
+  return fitLines(render(1), limit) + suffix;
 }
 
 export async function loadDossier(
@@ -402,7 +413,8 @@ export async function loadDossier(
   teams: TeamItem[],
   isSynthetic: boolean,
   signal?: AbortSignal,
-  benchmark?: LeagueBenchmark | null
+  benchmark?: LeagueBenchmark | null,
+  pinnedExecute?: ScopedExecuteBrief | null,
 ): Promise<Dossier> {
   const team = teams.find((t) => t.teamId === params.teamId) ?? { teamId: params.teamId, name: params.teamId };
   const vsTeam = params.vsTeamId ? teams.find((t) => t.teamId === params.vsTeamId) ?? null : null;
@@ -420,5 +432,5 @@ export async function loadDossier(
       return { mapKey, defense, attack };
     })
   );
-  return composeDossier({ team, vsTeam, isSynthetic, maps: inputs, benchmark });
+  return composeDossier({ team, vsTeam, isSynthetic, maps: inputs, benchmark, pinnedExecute });
 }

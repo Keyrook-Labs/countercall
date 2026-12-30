@@ -9,6 +9,7 @@ import { RouteCompare } from './RouteCompare';
 import { describeHazard, sameRoute, type PinnedPlan, type RouteComparison } from '../lib/routeCompare';
 import { COUNTER_LABEL, COUNTER_LIMIT, counterActive } from '../lib/sightline';
 import { ciRange } from '../format';
+import { executeEconomyLabel, scoredCounterEconomy } from '../lib/timeoutExecuteHandoff';
 
 interface Props {
   report: TeamMapReport;
@@ -128,6 +129,7 @@ export const ExecutePanel: React.FC<Props> = ({
   // Mid-run the list folds to the live hazard; before and after, every counter-action is readable.
   const folding = running && (sim.playing || (sim.t ?? 0) < pace);
   const scored = !!result && result.verdict !== 'INSUFFICIENT_DATA' && waypoints.length >= 2;
+  const economy = result?.mitigation ? scoredCounterEconomy(result) : null;
   const liveKey = [...crossing.live].join(',');
 
   // Pressing play brings the cards, console and rows to the top of the pane. Only the pane
@@ -227,7 +229,10 @@ export const ExecutePanel: React.FC<Props> = ({
         <section className="exec-whiteboard" aria-label="Anti-Op Counter-Utility Whiteboard">
           <div className="exec-counter-head">
             <h3>Anti-Op Counter-Utility Whiteboard</h3>
-            <span className="num muted">{result?.mitigation?.counters.length ?? 0}/{COUNTER_LIMIT}</span>
+            <div className="execute-economy-readout">
+              <span className="num muted">{result?.mitigation?.counters.length ?? 0}/{COUNTER_LIMIT}</span>
+              {economy && <span className="execute-economy num" title="Safety lift vs the same route without utility">{executeEconomyLabel(economy)}</span>}
+            </div>
           </div>
           <div className="exec-counter-tools" role="group" aria-label="Counter-utility placement">
             <button className="btn exec-counter-suggest" type="button" onClick={whiteboard.onSuggest} disabled={!whiteboard.suggestion}

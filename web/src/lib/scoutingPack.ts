@@ -4,7 +4,7 @@
  * fetching and no DOM. Every value read from data goes through escapeMd.
  */
 import { reportKey } from '../api';
-import { wfForTag, wfScore, type TimeoutLevel } from '../brief';
+import { pinnedExecuteMarkdown, wfForTag, wfScore, type TimeoutLevel } from '../brief';
 import { composeDossier, contactWindow, roundsSeen, sniperShare, type DossierPage, type DossierSide } from '../dossier';
 import { ciRange, ciText, money, pct, plural, shortTeam, sideShort, titleCase, wilson } from '../format';
 import type { CounterCard, LeagueBenchmark, SelfScoutAudit, TeamMapReport } from '../types';
@@ -15,6 +15,7 @@ import { bestPick, type WfRow } from './calibration';
 import { escapeMd } from './markdown';
 import type { HazardChange, RouteComparison, RouteScore } from './routeCompare';
 import { ownWatchMarkdown } from './selfScout';
+import { matchingPinnedExecute, type TimeoutExecuteBrief } from './timeoutExecuteHandoff';
 
 export { escapeMd };
 
@@ -37,6 +38,7 @@ export interface ScoutingPackInput {
   isSynthetic: boolean;
   /** Included only when it belongs to this team and map. */
   comparison?: PinnedComparison | null;
+  pinnedExecute?: TimeoutExecuteBrief | null;
   /** Callouts checked off in the 60s timeout. Only this team and map's entries are listed. */
   calloutLog?: CalloutLog;
   ownWatches?: SelfScoutAudit[];
@@ -402,6 +404,7 @@ export function buildScoutingPack(input: ScoutingPackInput): ScoutingPack {
   const pinned = input.comparison;
   const comparison =
     pinned && pinned.teamId === team.teamId && pinned.mapKey.toLowerCase() === mapKey.toLowerCase() ? pinned : null;
+  const pinnedExecute = matchingPinnedExecute(input.pinnedExecute, team.teamId, mapKey);
 
   const called = calledInTimeout(input);
   const ownWatch = ownWatchMarkdown((input.ownWatches ?? []).filter((audit) => audit.map === mapKey.toLowerCase()), '##');
@@ -421,6 +424,7 @@ export function buildScoutingPack(input: ScoutingPackInput): ScoutingPack {
     counterCalls(page),
     ...(called.length ? [called] : []),
     ...(comparison ? [executeComparison(comparison, page)] : []),
+    ...(pinnedExecute ? [pinnedExecuteMarkdown(pinnedExecute)] : []),
     [
       '---',
       'Wilson 95% CIs · walk-forward = next-series top-2 hit rate · utility is cast origin and aim ray, never a landing spot.',

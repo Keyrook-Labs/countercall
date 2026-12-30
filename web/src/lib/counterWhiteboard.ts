@@ -1,33 +1,44 @@
-import { evaluateExecutePlanClient, opCounterContacts } from '../api';
+import { evaluateExecutePlanClient, opCounterContacts, SAFETY_FLOOR } from '../api';
 import type { CounterKind, CounterUtility, StressTestResult, TeamMapReport } from '../types';
+import type { ExecuteCueLine, TimeoutExecuteBrief } from './timeoutExecuteHandoff';
 import { COUNTER_LABEL, COUNTER_LIMIT, counterTime, type Pt } from './sightline';
 
-export interface ExecuteCueLine {
-  kind: CounterKind;
-  callout: string;
-  startSec: number;
-  endSec: number;
-  credit: number;
-  summary: string;
+export type { TimeoutExecuteBrief } from './timeoutExecuteHandoff';
+
+/** Reference purchase costs per placed counter-utility. */
+export const COUNTER_COST_CREDITS: Readonly<Record<CounterKind, number>> = Object.freeze({ smoke: 200, flash: 250 });
+
+export interface CounterEconomy {
+  smokeCount: number;
+  flashCount: number;
+  totalCostCredits: number;
+  safetyDelta: number;
+  safetyPer100Cr: number | null;
 }
 
-export interface TimeoutExecuteBrief {
-  routeLabel: string;
-  paceSec: number;
-  safetyScore: number;
-  exposureIndex: number;
-  rawPenalty: number | null;
-  credit: number;
-  finalPenalty: number | null;
-  planADelta: number | null;
-  cues: ExecuteCueLine[];
-  commsLine: string;
+export function computeCounterEconomy(
+  counters: readonly Pick<CounterUtility, 'kind'>[], baselineSafety: number, mitigatedSafety: number,
+): CounterEconomy {
+  const smokeCount = counters.filter((c) => c.kind === 'smoke').length;
+  const flashCount = counters.filter((c) => c.kind === 'flash').length;
+  const totalCostCredits = smokeCount * COUNTER_COST_CREDITS.smoke + flashCount * COUNTER_COST_CREDITS.flash;
+  const safetyDelta = mitigatedSafety - baselineSafety;
+  const safetyPer100Cr = totalCostCredits === 0 ? null : Number((safetyDelta * 100 / totalCostCredits).toFixed(1)) || 0;
+  return { smokeCount, flashCount, totalCostCredits, safetyDelta, safetyPer100Cr };
 }
 
-/**
- * Compile the active Execute Lab whiteboard into a timestamped 60s Timeout call card
- * and one-line coach headset script. Pure function: reads only scored public data.
- */
+const tenth = (seconds: number) => Number(seconds.toFixed(1));
+export const executeTime = (seconds: number) => `T+${tenth(seconds)}s`;
+
+/** The scorer ranks hazards by raw penalty, so the same capped set gives the unmitigated score. */
+export function scoredCounterEconomy(result: StressTestResult): CounterEconomy {
+  const { mitigation } = result;
+  const safety = result.safetyScore ?? Math.max(0, 100 - (result.exposureIndex ?? 0));
+  const baseline = mitigation ? Math.max(SAFETY_FLOOR, 100 - mitigation.rawPenalty) : safety;
+  return computeCounterEconomy(mitigation?.counters ?? [], baseline, safety);
+}
+
+/** Compile the scored whiteboard into chronological cues and a one-line headset call. */
 export function buildTimeoutExecuteBrief(input: {
   report: TeamMapReport;
   routeLabel: string;
@@ -37,53 +48,54 @@ export function buildTimeoutExecuteBrief(input: {
 }): TimeoutExecuteBrief {
   const { report, routeLabel, paceSec, result, planADelta = null } = input;
   const mitigation = result.mitigation;
-  const cues: ExecuteCueLine[] = (mitigation?.counters ?? [])
+  const cues: ExecuteCueLine[] = [...(mitigation?.counters ?? [])]
+    .sort((a, b) => a.startSec - b.startSec)
     .map((c) => {
       const callout = report.operatorSpots[c.perchIndex]?.callout ?? `OP #${c.perchIndex + 1}`;
-      const credit = c.wedgeCredit + c.zoneCredit;
-      const tLabel = Number(c.startSec.toFixed(1));
       const detail = c.kind === 'smoke'
         ? (c.blocksLine ? `blocks LoS (${c.wedgeCredit}w + ${c.zoneCredit}z)` : 'off sightline')
         : (c.wedgeCredit > 0 ? `flashes crossing (−${c.wedgeCredit}w)` : 'outside crossing');
       return {
         kind: c.kind,
         callout,
-        startSec: c.startSec,
-        endSec: c.endSec,
-        credit,
-        summary: `T+${tLabel}s ${COUNTER_LABEL[c.kind]} ${callout} · ${detail}`,
+        startSec: tenth(c.startSec),
+        endSec: tenth(c.endSec),
+        credit: c.wedgeCredit + c.zoneCredit,
+        summary: `${executeTime(c.startSec)} ${COUNTER_LABEL[c.kind]} ${callout} · ${detail}`,
       };
-    })
-    .sort((a, b) => a.startSec - b.startSec);
+    });
 
   const exposureIndex = result.exposureIndex ?? 0;
   const safetyScore = result.safetyScore ?? Math.max(0, 100 - exposureIndex);
-  const rawPenalty = mitigation ? mitigation.rawPenalty : null;
-  const credit = mitigation ? mitigation.credit : 0;
-  const finalPenalty = mitigation ? mitigation.finalPenalty : null;
-
-  const cueScript = cues.length
-    ? `${cues.map((c) => `T+${Number(c.startSec.toFixed(1))}s ${c.kind === 'smoke' ? 'Smoke' : 'Flash'} ${c.callout}`).join(' → ')} → `
-    : '';
-  const mathPart = mitigation
-    ? `${mitigation.rawPenalty} raw − ${mitigation.credit} credit = ${mitigation.finalPenalty} net`
-    : `safety ${safetyScore}`;
-  const deltaPart = planADelta !== null && planADelta !== 0
+  const economy = scoredCounterEconomy(result);
+  const rawPenalty = mitigation?.rawPenalty ?? null;
+  const credit = mitigation?.credit ?? 0;
+  const finalPenalty = mitigation?.finalPenalty ?? null;
+  const cueScript = cues.map((c) => `${executeTime(c.startSec)} ${c.kind === 'smoke' ? 'Smoke' : 'Flash'} ${c.callout}`);
+  const hitTime = executeTime(paceSec);
+  const sequence = [...cueScript, `Hit ${hitTime}`].join(' → ');
+  const math = mitigation ? `${rawPenalty} raw − ${credit} credit = ${finalPenalty} net` : `safety ${safetyScore}`;
+  const delta = planADelta !== null && planADelta !== 0
     ? ` (${planADelta > 0 ? `+${planADelta} safer` : `${Math.abs(planADelta)} riskier`} vs Plan A)`
     : '';
-  const commsLine = `[${report.map.name.toUpperCase()} · ${routeLabel} T+${paceSec}s] ${cueScript}Hit T+${paceSec}s · ${mathPart}${deltaPart}`;
+  const cost = economy.totalCostCredits > 0 ? ` · ${economy.totalCostCredits} cr` : '';
 
   return {
+    teamId: report.team.teamId,
+    mapKey: report.map.key,
+    mapName: report.map.name,
+    side: report.side,
     routeLabel,
-    paceSec,
+    paceSec: tenth(paceSec),
     safetyScore,
     exposureIndex,
     rawPenalty,
     credit,
     finalPenalty,
     planADelta,
+    economy,
     cues,
-    commsLine,
+    commsLine: `[${report.map.name.toUpperCase()} · ${routeLabel} ${hitTime}] ${sequence} · ${math}${delta}${cost}`,
   };
 }
 

@@ -14,16 +14,57 @@ import {
 import { ciText, money, plural, timingWindow } from './format';
 import syntheticBundle from './data/synthetic-bundle.json';
 import { callRecord, calledIn, toggleCalled, type CalledCallout, type CalloutLog } from './lib/calloutLog';
+import { suggestCounter } from './lib/counterWhiteboard';
 import { DISCORD_LIMIT, TRIMMED_NOTE, fitLines } from './lib/discord';
 import { escapeMd } from './lib/markdown';
+import { buildScoutingPack } from './lib/scoutingPack';
 import { buildCadence } from './lib/timeoutCadence';
 import { TIMEOUT_PHASES, clockView, initialClock, startClock } from './lib/timeoutClock';
+import { buildTimeoutExecuteBrief } from './lib/timeoutExecuteHandoff';
 import { buildPresetRoutes } from './presets';
 import type { TeamMapReport } from './types';
 
 const BUNDLE = syntheticBundle as unknown as SyntheticBundle;
 const REPORTS = Object.values(BUNDLE.reports) as TeamMapReport[];
 const REPORT = REPORTS.find((r) => r.operatorProfile.operatorRounds > 0 && r.pairedUtilitySyncs.length > 0)!;
+
+describe('pinned Anti-Op execute in coaching exports', () => {
+  const defense = BUNDLE.reports['SYN-AUR|haven|defender'];
+  const attack = BUNDLE.reports['SYN-AUR|haven|attacker'];
+  const route = buildPresetRoutes(defense).find((p) => p.label === 'C Long')!;
+  const baseline = evaluateExecutePlanClient(defense, route.waypoints, route.pace);
+  const smoke = suggestCounter(defense, route.waypoints, route.pace, [], baseline)!;
+  const scored = evaluateExecutePlanClient(defense, route.waypoints, route.pace, [smoke]);
+  const pin = buildTimeoutExecuteBrief({ report: defense, routeLabel: route.label, paceSec: route.pace, result: scored });
+
+  it('exports the matching map and side with the score, costs, ordered casts and comms', () => {
+    const input = { team: defense.team, mapKey: 'haven', defense, attack, isSynthetic: true };
+    const pack = buildScoutingPack({ ...input, pinnedExecute: pin });
+    const section = pack.markdown.split('## Pinned Anti-Op Execute\n')[1];
+    expect(section).toContain('Haven · vs DEF · **Plan C Long**');
+    expect(section).toContain('safety 76 (+22 vs same route without utility) · 200 cr · +11.0 safety/100cr');
+    expect(section).toContain('46 raw − 22 counter credit = 24 net');
+    expect(section).toContain('- T+14.9s Smoke LoS Block C Site');
+    expect(section).toContain(`**Comms:** ${escapeMd(pin.commsLine)}`);
+    expect(buildScoutingPack({ ...input, pinnedExecute: null }).markdown).not.toContain('## Pinned Anti-Op Execute');
+    expect(buildScoutingPack({ ...input, pinnedExecute: { ...pin, teamId: 'SYN-KRN' } }).markdown).not.toContain('## Pinned Anti-Op Execute');
+  });
+
+  it('preserves the call below 2,000 characters even when the fallback budget is needed', () => {
+    const crowded = { ...defense, team: { ...defense.team, name: 'Synthetic '.repeat(400) } };
+    const longPin = buildTimeoutExecuteBrief({ report: defense, routeLabel: '@everyone\n' + 'Synthetic route '.repeat(100),
+      paceSec: route.pace, result: scored });
+    const md = coachBriefMarkdown(crowded, { mode: 'execute', stress: scored, pinnedExecute: longPin });
+    expect(md.length).toBeLessThan(DISCORD_LIMIT);
+    expect(md).toContain(TRIMMED_NOTE);
+    const call = md.split('\n').at(-1);
+    expect(call).toMatch(/^Anti-Op Call: vs DEF/);
+    expect(call).toContain('T+14.9s Smoke C Site');
+    expect(call).toContain('200 cr');
+    expect(call).not.toMatch(/@(?!\u200B)/);
+    expect(coachBriefMarkdown(attack, { mode: 'timeout', pinnedExecute: pin })).not.toContain('Anti-Op Call:');
+  });
+});
 
 describe('coach brief markdown', () => {
   it('carries team, map, side, sample, Op CIs and median Op buy', () => {
@@ -176,6 +217,11 @@ describe('Copy brief fits one Discord message', () => {
         ),
       ];
       const scope = reportKey(r.team.teamId, r.map.key, r.side);
+      const [preset] = buildPresetRoutes(r);
+      const pin = buildTimeoutExecuteBrief({
+        report: r, routeLabel: preset.label, paceSec: preset.pace,
+        result: evaluateExecutePlanClient(r, preset.waypoints, preset.pace),
+      });
       for (const calloutLog of [{}, ticked(r, TIMEOUT_SITUATIONS.slice(0, 1)), ticked(r, TIMEOUT_SITUATIONS)]) {
         const latest = calledIn(calloutLog, scope).at(-1);
         for (const ctx of contexts) {
@@ -190,6 +236,9 @@ describe('Copy brief fits one Discord message', () => {
           if (latest) expect(md).toContain(`  _${escapeMd(latest.evidence)}_`);
           const listed = md.split('\n').filter((l) => /^\d\. \*\*/.test(l)).length;
           expect((md.match(/Walk-forward/g) ?? []).length).toBe(listed);
+          const withPin = coachBriefMarkdown(r, { ...ctx, synthetic: true, calloutLog, pinnedExecute: pin });
+          expect(withPin.length).toBeLessThan(DISCORD_LIMIT);
+          expect(withPin.split('\n').at(-1)).toBe(`Anti-Op Call: vs ${r.side === 'defender' ? 'DEF' : 'ATK'} · ${escapeMd(pin.commsLine)}`);
           checked++;
         }
       }

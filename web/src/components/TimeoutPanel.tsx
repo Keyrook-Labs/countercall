@@ -4,7 +4,7 @@ import type { TeamMapReport } from '../types';
 import { TIMEOUT_SITUATIONS, timeoutCall } from '../brief';
 import { liftsAbove, plural } from '../format';
 import type { CalledCallout } from '../lib/calloutLog';
-import type { TimeoutExecuteBrief } from '../lib/counterWhiteboard';
+import { executeEconomyLabel, executeTime, type TimeoutExecuteBrief } from '../lib/timeoutExecuteHandoff';
 import { CiWhisker } from './CiWhisker';
 import { TimeoutClock } from './TimeoutClock';
 import { ExportPackButton, usePackExport } from './ExportPack';
@@ -33,6 +33,7 @@ interface Props {
   packCalls: number;
   /** Execute Lab counter-utility plan pinned into this 60s Timeout. */
   pinnedExecute?: TimeoutExecuteBrief | null;
+  hasPackExecute?: boolean;
   onEditExecute?: () => void;
   onClearExecute?: () => void;
 }
@@ -54,6 +55,7 @@ export const TimeoutPanel: React.FC<Props> = ({
   onClearCalled,
   packCalls,
   pinnedExecute,
+  hasPackExecute,
   onEditExecute,
   onClearExecute,
 }) => {
@@ -89,7 +91,10 @@ export const TimeoutPanel: React.FC<Props> = ({
         <section className="timeout-exec-pin" aria-label="Pinned Execute Counter-Play">
           <div className="timeout-exec-head">
             <span className="timeout-exec-kicker">
-              <Crosshair size={12} /> PINNED EXECUTE · {pinnedExecute.routeLabel} · T+{pinnedExecute.paceSec}s
+              <Crosshair size={12} /> PINNED EXECUTE · {pinnedExecute.routeLabel} · {executeTime(pinnedExecute.paceSec)}
+            </span>
+            <span className="execute-economy num" title="Safety lift vs the same route without utility">
+              {executeEconomyLabel(pinnedExecute.economy)}
             </span>
             <span className="timeout-exec-score num">
               Safety <b>{pinnedExecute.safetyScore}</b>
@@ -134,7 +139,7 @@ export const TimeoutPanel: React.FC<Props> = ({
               packCalls ? `, ${plural(packCalls, 'call')}` : ''
             }`}
         </p>
-        <ExportPackButton pack={pack} />
+        <ExportPackButton pack={pack} includesPinnedExecute={hasPackExecute} />
       </div>
       <ul className="buckets" role="listbox" aria-label="Round state">
         {TIMEOUT_SITUATIONS.map((s, i) => {
