@@ -15,13 +15,17 @@
 >
 > **Built for Cloud9 × JetBrains: Sky's The Limit 2026 (Category 1: VALORANT / Game Changers)** — unifying both featured blueprints (*Utility Placement & Ability Analysis Engine* + *Operator Tendency & Sniper Profiler*) with **Tactical Timeout Mode**, **Anti-Op Counter-Utility Whiteboard**, **2D Round Replay**, and strict **out-of-sample walk-forward validation**.
 
-![CounterCall Scout on synthetic Lotus attack showing held-out walk-forward evidence, the A Root Operator perch and the Counter in Execute Lab action](docs_dev/screenshot-scout.png)
+## Visual Showcase
 
-![CounterCall 60s Tactical Timeout on synthetic Lotus defense in the final 10s: the OP ALERT and UTILITY COUNTER callouts are ticked and stamped with the time left, EXECUTE CALL is still open, and the Export Pack (.md) button sits below the clock](docs_dev/screenshot-timeout.png)
+| Scout + 1-Click `Counter in Execute Lab →` | Priority-Tiered Utility Filter Pill Strip |
+| :---: | :---: |
+| ![CounterCall Scout on synthetic Lotus with held-out walk-forward evidence, Operator perch and above-the-fold Counter in Execute Lab CTA](docs_dev/screenshot-scout.png) | ![CounterCall v1.15.0 Priority-Tiered Utility Filter Pill Strip on Haven Attack](docs_dev/screenshot-utility-pills-v115.png) |
+| Empirical-Bayes walk-forward (`817` real GRID series), Wilson 95% CIs, and 1-click jump straight into Execute Lab. | Single-click tactical filter strip (`Top 10 · Setups · Smokes · Flashes · Recon · Stall`) with live per-tier counts. |
 
-![Execute Lab on synthetic Haven defense: the pinned Plan A route (dashed) crosses the recorded Operator sightline wedge at C Garage while Plan B goes around it, and the card reads +25 safer with each plan's score arithmetic (100 − 45 = 55, 100 − 20 = 80), aim-wedge points 6 → 0, sample sizes, a Wilson CI and every hazard avoided or added, the C Garage aim wedge (+6) among them](docs_dev/screenshot-execute.png)
-
-![A4 landscape Coach Binder page for synthetic Aurora Red GC on Lotus: defense and attack minimaps with Operator aim wedges and lettered paired setups, three voice callouts with sample sizes and Wilson CIs, timeout Op probabilities, walk-forward for both sides (chance, team, map meta, blend), Op holders, and an early S1–S2 versus recent S3–S4 table under each side](docs_dev/screenshot-dossier.png)
+| Execute Lab Optimizer (`≤450 cr` ROI) | 60s Tactical Timeout + Graphic Map Pool Matrix |
+| :---: | :---: |
+| ![CounterCall Execute Lab Plan A vs optimized Plan B counter-utility safety delta](docs_dev/screenshot-optimizer-v110.png) | ![CounterCall 60s Tactical Timeout with live clock, checked callouts and Export Pack](docs_dev/screenshot-timeout.png) |
+| Auto-pins Plan A vs deterministic counter-utility Plan B (`+22 safer · 200 cr · +11.0 safety/100cr`, `0.000` Python↔TS parity). | 3-phase countdown, graphic round-state Op-risk gauges (`LIFT`), Pool veto matrix (`OP THREAT / BAN RISK`), and A4 Coach Binder. |
 
 **Shareable coach view:** every view syncs to the URL (`?team=SYN-AUR&map=split&side=defender&bucket=eco`), and **Copy view link** next to **Copy brief** puts that permalink on the clipboard for Discord. Unknown teams, maps, sides or buckets fall back to the defaults, and the `#/dossier` hash route is left untouched.
 
