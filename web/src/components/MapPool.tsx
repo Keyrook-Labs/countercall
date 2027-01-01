@@ -40,7 +40,23 @@ interface StripProps {
 
 export const MapPoolStrip: React.FC<StripProps> = ({ pool, selectedMap, side, onSelect }) => {
   const ref = useRef<HTMLDivElement | null>(null);
+  const [width, setWidth] = useState(0);
   const [edges, setEdges] = useState({ left: false, right: false });
+  const count = pool?.maps.length ?? 0;
+  const overflow = width < count * 112;
+  const slots = overflow ? Math.max(1, Math.floor((width - 44) / 112)) : count;
+
+  // Reserve both 22px arrow gutters together so reaching an edge never shifts a tile.
+  useLayoutEffect(() => {
+    const wrap = ref.current?.parentElement;
+    if (!wrap) return;
+    const fit = () => setWidth(wrap.clientWidth);
+    fit();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(fit);
+    observer.observe(wrap);
+    return () => observer.disconnect();
+  }, [count]);
 
   const syncEdges = useCallback(() => {
     const strip = ref.current;
@@ -50,37 +66,34 @@ export const MapPoolStrip: React.FC<StripProps> = ({ pool, selectedMap, side, on
     setEdges((prev) => (prev.left === left && prev.right === right ? prev : { left, right }));
   }, []);
 
-  // Keep the selected map fully framed without edge-clipped titles.
+  // Center on a whole tile boundary, including after a resize.
   useLayoutEffect(() => {
     const strip = ref.current;
-    const tile = strip?.querySelector<HTMLElement>('[aria-selected="true"]');
-    if (strip && tile) {
-      const sr = strip.getBoundingClientRect();
-      const tr = tile.getBoundingClientRect();
-      const relLeft = tr.left - sr.left + strip.scrollLeft;
-      const targetLeft = Math.max(0, relLeft - Math.max(0, (strip.clientWidth - tr.width) / 2));
-      strip.scrollLeft = targetLeft;
-    }
+    if (!strip || !pool) return;
+    const index = pool.maps.findIndex((m) => m.map === selectedMap);
+    const first = Math.max(0, index - Math.floor(slots / 2));
+    strip.scrollLeft = first * strip.clientWidth / slots;
     syncEdges();
-  }, [pool, selectedMap, syncEdges]);
+  }, [pool, selectedMap, width, slots, syncEdges]);
 
   const nudge = (dir: -1 | 1) => {
     const strip = ref.current;
     if (!strip) return;
-    strip.scrollBy({ left: dir * Math.max(150, Math.round(strip.clientWidth * 0.72)), behavior: 'smooth' });
+    strip.scrollBy({ left: dir * strip.clientWidth / slots, behavior: 'smooth' });
   };
 
   if (!pool) return <div className="pool-strip is-loading" aria-busy="true" />;
   if (pool.maps.length === 0) return <div className="pool-strip pool-empty">No maps recorded</div>;
   return (
     <div className="pool-strip-wrap">
-      {edges.left && (
-        <button type="button" className="pool-scroll-btn" aria-label="Scroll maps left" onClick={() => nudge(-1)}>
+      {overflow && (
+        <button type="button" className="pool-scroll-btn" disabled={!edges.left} aria-label="Scroll maps left" onClick={() => nudge(-1)}>
           <ChevronLeft size={13} />
         </button>
       )}
       <div
         ref={ref}
+        style={{ '--slots': slots } as React.CSSProperties}
         className={`pool-strip ${edges.left ? 'is-scrolled' : ''} ${edges.right ? 'has-right' : ''}`}
         onScroll={syncEdges}
         role="listbox"
@@ -116,8 +129,8 @@ export const MapPoolStrip: React.FC<StripProps> = ({ pool, selectedMap, side, on
           );
         })}
       </div>
-      {edges.right && (
-        <button type="button" className="pool-scroll-btn" aria-label="Scroll maps right" onClick={() => nudge(1)}>
+      {overflow && (
+        <button type="button" className="pool-scroll-btn" disabled={!edges.right} aria-label="Scroll maps right" onClick={() => nudge(1)}>
           <ChevronRight size={13} />
         </button>
       )}

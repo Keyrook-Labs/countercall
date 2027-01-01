@@ -491,8 +491,16 @@ kbd {
 }
 
 /* Map pool strip */
+@media (min-width: 1101px) and (max-width: 1360px) {
+  .topbar { gap: 6px; }
+  .topbar .brand { gap: 6px; margin-right: 0; }
+  .topbar .btn-quiet { padding-inline: 6px; }
+  .topbar .team-trigger { gap: 5px; padding-inline: 6px; }
+  .topbar .seg button { padding-inline: 7px; }
+}
+
 .pool-strip-wrap {
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-width: 0;
   height: 40px;
   display: flex;
@@ -514,7 +522,12 @@ kbd {
   cursor: pointer;
 }
 
-.pool-scroll-btn:hover {
+.pool-scroll-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.pool-scroll-btn:hover:enabled {
   background: var(--g2);
   color: var(--ink);
   border-color: var(--c9);
@@ -526,14 +539,13 @@ kbd {
   height: 40px;
   display: flex;
   align-items: center;
-  gap: 2px;
   overflow-x: auto;
+  scroll-snap-type: x mandatory;
   scrollbar-width: none;
 }
 
 .pool-strip.has-right {
-  -webkit-mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 30px), transparent 100%);
-  mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 30px), transparent 100%);
+  --fade-right: 7px;
 }
 
 .pool-strip::-webkit-scrollbar {
@@ -541,13 +553,14 @@ kbd {
 }
 
 .pool-strip.is-scrolled {
-  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 30px, #000 100%);
-  mask-image: linear-gradient(to right, transparent 0, #000 30px, #000 100%);
+  --fade-left: 7px;
 }
 
-.pool-strip.is-scrolled.has-right {
-  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 30px, #000 calc(100% - 30px), transparent 100%);
-  mask-image: linear-gradient(to right, transparent 0, #000 30px, #000 calc(100% - 30px), transparent 100%);
+.pool-strip:is(.is-scrolled, .has-right) {
+  --pool-mask: linear-gradient(to right, transparent, #000 var(--fade-left, 0px),
+    #000 calc(100% - var(--fade-right, 0px)), transparent);
+  -webkit-mask-image: var(--pool-mask);
+  mask-image: var(--pool-mask);
 }
 
 .pool-empty {
@@ -556,12 +569,15 @@ kbd {
 }
 
 .pool-tile {
-  flex: none;
+  flex: 0 0 calc(100% / var(--slots));
+  min-width: 0;
+  scroll-snap-align: start;
   height: 34px;
   display: flex;
   align-items: center;
-  gap: 5px;
-  padding: 0 7px 0 6px;
+  justify-content: center;
+  gap: 4px;
+  padding: 0 7px;
   background: transparent;
   border: 0;
   color: var(--ink-2);
@@ -583,10 +599,13 @@ kbd {
   display: flex;
   flex-direction: column;
   line-height: 1.1;
-  min-width: 38px;
+  min-width: 0;
 }
 
 .pool-name b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-family: var(--f-display);
   font-weight: 600;
   font-size: var(--t14);
@@ -609,8 +628,11 @@ kbd {
 .pool-whiskers > span {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
 }
+
+.pool-whiskers .ciw { gap: 3px; }
+.pool-whiskers svg { width: 22px; }
 
 .pool-whiskers i {
   font-style: normal;
@@ -626,7 +648,7 @@ kbd {
 
 .pool-whiskers .ciw-readout {
   font-size: var(--t11);
-  min-width: 24px;
+  min-width: 20px;
 }
 
 /* CI whisker */
@@ -776,15 +798,16 @@ kbd {
   display: flex;
   flex-direction: column;
   padding: 5px 5px 4px;
-  border-radius: 7px;
-  background: var(--plate-face);
-  box-shadow: var(--bevel);
+  border-radius: 3px;
+  background: linear-gradient(#212b39, var(--plate));
+  box-shadow: inset 0 1px #3c4b60;
 }
 
 .pane-stats dt {
   padding: 0 4px;
   font-size: var(--t11);
-  color: var(--ink-3);
+  font-weight: 600;
+  color: #c5d3e5;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -797,7 +820,7 @@ kbd {
   display: flex;
   flex-direction: column;
   gap: 3px;
-  border-radius: 5px;
+  border-radius: 2px;
   background: var(--well);
   box-shadow: var(--well-shade);
 }
@@ -806,7 +829,7 @@ kbd {
   font-size: 20px;
   font-weight: 600;
   line-height: 1.05;
-  color: var(--ink);
+  color: #f6f9ff;
 }
 
 .tele-ci {
@@ -818,7 +841,7 @@ kbd {
 .pane-stats dd small {
   display: block;
   font-family: var(--f-ui);
-  color: var(--ink-3);
+  color: #adbaca;
   line-height: 1.25;
 }
 
@@ -852,7 +875,7 @@ kbd {
   display: flex;
   gap: 2px;
   padding: 3px;
-  border-radius: 9px;
+  border-radius: 4px;
   background: var(--well);
   box-shadow: var(--well-shade);
 }
@@ -866,8 +889,8 @@ kbd {
   padding: 0 5px;
   background: transparent;
   border: 0;
-  border-radius: 7px;
-  color: var(--ink-2);
+  border-radius: 2px;
+  color: #b9c4d1;
   text-align: left;
   cursor: pointer;
 }
@@ -907,13 +930,17 @@ kbd {
 
 .step-text small {
   font-size: 10px;
-  color: var(--ink-3);
+  color: #909fb2;
 }
 
 .step[aria-selected='true'] {
-  color: var(--ink);
-  background: linear-gradient(180deg, #252c3a 0%, #1a1f2a 100%);
-  box-shadow: var(--edge-top-hi), inset 0 -2px 0 var(--c9), var(--lift-2);
+  color: #fff;
+  background: #10394f;
+  box-shadow: inset 0 -3px var(--c9), inset 0 1px #29607d;
+}
+
+.step[aria-selected='true'] small {
+  color: #a6e4ff;
 }
 
 .step[aria-selected='true'] .step-num {
@@ -1365,6 +1392,34 @@ kbd {
   color: var(--ink);
 }
 
+.btn.brief-counter.is-primary {
+  --clip: 8px;
+  height: 32px;
+  padding: 0 14px 0 12px;
+  gap: 12px;
+  background: var(--c9);
+  color: #03131c;
+  border: 0;
+  box-shadow: inset 0 1px #7edcff, inset 0 -2px #0075a8;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.brief-counter.is-primary:hover:not(:disabled) {
+  background: #39c7ff;
+}
+
+.brief-counter.is-primary:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -4px;
+}
+
+.brief-counter.is-primary:active:not(:disabled) {
+  background: #009edb;
+  box-shadow: inset 0 2px #006b98;
+  transform: translateY(1px);
+}
+
 .brief-rank {
   position: relative;
   width: 36px;
@@ -1436,7 +1491,7 @@ kbd {
 .brief-evidence {
   display: block;
   font-size: var(--t12);
-  color: var(--ink-3);
+  color: var(--ink-2);
 }
 
 .brief-chips {
@@ -3289,7 +3344,20 @@ kbd {
   pointer-events: none;
 }
 
-.sight-n.is-dim {
+.map-label-bg {
+  fill: #080d15;
+  fill-opacity: 0.94;
+  stroke: #536175;
+  stroke-width: 0.8;
+  pointer-events: none;
+}
+
+.map-label-bg + text {
+  stroke: none;
+  fill: #f6f9ff;
+}
+
+.sight-label.is-dim {
   opacity: 0.28;
 }
 
@@ -3459,8 +3527,13 @@ kbd {
   pointer-events: none;
 }
 
+.map-label-bg + .op-tag {
+  font-family: var(--f-num);
+  font-size: 12px;
+}
+
 .op-tag-count {
-  font-size: 11px;
+  fill: #ff939d;
   font-weight: 600;
 }
 
@@ -5401,7 +5474,7 @@ button.rstrip-next:hover {
     flex-wrap: wrap;
     padding: 6px 12px;
   }
-  .pool-strip {
+  .pool-strip-wrap {
     order: 10;
     flex-basis: 100%;
   }

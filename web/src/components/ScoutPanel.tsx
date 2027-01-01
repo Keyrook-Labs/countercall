@@ -141,11 +141,11 @@ export const ScoutPanel: React.FC<Props> = ({
                 </span>
               </button>
               {counterCallout && (
-                <button type="button" className="btn brief-counter" onClick={(event) => {
+                <button type="button" className={`btn brief-counter${i === 0 ? ' is-primary clip-corner' : ''}`} onClick={(event) => {
                   event.stopPropagation();
                   onCounterInExecute(counterCallout);
                 }}>
-                  Counter in Execute Lab <ArrowRight size={13} aria-hidden="true" />
+                  Counter in Execute Lab <ArrowRight size={15} strokeWidth={2.5} aria-hidden="true" />
                 </button>
               )}
             </li>

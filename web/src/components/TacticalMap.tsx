@@ -797,6 +797,27 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
     }
   }
 
+  // Crowded executes can block every preferred slot. Nudge only the label, never its marker.
+  type LabelPoint = { x: number; y: number };
+  const reserveLabel = (spots: LabelPoint[], bounds: (p: LabelPoint) => Box) => {
+    const clear = (p: LabelPoint) => {
+      const b = bounds(p);
+      return b.x0 >= 0 && b.x1 <= SIZE && b.y0 >= 0 && b.y1 <= SIZE && !taken.some((other) => overlaps(other, b));
+    };
+    let at = spots.find(clear);
+    if (!at && !isPrint && !selfScout) {
+      for (const d of [4, 12, 24, 36]) {
+        at = spots.flatMap(({ x, y }) => [
+          { x, y: y - d }, { x, y: y + d }, { x: x - d, y }, { x: x + d, y },
+        ]).find(clear);
+        if (at) break;
+      }
+    }
+    at ??= spots[0];
+    taken.push(bounds(at));
+    return at;
+  };
+
   const placeLabel = (cx: number, cy: number, r: number, w: number, preferLeft: boolean) => {
     const right: Pt = [cx + r + 6, cy + 4 * k];
     const left: Pt = [cx - r - 6 - w, cy + 4 * k];
@@ -811,10 +832,10 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
       [cx + r, cy + r + 12 * k],
     ];
     const spots = candidates.map(([x0, y0]) => ({ x: clampBox(x0, 4, SIZE - w - 4), y: clampBox(y0, 14 * k, SIZE - 6) }));
-    const box = (p: { x: number; y: number }): Box => ({ x0: p.x, y0: p.y - 12 * k, x1: p.x + w, y1: p.y + 4 * k });
-    const at = spots.find((p) => !taken.some((b) => overlaps(b, box(p)))) ?? spots[0];
-    taken.push(box(at));
-    return at;
+    const pad = isPrint || selfScout ? 0 : 2;
+    return reserveLabel(spots, ({ x, y }) => ({
+      x0: x - pad, y0: y - 12 * k - pad, x1: x + w + pad, y1: y + 4 * k + pad,
+    }));
   };
   const scoutTags = new Map(scoutMarkers.map(({ id, habit, badge, wedge, op }) => {
     const aims = wedge && habit.sightline ? ` · ${habit.sightline.n}/${habit.sightline.total} aims` : '';
@@ -891,7 +912,9 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
           const w = sightlineWedge(op);
           if (!w || !op.sightline) return [];
           const label = `${op.sightline.n}/${op.sightline.total} aims`;
-          const half = label.length * 2.9 * k + 2;
+          // JetBrains Mono advances 0.6em. Reserve the backing and a small clear margin.
+          const half = isPrint ? label.length * 2.9 * k + 2 : label.length * 3 + 7;
+          const halfHeight = isPrint ? 7 * k : 10;
           const spots = [0.72, 0.95, 0.5, 1.2].flatMap((along) =>
             [0, 1, -1].map((side) => {
               const [u, v] = wedgePoint(w, 0, w.length * along);
@@ -902,10 +925,10 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
               };
             })
           );
-          const box = (p: { x: number; y: number }): Box => ({ x0: p.x - half, y0: p.y - 7 * k, x1: p.x + half, y1: p.y + 7 * k });
-          const at = spots.find((p) => !taken.some((b) => overlaps(b, box(p)))) ?? spots[0];
-          taken.push(box(at));
-          return [{ op, idx, w, label, at }];
+          const at = reserveLabel(spots, ({ x, y }) => ({
+            x0: x - half, y0: y - halfHeight, x1: x + half, y1: y + halfHeight,
+          }));
+          return [{ op, idx, w, label, at, half }];
         });
 
   return (
@@ -1200,10 +1223,12 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
                   const hovered = hud?.kind === 'op' && hud.idx === idx;
                   const showTag = idx < (isPrint ? 3 : 2) && !hovered;
                   const tagText = op.callout;
-                  const tagW = (tagText.length * 6.4 + 28) * k;
+                  // Screen tags use 12px mono, a 5px count gap and 5px padding per side.
+                  const tagW = isPrint ? (tagText.length * 6.4 + 28) * k : (tagText.length + String(op.count).length) * 7.2 + 15;
                   // In Execute mode a hazard ring can surround the node, so the tag starts outside it.
                   const ringed = executeMode && hazards.some((h) => h.u === op.u && h.v === op.v);
-                  const tag = showTag ? placeLabel(cx, cy, ringed ? Math.max(r, hazardRadius('OPERATOR_ZONE')) : r, tagW, op.u > 0.6) : null;
+                  const outer = ringed ? Math.max(r, hazardRadius('OPERATOR_ZONE')) : r;
+                  const tag = showTag ? placeLabel(cx, cy, outer + (isPrint ? 0 : 3), tagW, op.u > 0.6) : null;
                   const node: HudNode = { kind: 'op', idx, spot: op };
                   return (
                     <g
@@ -1224,12 +1249,15 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
                         {idx + 1}
                       </text>
                       {tag && (
-                        <text className="op-tag" x={tag.x} y={tag.y}>
-                          {tagText}
-                          <tspan className="op-tag-count num" dx="5">
-                            {op.count}
-                          </tspan>
-                        </text>
+                        <>
+                          {!isPrint && <rect className="map-label-bg" x={tag.x} y={tag.y - 13} width={tagW} height={18} rx={4} />}
+                          <text className="op-tag" x={tag.x + (isPrint ? 0 : 5)} y={tag.y}>
+                            {tagText}
+                            <tspan className="op-tag-count num" dx="5">
+                              {op.count}
+                            </tspan>
+                          </text>
+                        </>
                       )}
                       <circle className="hit" cx={cx} cy={cy} r={Math.max(14, r)} />
                     </g>
@@ -1433,17 +1461,17 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
             ))
           )}
 
-          {sightlines.map(({ op, idx, label, at }) => (
-            <text
+          {sightlines.map(({ op, idx, label, at, half }) => (
+            <g
               key={`sn-${idx}`}
-              className={`sight-n num ${focusCallout && focusCallout !== op.callout ? 'is-dim' : ''}`}
-              x={at.x}
-              y={at.y + 3}
-              textAnchor="middle"
+              className={`sight-label ${focusCallout && focusCallout !== op.callout ? 'is-dim' : ''}`}
               aria-hidden="true"
             >
-              {label}
-            </text>
+              {!isPrint && <rect className="map-label-bg" x={at.x - half + 2} y={at.y - 8} width={2 * half - 4} height={16} rx={4} />}
+              <text className="sight-n num" x={at.x} y={at.y + 3} textAnchor="middle">
+                {label}
+              </text>
+            </g>
           ))}
 
           {inReplay &&
