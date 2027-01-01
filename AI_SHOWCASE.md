@@ -11,13 +11,13 @@ On synthetic Haven defense, a coach pins **C Long** as Plan A and clicks **Count
 | **PyCharm / WebStorm / IntelliJ IDEA** | [`.idea/runConfigurations/`](.idea/runConfigurations/) (7 shared configs) + [`.idea/inspectionProfiles/Project_Default.xml`](.idea/inspectionProfiles/Project_Default.xml) | Unified Python (`.venv` FastAPI + SQLite + MCP) and TypeScript (`web/` Vite + Vitest) workspace with strict type and unused-import inspections. |
 | **JetBrains HTTP Client** | [`requests/countercall-api.http`](requests/countercall-api.http) | Executable API verification suite with inline `client.test(...)` assertions across `/api/overview`, `/api/teams`, `/api/report`, `/api/matchup`, `/api/timeout`, and `POST /api/stress-test`. |
 | **Junie (AI Coding Agent) & MCP Server** | [`.junie/guidelines.md`](.junie/guidelines.md) + [`.junie/mcp/mcp.json`](.junie/mcp/mcp.json) + [`engine/mcp_server.py`](engine/mcp_server.py) | Enforced statistical honesty (Wilson 95% CIs, strict chronological isolation), GRID license isolation, bit-exact parity, and exposes **5 live coaching/ROI MCP tools** (`countercall_overview`, `countercall_scout_team`, `countercall_map_pool`, `countercall_stress_test`, `countercall_optimize_plan`) directly inside PyCharm/Junie. |
-| **JetBrains Air** | [`docs_dev/JETBRAINS_AI_WORKFLOW.md`](docs_dev/JETBRAINS_AI_WORKFLOW.md) | Parallelized backend ingest/statistics streams against frontend TacticalMap/Execute Lab work while merging only behind `101` pytest + `260` Vitest (`361` total) + `21,803`-route golden parity checks. |
+| **JetBrains Air** | [`docs_dev/JETBRAINS_AI_WORKFLOW.md`](docs_dev/JETBRAINS_AI_WORKFLOW.md) | Parallelized backend ingest/statistics streams against frontend TacticalMap/Execute Lab work while merging only behind `119` pytest + `272` Vitest (`391` total) + `21,803`-route & `60`-case optimizer golden parity checks. |
 
 ```mermaid
 flowchart LR
   J["Junie (.junie/guidelines.md + 5-Tool MCP)"] --> A["JetBrains Air Parallel Streams"]
-  A --> PY["Python Engine (PyCharm · 101 pytest)"]
-  A --> TS["React/TS Console (WebStorm · 260 Vitest)"]
+  A --> PY["Python Engine (PyCharm · 119 pytest)"]
+  A --> TS["React/TS Console (WebStorm · 272 Vitest)"]
   PY <--> G["0.000 Discrepancy Golden Parity (21,803 routes)"]
   TS <--> G
   G --> H["JetBrains HTTP Client (.http) + 1280×800 Chrome QA"]
@@ -88,6 +88,7 @@ Run **Pytest Suite** and **Vitest Suite**, then open Haven defense for Aurora Re
 - **Three real bugs caught by `1280×800` visual QA & pytest:**
   1. `MapPoolStrip` used `tile.offsetLeft` relative to `.topbar` instead of `.pool-strip`, scrolling `Lotus` off the left edge; switching to bounding-rect centering (`tr.left - sr.left + strip.scrollLeft`) with `<` / `>` chevrons eliminated clipping (`0px` overflow).
   2. `TacticalMap` utility pills initially rendered `"Top 10 15"` when 15 spots existed while the canvas sliced to 10; capping `countUtilityTier(spots, 'all')` to `Math.min(10, spots.length)` with label `Top` made the strip read **`Top 10 · Setups 3 · Smokes 3 · Flashes 4 · Recon 4 · Stall 0`** cleanly ([screenshot-utility-pills-v115.png](docs_dev/screenshot-utility-pills-v115.png)).
-  3. `countercall_scout_team` initially returned the nested `map` dict instead of the string key; `test_mcp_server.py` caught the contract mismatch immediately (`361/361` automated tests PASS: `101` pytest + `260` Vitest).
+  3. `countercall_scout_team` initially returned the nested `map` dict instead of the string key; `test_mcp_server.py` caught the contract mismatch immediately.
+  4. **Cross-runtime optimizer parity catch (`tests/golden_optimizer.json`):** Auditing `countercall_optimize_plan` against the browser Execute Lab solver exposed 22/60 budget-tie and `+0`-safety buy discrepancies between Python and TypeScript. Porting the exact candidate/tie-break logic and pinning all 60 cases in a shared golden fixture brought Python MCP ↔ TypeScript Execute Lab discrepancy to `0.000`, verified alongside strict `parseDossierHash` validation and collision-free map callout placement (`391/391` automated tests PASS: `119` pytest + `272` Vitest).
 
 ![Priority-tiered Utility filter pill strip on Haven Attack at 1280×800](docs_dev/screenshot-utility-pills-v115.png)
