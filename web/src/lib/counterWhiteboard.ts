@@ -174,7 +174,9 @@ export function suggestCounter(
 /**
  * Deterministic budget-bounded solver over 1- and 2-piece counter-utility placements.
  * Uses the exact golden-pinned execute scorer, never adds a redundant second piece
- * that fails to beat both single pieces, and breaks safety ties by lowest credit spend.
+ * that fails to beat both single pieces, drops plans that leave the displayed safety
+ * unchanged (floored routes), and breaks safety ties by lowest credit spend.
+ * Same result as engine/analytics.py:optimize_counter_plan (tests/golden_optimizer.json).
  */
 export function optimizeCounterPlan(
   report: TeamMapReport,
@@ -219,7 +221,8 @@ export function optimizeCounterPlan(
     const mitigatedSafety = result.safetyScore ?? Math.max(SAFETY_FLOOR, 100 - (result.exposureIndex ?? 0));
     const finalPenalty = result.mitigation?.finalPenalty ?? baselinePenalty;
     const credit = result.mitigation?.credit ?? 0;
-    if (credit <= 0) return;
+    // On a floored route a piece can remove penalty the score never shows: never sell credits for +0 safety.
+    if (credit <= 0 || mitigatedSafety <= baselineSafety) return;
     const safetyGain = Number((mitigatedSafety - baselineSafety).toFixed(1));
     const economy = computeCounterEconomy(counters, baselineSafety, mitigatedSafety);
     if (economy.totalCostCredits > budgetCredits) return;

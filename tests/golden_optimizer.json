@@ -1,0 +1,797 @@
+{
+ "_comment": "Budget-bounded counter optimizer. engine/analytics.py:optimize_counter_plan and web/src/lib/counterWhiteboard.ts:optimizeCounterPlan must both reproduce every plan exactly.",
+ "reports": {
+  "normal": {
+   "sample": {
+    "roundsCount": 12
+   },
+   "operatorSpots": [
+    {
+     "u": 0.25,
+     "v": 0.5,
+     "count": 4,
+     "seriesCount": 2,
+     "medianT": 12,
+     "p25T": 10,
+     "p75T": 14,
+     "callout": "Near Box",
+     "sightline": {
+      "du": 0.2,
+      "dv": 0,
+      "halfAngleDeg": 10,
+      "n": 3,
+      "total": 4,
+      "kills": 2,
+      "casts": 1,
+      "seriesCount": 2
+     }
+    },
+    {
+     "u": 0.65,
+     "v": 0.5,
+     "count": 3,
+     "seriesCount": 2,
+     "medianT": 4,
+     "p25T": 2,
+     "p75T": 5,
+     "callout": "Far Box",
+     "sightline": {
+      "du": -0.24,
+      "dv": 0,
+      "halfAngleDeg": 10,
+      "n": 3,
+      "total": 4,
+      "kills": 2,
+      "casts": 1,
+      "seriesCount": 2
+     }
+    }
+   ],
+   "pairedUtilitySyncs": [],
+   "utilitySpots": []
+  },
+  "crowded": {
+   "sample": {
+    "roundsCount": 12
+   },
+   "operatorSpots": [
+    {
+     "u": 0.25,
+     "v": 0.5,
+     "count": 4,
+     "seriesCount": 2,
+     "medianT": 12,
+     "p25T": 10,
+     "p75T": 14,
+     "callout": "Near Box",
+     "sightline": {
+      "du": 0.2,
+      "dv": 0,
+      "halfAngleDeg": 10,
+      "n": 3,
+      "total": 4,
+      "kills": 2,
+      "casts": 1,
+      "seriesCount": 2
+     }
+    },
+    {
+     "u": 0.65,
+     "v": 0.5,
+     "count": 3,
+     "seriesCount": 2,
+     "medianT": 4,
+     "p25T": 2,
+     "p75T": 5,
+     "callout": "Far Box",
+     "sightline": {
+      "du": -0.24,
+      "dv": 0,
+      "halfAngleDeg": 10,
+      "n": 3,
+      "total": 4,
+      "kills": 2,
+      "casts": 1,
+      "seriesCount": 2
+     }
+    }
+   ],
+   "pairedUtilitySyncs": [
+    {
+     "callout": "Lane 1",
+     "u": 0.375,
+     "v": 0.45,
+     "du": 0,
+     "dv": 0,
+     "count": 3,
+     "medianT": 12,
+     "shareOfOpRounds": 0.25,
+     "agent": "omen",
+     "abilityLabel": "Dark Cover",
+     "category": "smoke"
+    },
+    {
+     "callout": "Lane 2",
+     "u": 0.375,
+     "v": 0.45,
+     "du": 0,
+     "dv": 0,
+     "count": 3,
+     "medianT": 12,
+     "shareOfOpRounds": 0.25,
+     "agent": "omen",
+     "abilityLabel": "Dark Cover",
+     "category": "smoke"
+    },
+    {
+     "callout": "Lane 3",
+     "u": 0.375,
+     "v": 0.45,
+     "du": 0,
+     "dv": 0,
+     "count": 3,
+     "medianT": 12,
+     "shareOfOpRounds": 0.25,
+     "agent": "omen",
+     "abilityLabel": "Dark Cover",
+     "category": "smoke"
+    },
+    {
+     "callout": "Lane 4",
+     "u": 0.375,
+     "v": 0.45,
+     "du": 0,
+     "dv": 0,
+     "count": 3,
+     "medianT": 12,
+     "shareOfOpRounds": 0.25,
+     "agent": "omen",
+     "abilityLabel": "Dark Cover",
+     "category": "smoke"
+    },
+    {
+     "callout": "Lane 5",
+     "u": 0.375,
+     "v": 0.45,
+     "du": 0,
+     "dv": 0,
+     "count": 3,
+     "medianT": 12,
+     "shareOfOpRounds": 0.25,
+     "agent": "omen",
+     "abilityLabel": "Dark Cover",
+     "category": "smoke"
+    },
+    {
+     "callout": "Lane 6",
+     "u": 0.375,
+     "v": 0.45,
+     "du": 0,
+     "dv": 0,
+     "count": 3,
+     "medianT": 12,
+     "shareOfOpRounds": 0.25,
+     "agent": "omen",
+     "abilityLabel": "Dark Cover",
+     "category": "smoke"
+    }
+   ],
+   "utilitySpots": []
+  },
+  "insufficient": {
+   "sample": {
+    "roundsCount": 2
+   },
+   "operatorSpots": [
+    {
+     "u": 0.25,
+     "v": 0.5,
+     "count": 4,
+     "seriesCount": 2,
+     "medianT": 12,
+     "p25T": 10,
+     "p75T": 14,
+     "callout": "Near Box",
+     "sightline": {
+      "du": 0.2,
+      "dv": 0,
+      "halfAngleDeg": 10,
+      "n": 3,
+      "total": 4,
+      "kills": 2,
+      "casts": 1,
+      "seriesCount": 2
+     }
+    },
+    {
+     "u": 0.65,
+     "v": 0.5,
+     "count": 3,
+     "seriesCount": 2,
+     "medianT": 4,
+     "p25T": 2,
+     "p75T": 5,
+     "callout": "Far Box",
+     "sightline": {
+      "du": -0.24,
+      "dv": 0,
+      "halfAngleDeg": 10,
+      "n": 3,
+      "total": 4,
+      "kills": 2,
+      "casts": 1,
+      "seriesCount": 2
+     }
+    }
+   ],
+   "pairedUtilitySyncs": [],
+   "utilitySpots": []
+  },
+  "floored": {
+   "sample": {
+    "roundsCount": 12
+   },
+   "operatorSpots": [
+    {
+     "u": 0.34,
+     "v": 0.5,
+     "count": 4,
+     "seriesCount": 2,
+     "medianT": 12,
+     "p25T": 10,
+     "p75T": 14,
+     "callout": "Near Box",
+     "sightline": {
+      "du": 0.2,
+      "dv": 0,
+      "halfAngleDeg": 10,
+      "n": 3,
+      "total": 4,
+      "kills": 2,
+      "casts": 1,
+      "seriesCount": 2
+     }
+    },
+    {
+     "u": 0.41,
+     "v": 0.3,
+     "count": 3,
+     "seriesCount": 2,
+     "medianT": 8,
+     "p25T": 6,
+     "p75T": 10,
+     "callout": "Far Box",
+     "sightline": {
+      "du": -0.2,
+      "dv": 0,
+      "halfAngleDeg": 10,
+      "n": 3,
+      "total": 4,
+      "kills": 2,
+      "casts": 1,
+      "seriesCount": 2
+     }
+    }
+   ],
+   "pairedUtilitySyncs": [],
+   "utilitySpots": [
+    {
+     "u": 0.375,
+     "v": 0.3,
+     "du": 0,
+     "dv": 0,
+     "count": 5,
+     "seriesCount": 2,
+     "agent": "cypher",
+     "ability": "trap0",
+     "abilityLabel": "Trapwire",
+     "medianT": 6,
+     "isPlaceable": true,
+     "callout": "Trap 1",
+     "aimCoherence": 1
+    },
+    {
+     "u": 0.375,
+     "v": 0.37,
+     "du": 0,
+     "dv": 0,
+     "count": 5,
+     "seriesCount": 2,
+     "agent": "cypher",
+     "ability": "trap1",
+     "abilityLabel": "Trapwire",
+     "medianT": 6,
+     "isPlaceable": true,
+     "callout": "Trap 2",
+     "aimCoherence": 1
+    },
+    {
+     "u": 0.375,
+     "v": 0.44,
+     "du": 0,
+     "dv": 0,
+     "count": 5,
+     "seriesCount": 2,
+     "agent": "cypher",
+     "ability": "trap2",
+     "abilityLabel": "Trapwire",
+     "medianT": 6,
+     "isPlaceable": true,
+     "callout": "Trap 3",
+     "aimCoherence": 1
+    },
+    {
+     "u": 0.375,
+     "v": 0.51,
+     "du": 0,
+     "dv": 0,
+     "count": 5,
+     "seriesCount": 2,
+     "agent": "cypher",
+     "ability": "trap3",
+     "abilityLabel": "Trapwire",
+     "medianT": 6,
+     "isPlaceable": true,
+     "callout": "Trap 4",
+     "aimCoherence": 1
+    },
+    {
+     "u": 0.375,
+     "v": 0.5800000000000001,
+     "du": 0,
+     "dv": 0,
+     "count": 5,
+     "seriesCount": 2,
+     "agent": "cypher",
+     "ability": "trap4",
+     "abilityLabel": "Trapwire",
+     "medianT": 6,
+     "isPlaceable": true,
+     "callout": "Trap 5",
+     "aimCoherence": 1
+    },
+    {
+     "u": 0.375,
+     "v": 0.65,
+     "du": 0,
+     "dv": 0,
+     "count": 5,
+     "seriesCount": 2,
+     "agent": "cypher",
+     "ability": "trap5",
+     "abilityLabel": "Trapwire",
+     "medianT": 6,
+     "isPlaceable": true,
+     "callout": "Trap 6",
+     "aimCoherence": 1
+    }
+   ]
+  }
+ },
+ "routes": {
+  "vertical": [
+   [
+    0.375,
+    0.75
+   ],
+   [
+    0.375,
+    0.5
+   ],
+   [
+    0.375,
+    0.25
+   ]
+  ],
+  "diagonal": [
+   [
+    0.15,
+    0.8
+   ],
+   [
+    0.45,
+    0.55
+   ],
+   [
+    0.6,
+    0.2
+   ]
+  ],
+  "short": [
+   [
+    0.375,
+    0.6
+   ],
+   [
+    0.375,
+    0.4
+   ]
+  ]
+ },
+ "cases": [
+  {
+   "name": "Two smokes beat either alone at 450 cr",
+   "report": "normal",
+   "route": "vertical",
+   "executePaceSec": 18,
+   "budgetCredits": 450,
+   "plan": {
+    "counters": [
+     {
+      "kind": "smoke",
+      "perchIndex": 0,
+      "u": 0.3125,
+      "v": 0.5110204368019924,
+      "startSec": 5.207
+     },
+     {
+      "kind": "smoke",
+      "perchIndex": 1,
+      "u": 0.5125,
+      "v": 0.5242449603551272,
+      "startSec": 4.254
+     }
+    ],
+    "baselineSafety": 65,
+    "mitigatedSafety": 92.5,
+    "safetyGain": 27.5,
+    "economy": {
+     "smokeCount": 2,
+     "flashCount": 0,
+     "totalCostCredits": 400,
+     "safetyDelta": 27.5,
+     "safetyPer100Cr": 6.9
+    },
+    "budgetCredits": 450,
+    "penaltyFormula": "100 − 7.5 = 92.5",
+    "mitigation": {
+     "rawPenalty": 35,
+     "credit": 27.5,
+     "finalPenalty": 7.5,
+     "counters": [
+      {
+       "kind": "smoke",
+       "perchIndex": 0,
+       "u": 0.3125,
+       "v": 0.5110204368019924,
+       "startSec": 5.207,
+       "endSec": 17.207,
+       "crossingSec": 8.207,
+       "zoneArrivalSec": 9.0,
+       "blocksLine": true,
+       "wedgeCredit": 10,
+       "zoneCredit": 7.5
+      },
+      {
+       "kind": "smoke",
+       "perchIndex": 1,
+       "u": 0.5125,
+       "v": 0.5242449603551272,
+       "startSec": 4.254,
+       "endSec": 16.254,
+       "crossingSec": 7.254,
+       "zoneArrivalSec": null,
+       "blocksLine": true,
+       "wedgeCredit": 10,
+       "zoneCredit": 0
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "Tight 200 cr budget keeps the best single smoke",
+   "report": "normal",
+   "route": "vertical",
+   "executePaceSec": 18,
+   "budgetCredits": 200,
+   "plan": {
+    "counters": [
+     {
+      "kind": "smoke",
+      "perchIndex": 0,
+      "u": 0.3125,
+      "v": 0.5110204368019924,
+      "startSec": 5.207
+     }
+    ],
+    "baselineSafety": 65,
+    "mitigatedSafety": 82.5,
+    "safetyGain": 17.5,
+    "economy": {
+     "smokeCount": 1,
+     "flashCount": 0,
+     "totalCostCredits": 200,
+     "safetyDelta": 17.5,
+     "safetyPer100Cr": 8.8
+    },
+    "budgetCredits": 200,
+    "penaltyFormula": "100 − 17.5 = 82.5",
+    "mitigation": {
+     "rawPenalty": 35,
+     "credit": 17.5,
+     "finalPenalty": 17.5,
+     "counters": [
+      {
+       "kind": "smoke",
+       "perchIndex": 0,
+       "u": 0.3125,
+       "v": 0.5110204368019924,
+       "startSec": 5.207,
+       "endSec": 17.207,
+       "crossingSec": 8.207,
+       "zoneArrivalSec": 9.0,
+       "blocksLine": true,
+       "wedgeCredit": 10,
+       "zoneCredit": 7.5
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "250 cr buys one piece: the smoke outscores the flash",
+   "report": "normal",
+   "route": "vertical",
+   "executePaceSec": 30,
+   "budgetCredits": 250,
+   "plan": {
+    "counters": [
+     {
+      "kind": "smoke",
+      "perchIndex": 0,
+      "u": 0.3125,
+      "v": 0.5110204368019924,
+      "startSec": 10.678
+     }
+    ],
+    "baselineSafety": 65,
+    "mitigatedSafety": 82.5,
+    "safetyGain": 17.5,
+    "economy": {
+     "smokeCount": 1,
+     "flashCount": 0,
+     "totalCostCredits": 200,
+     "safetyDelta": 17.5,
+     "safetyPer100Cr": 8.8
+    },
+    "budgetCredits": 250,
+    "penaltyFormula": "100 − 17.5 = 82.5",
+    "mitigation": {
+     "rawPenalty": 35,
+     "credit": 17.5,
+     "finalPenalty": 17.5,
+     "counters": [
+      {
+       "kind": "smoke",
+       "perchIndex": 0,
+       "u": 0.3125,
+       "v": 0.5110204368019924,
+       "startSec": 10.678,
+       "endSec": 22.678,
+       "crossingSec": 13.678,
+       "zoneArrivalSec": 15.0,
+       "blocksLine": true,
+       "wedgeCredit": 10,
+       "zoneCredit": 7.5
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "Diagonal route through both wedges",
+   "report": "normal",
+   "route": "diagonal",
+   "executePaceSec": 22,
+   "budgetCredits": 450,
+   "plan": {
+    "counters": [
+     {
+      "kind": "smoke",
+      "perchIndex": 0,
+      "u": 0.352935577129789,
+      "v": 0.5181503200304923,
+      "startSec": 8.564
+     },
+     {
+      "kind": "smoke",
+      "perchIndex": 1,
+      "u": 0.5534155214297236,
+      "v": 0.5170304499973115,
+      "startSec": 8.633
+     }
+    ],
+    "baselineSafety": 80,
+    "mitigatedSafety": 100,
+    "safetyGain": 20.0,
+    "economy": {
+     "smokeCount": 2,
+     "flashCount": 0,
+     "totalCostCredits": 400,
+     "safetyDelta": 20,
+     "safetyPer100Cr": 5.0
+    },
+    "budgetCredits": 450,
+    "penaltyFormula": "100 − 0 = 100",
+    "mitigation": {
+     "rawPenalty": 20,
+     "credit": 20,
+     "finalPenalty": 0,
+     "counters": [
+      {
+       "kind": "smoke",
+       "perchIndex": 0,
+       "u": 0.352935577129789,
+       "v": 0.5181503200304923,
+       "startSec": 8.564,
+       "endSec": 20.564,
+       "crossingSec": 11.564,
+       "zoneArrivalSec": null,
+       "blocksLine": true,
+       "wedgeCredit": 10,
+       "zoneCredit": 0
+      },
+      {
+       "kind": "smoke",
+       "perchIndex": 1,
+       "u": 0.5534155214297236,
+       "v": 0.5170304499973115,
+       "startSec": 8.633,
+       "endSec": 20.633,
+       "crossingSec": 11.633,
+       "zoneArrivalSec": null,
+       "blocksLine": true,
+       "wedgeCredit": 10,
+       "zoneCredit": 0
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "Crowded lane: syncs cap the gain",
+   "report": "crowded",
+   "route": "vertical",
+   "executePaceSec": 18,
+   "budgetCredits": 450,
+   "plan": {
+    "counters": [
+     {
+      "kind": "smoke",
+      "perchIndex": 0,
+      "u": 0.3125,
+      "v": 0.5110204368019924,
+      "startSec": 5.207
+     }
+    ],
+    "baselineSafety": 9,
+    "mitigatedSafety": 26.5,
+    "safetyGain": 17.5,
+    "economy": {
+     "smokeCount": 1,
+     "flashCount": 0,
+     "totalCostCredits": 200,
+     "safetyDelta": 17.5,
+     "safetyPer100Cr": 8.8
+    },
+    "budgetCredits": 450,
+    "penaltyFormula": "100 − 73.5 = 26.5",
+    "mitigation": {
+     "rawPenalty": 91,
+     "credit": 17.5,
+     "finalPenalty": 73.5,
+     "counters": [
+      {
+       "kind": "smoke",
+       "perchIndex": 0,
+       "u": 0.3125,
+       "v": 0.5110204368019924,
+       "startSec": 5.207,
+       "endSec": 17.207,
+       "crossingSec": 8.207,
+       "zoneArrivalSec": 9.0,
+       "blocksLine": true,
+       "wedgeCredit": 10,
+       "zoneCredit": 7.5
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "Short route at slow pace",
+   "report": "normal",
+   "route": "short",
+   "executePaceSec": 40,
+   "budgetCredits": 1000,
+   "plan": {
+    "counters": [
+     {
+      "kind": "smoke",
+      "perchIndex": 0,
+      "u": 0.3125,
+      "v": 0.5110204368019924,
+      "startSec": 12.592
+     },
+     {
+      "kind": "smoke",
+      "perchIndex": 1,
+      "u": 0.5125,
+      "v": 0.5242449603551272,
+      "startSec": 7.302
+     }
+    ],
+    "baselineSafety": 65,
+    "mitigatedSafety": 92.5,
+    "safetyGain": 27.5,
+    "economy": {
+     "smokeCount": 2,
+     "flashCount": 0,
+     "totalCostCredits": 400,
+     "safetyDelta": 27.5,
+     "safetyPer100Cr": 6.9
+    },
+    "budgetCredits": 1000,
+    "penaltyFormula": "100 − 7.5 = 92.5",
+    "mitigation": {
+     "rawPenalty": 35,
+     "credit": 27.5,
+     "finalPenalty": 7.5,
+     "counters": [
+      {
+       "kind": "smoke",
+       "perchIndex": 0,
+       "u": 0.3125,
+       "v": 0.5110204368019924,
+       "startSec": 12.592,
+       "endSec": 24.592,
+       "crossingSec": 15.592,
+       "zoneArrivalSec": 20.0,
+       "blocksLine": true,
+       "wedgeCredit": 10,
+       "zoneCredit": 7.5
+      },
+      {
+       "kind": "smoke",
+       "perchIndex": 1,
+       "u": 0.5125,
+       "v": 0.5242449603551272,
+       "startSec": 7.302,
+       "endSec": 19.302,
+       "crossingSec": 10.302,
+       "zoneArrivalSec": null,
+       "blocksLine": true,
+       "wedgeCredit": 10,
+       "zoneCredit": 0
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "Floored route: penalty removed but safety stays 5, so no plan",
+   "report": "floored",
+   "route": "vertical",
+   "executePaceSec": 18,
+   "budgetCredits": 450,
+   "plan": null
+  },
+  {
+   "name": "Budget below one smoke",
+   "report": "normal",
+   "route": "vertical",
+   "executePaceSec": 18,
+   "budgetCredits": 150,
+   "plan": null
+  },
+  {
+   "name": "Insufficient sample",
+   "report": "insufficient",
+   "route": "vertical",
+   "executePaceSec": 18,
+   "budgetCredits": 450,
+   "plan": null
+  }
+ ]
+}

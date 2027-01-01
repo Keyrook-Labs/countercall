@@ -2450,3 +2450,139 @@ def evaluate_execute_plan(
             "counters": [reads[i] for i in range(len(reads))],
         }} if reads else {}),
     }
+
+
+# ---------------- Budget-bounded counter optimizer (mirrors web/src/lib/counterWhiteboard.ts) ----------------
+
+#: Reference purchase costs per placed counter-utility (counterWhiteboard.ts:COUNTER_COST_CREDITS).
+COUNTER_COST_CREDITS = {"smoke": 200, "flash": 250}
+DEFAULT_COUNTER_BUDGET = 450
+
+
+def plan_counter(
+    report: dict, pts: Sequence[tuple[float, float]], pace: float, kind: str, perch_index: int
+) -> Optional[dict]:
+    """Anchor a Smoke or Flash on a perch's exact scored contact. Same arithmetic as counterWhiteboard.ts:planCounter.
+
+    A smoke sits halfway between the perch and its first wedge crossing (or closest approach inside the
+    perch zone) and lands 3 s before it; a flash sits on the crossing and pops 1 s before it.
+    """
+    op = report["operatorSpots"][perch_index]
+    dist, segment, seg_t = _closest_route_segment_t(op["u"], op["v"], pts)
+    entry = _wedge_entry(pts, op)
+    crossing = _route_contact(pts, entry, pace) if entry else None
+    zone = _route_contact(pts, (segment, seg_t), pace) if dist <= OP_ZONE_RADIUS_UV else None
+    contact = crossing or (zone if kind == "smoke" else None)
+    if not contact:
+        return None
+    (cu, cv), sec = contact
+    u, v = ((op["u"] + cu) / 2, (op["v"] + cv) / 2) if kind == "smoke" else (cu, cv)
+    start = _counter_time(max(0.0, sec - (3 if kind == "smoke" else 1)))
+    return {"kind": kind, "perchIndex": perch_index, "u": u, "v": v, "startSec": start}
+
+
+def _route_safety(result: dict) -> float:
+    score = result.get("safetyScore")
+    return score if score is not None else max(SAFETY_FLOOR, 100 - (result.get("exposureIndex") or 0))
+
+
+def counter_economy(counters: Sequence[dict], baseline_safety: float, mitigated_safety: float) -> dict:
+    """Credits spent and safety bought per 100 cr (counterWhiteboard.ts:computeCounterEconomy)."""
+    smokes = sum(1 for c in counters if c["kind"] == "smoke")
+    flashes = sum(1 for c in counters if c["kind"] == "flash")
+    total = smokes * COUNTER_COST_CREDITS["smoke"] + flashes * COUNTER_COST_CREDITS["flash"]
+    delta = mitigated_safety - baseline_safety
+    per_100 = None if total == 0 else (float(_js_fixed(delta * 100 / total, 1)) or 0)
+    return {
+        "smokeCount": smokes,
+        "flashCount": flashes,
+        "totalCostCredits": total,
+        "safetyDelta": delta,
+        "safetyPer100Cr": per_100,
+    }
+
+
+def optimize_counter_plan(
+    report: dict,
+    waypoints_uv: Sequence[tuple[float, float]],
+    execute_pace_sec: float = 18.0,
+    budget_credits: int = DEFAULT_COUNTER_BUDGET,
+) -> Optional[dict]:
+    """Best 1- or 2-piece counter plan within `budget_credits`, or None when nothing affordable raises safety.
+
+    Exhaustive over every perch × {smoke, flash} anchored by `plan_counter`, scored with the golden-pinned
+    `evaluate_execute_plan`. A pair is kept only if it removes strictly more penalty than either piece alone,
+    and a plan is kept only if it strictly raises the displayed safety score: on a floored route a piece can
+    remove penalty that the score never shows, and the optimizer must not sell credits for "+0 safety".
+    Ties break on remaining penalty, then lowest spend. Same result as counterWhiteboard.ts:optimizeCounterPlan.
+    """
+    pts = [(float(u), float(v)) for u, v in waypoints_uv]
+    if len(pts) < 2 or budget_credits < min(COUNTER_COST_CREDITS.values()):
+        return None
+    baseline = evaluate_execute_plan(report, pts, execute_pace_sec, [])
+    if baseline["verdict"] == "INSUFFICIENT_DATA":
+        return None
+    baseline_safety = _route_safety(baseline)
+    baseline_penalty = sum(h["penalty"] for h in baseline["hazards"])
+
+    def final_penalty(result: dict) -> float:
+        return result["mitigation"]["finalPenalty"] if "mitigation" in result else baseline_penalty
+
+    singles: list[dict] = []
+    for index in range(len(report.get("operatorSpots", []))):
+        for kind in ("smoke", "flash"):
+            cost = COUNTER_COST_CREDITS[kind]
+            if cost > budget_credits:
+                continue
+            placement = plan_counter(report, pts, execute_pace_sec, kind, index)
+            if placement is None:
+                continue
+            scored = evaluate_execute_plan(report, pts, execute_pace_sec, [placement])
+            if scored.get("mitigation", {}).get("credit", 0) <= 0:
+                continue
+            singles.append({"placement": placement, "cost": cost, "finalPenalty": final_penalty(scored), "result": scored})
+    if not singles:
+        return None
+
+    plans: list[dict] = []
+
+    def push_plan(counters: list[dict], result: dict) -> None:
+        mitigated = _route_safety(result)
+        if result.get("mitigation", {}).get("credit", 0) <= 0 or mitigated <= baseline_safety:
+            return
+        economy = counter_economy(counters, baseline_safety, mitigated)
+        if economy["totalCostCredits"] > budget_credits:
+            return
+        plans.append({
+            "counters": counters,
+            "baselineSafety": baseline_safety,
+            "mitigatedSafety": mitigated,
+            "safetyGain": float(_js_fixed(mitigated - baseline_safety, 1)),
+            "economy": economy,
+            "result": result,
+            "budgetCredits": budget_credits,
+            "_finalPenalty": final_penalty(result),
+        })
+
+    for single in singles:
+        push_plan([single["placement"]], single["result"])
+    if COUNTER_LIMIT >= 2:
+        for i, a in enumerate(singles):
+            for b in singles[i + 1:]:
+                pa, pb = a["placement"], b["placement"]
+                if (pa["perchIndex"], pa["kind"]) == (pb["perchIndex"], pb["kind"]) or a["cost"] + b["cost"] > budget_credits:
+                    continue
+                scored = evaluate_execute_plan(report, pts, execute_pace_sec, [pa, pb])
+                if final_penalty(scored) < min(a["finalPenalty"], b["finalPenalty"]):
+                    push_plan([pa, pb], scored)
+
+    if not plans:
+        return None
+    best = min(plans, key=lambda p: (
+        -p["mitigatedSafety"],
+        p["_finalPenalty"],
+        p["economy"]["totalCostCredits"],
+        -p["economy"]["safetyPer100Cr"],
+        len(p["counters"]),
+    ))
+    return {k: v for k, v in best.items() if k != "_finalPenalty"}

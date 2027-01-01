@@ -7,16 +7,19 @@ import { leagueRows, notScoredReason, teamRows, type WfRow } from './lib/calibra
 import { DISCORD_LIMIT, fitLines } from './lib/discord';
 import { ownWatchMarkdown } from './lib/selfScout';
 import { matchingPinnedExecute, type ScopedExecuteBrief, type TimeoutExecuteBrief } from './lib/timeoutExecuteHandoff';
-import { EMPTY_VIEW, buildViewSearch } from './lib/urlState';
+import { EMPTY_VIEW, buildViewSearch, sanitizeMap, sanitizeTeam } from './lib/urlState';
 import type { LeagueBenchmark, SelfScoutAudit, SniperHolder, TeamItem, TeamMapReport, WilsonCI } from './types';
 
 export const SYNTHETIC_WATERMARK = 'SYNTHETIC DEMO · NOT REAL MATCH DATA';
 /** Paired setups drawn and lettered on each dossier minimap. */
 export const DOSSIER_SETUPS = 3;
 
+/** A dossier prints one A4 page per map, three at most. */
+export const DOSSIER_MAX_MAPS = 3;
+
 /** The toolbar's dossier: the open map first, then the pool in order, three pages at most. */
 export function dossierMaps(selected: string, ordered: string[]): string[] {
-  return [selected, ...ordered.filter((m) => m !== selected)].filter(Boolean).slice(0, 3);
+  return [selected, ...ordered.filter((m) => m !== selected)].filter(Boolean).slice(0, DOSSIER_MAX_MAPS);
 }
 
 export interface DossierParams {
@@ -25,17 +28,20 @@ export interface DossierParams {
   vsTeamId: string | null;
 }
 
+/**
+ * A shared dossier link is untrusted input, held to the same strict rules as the `?team=…` permalink:
+ * ids and map keys must be well-formed, a repeated map prints once, and at most three pages load
+ * (each map costs two report fetches, so an unbounded list would fan out without limit).
+ */
 export function parseDossierHash(hash: string): DossierParams | null {
   const m = /^#\/dossier(?:\?(.*))?$/.exec(hash.trim());
   if (!m) return null;
   const q = new URLSearchParams(m[1] ?? '');
-  const teamId = q.get('team') ?? '';
+  const teamId = sanitizeTeam(q.get('team'));
   if (!teamId) return null;
-  const maps = (q.get('maps') ?? '')
-    .split(',')
-    .map((s) => s.trim().toLowerCase())
-    .filter(Boolean);
-  return { teamId, maps, vsTeamId: q.get('vs') || null };
+  const maps = [...new Set((q.get('maps') ?? '').split(',').map(sanitizeMap).filter((k): k is string => !!k))]
+    .slice(0, DOSSIER_MAX_MAPS);
+  return { teamId, maps, vsTeamId: sanitizeTeam(q.get('vs')) };
 }
 
 export function buildDossierHash(p: DossierParams): string {

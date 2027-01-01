@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { reportKey, type SyntheticBundle } from '../api';
+import { evaluateExecutePlanClient, reportKey, type SyntheticBundle } from '../api';
 import syntheticBundle from '../data/synthetic-bundle.json';
-import { computeCounterEconomy, COUNTER_COST_CREDITS, DEFAULT_COUNTER_BUDGET, optimizeCounterPlan } from './counterWhiteboard';
+import { computeCounterEconomy, COUNTER_COST_CREDITS, DEFAULT_COUNTER_BUDGET, optimizeCounterPlan, planCounter } from './counterWhiteboard';
 import { buildTimeoutExecuteBrief, executeEconomyLabel } from './timeoutExecuteHandoff';
 import { buildPresetRoutes } from '../presets';
 import type { StressTestResult, TeamMapReport } from '../types';
+import goldenOptimizer from '../../../tests/golden_optimizer.json';
 
 const BUNDLE = syntheticBundle as unknown as SyntheticBundle;
 const getDemoReport = (team: string, map: string, side: 'defender' | 'attacker') => BUNDLE.reports[reportKey(team, map, side)] ?? null;
@@ -136,21 +137,62 @@ describe('optimizeCounterPlan', () => {
   });
 
   it('selects a 2-piece counter combo when a route crosses two distinct scored Operator perches', () => {
+    const report = getDemoReport('SYN-AUR', 'lotus', 'defender')!;
+    const route: [number, number][] = [[0.2, 0.8], [0.55, 0.45], [0.78, 0.28]];
+    const singleBudget = optimizeCounterPlan(report, route, 18, 200);
+    const fullBudget = optimizeCounterPlan(report, route, 18, 450);
+    expect(singleBudget).not.toBeNull();
+    expect(fullBudget).not.toBeNull();
+    expect(fullBudget!.counters.map((c) => c.kind)).toEqual(['smoke', 'smoke']);
+    expect(fullBudget!.economy.totalCostCredits).toBe(400);
+    expect([fullBudget!.baselineSafety, fullBudget!.mitigatedSafety]).toEqual([20, 54]);
+    expect(fullBudget!.mitigatedSafety).toBeGreaterThan(singleBudget!.mitigatedSafety);
+    expect(fullBudget!.result.mitigation!.finalPenalty).toBeLessThan(singleBudget!.result.mitigation!.finalPenalty);
+  });
+
+  it('regression: the dual-perch Haven route is floored, so no spend is recommended at any budget', () => {
+    // This route scores max(5, 100 − 114) = 5. The best pair only reaches 100 − 102, still the floor:
+    // the optimizer used to recommend up to 450 cr here for "+0 safety".
     const report = getDemoReport('SYN-AUR', 'haven', 'defender')!;
     const [op0, op1] = report.operatorSpots;
-    expect(op0 && op1).toBeTruthy();
     const dualRoute: [number, number][] = [
       [Math.max(0.05, op0.u - 0.1), Math.min(0.95, op0.v + 0.1)],
       [Math.min(0.95, op0.u + 0.04), Math.max(0.05, op0.v - 0.04)],
       [Math.min(0.95, op1.u + 0.04), Math.max(0.05, op1.v - 0.04)],
       [Math.min(0.95, op1.u + 0.1), Math.max(0.05, op1.v - 0.1)],
     ];
-    const singleBudget = optimizeCounterPlan(report, dualRoute, 22, 200);
-    const fullBudget = optimizeCounterPlan(report, dualRoute, 22, 450);
-    expect(singleBudget).not.toBeNull();
-    expect(fullBudget).not.toBeNull();
-    expect(fullBudget!.counters.length).toBe(2);
-    expect(fullBudget!.economy.totalCostCredits).toBeLessThanOrEqual(450);
-    expect(fullBudget!.result.mitigation!.finalPenalty).toBeLessThan(singleBudget!.result.mitigation!.finalPenalty);
+    expect(evaluateExecutePlanClient(report, dualRoute, 22, []).penaltyFormula).toBe('max(5, 100 − 114) = 5 (floor 5)');
+    for (const budget of [200, 450, 1000]) expect(optimizeCounterPlan(report, dualRoute, 22, budget)).toBeNull();
+  });
+
+  // The MCP tool (engine/analytics.py:optimize_counter_plan) pins the same fixture, placement for placement.
+  it.each(goldenOptimizer.cases)('matches the Python optimizer exactly: $name', (c) => {
+    const report = goldenOptimizer.reports[c.report as keyof typeof goldenOptimizer.reports] as unknown as TeamMapReport;
+    const route = goldenOptimizer.routes[c.route as keyof typeof goldenOptimizer.routes] as [number, number][];
+    const plan = optimizeCounterPlan(report, route, c.executePaceSec, c.budgetCredits);
+    if (c.plan === null) {
+      expect(plan).toBeNull();
+      return;
+    }
+    expect(plan).not.toBeNull();
+    const { result, ...rest } = plan!;
+    const { penaltyFormula, mitigation, ...expected } = c.plan;
+    expect(rest).toStrictEqual(expected);
+    expect(result.penaltyFormula).toBe(penaltyFormula);
+    expect(result.mitigation).toStrictEqual(mitigation);
+  });
+
+  it('never sells credits for +0 safety on a floored route, even when a piece removes penalty', () => {
+    const report = goldenOptimizer.reports.floored as unknown as TeamMapReport;
+    const route = goldenOptimizer.routes.vertical as [number, number][];
+    const pace = 18;
+    const baseline = evaluateExecutePlanClient(report, route, pace, []);
+    expect(baseline.safetyScore).toBe(5);
+    expect(baseline.penaltyFormula).toBe('max(5, 100 − 120) = 5 (floor 5)');
+    const smoke = planCounter(report, route, pace, 'smoke', 0)!;
+    const scored = evaluateExecutePlanClient(report, route, pace, [smoke]);
+    expect(scored.mitigation!.credit).toBeGreaterThan(0);
+    expect(scored.safetyScore).toBe(5);
+    expect(optimizeCounterPlan(report, route, pace, 1000)).toBeNull();
   });
 });

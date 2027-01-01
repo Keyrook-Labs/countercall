@@ -154,6 +154,19 @@ describe('dossier binder page', () => {
     expect(parseDossierHash(link.hash)).toEqual(params);
     expect(parseViewSearch(link.search)).toMatchObject({ team: 'SYN-KRN', map: 'pearl' });
   });
+
+  it('treats a shared dossier link as untrusted: well-formed ids, each map once, three pages at most', () => {
+    // Before: every listed map loaded (two report fetches each) and repeats printed duplicate pages.
+    const many = Array.from({ length: 40 }, (_, i) => `map${i}`).join(',');
+    expect(parseDossierHash(`#/dossier?team=SYN-AUR&maps=${many}`)!.maps).toEqual(['map0', 'map1', 'map2']);
+    expect(parseDossierHash('#/dossier?team=SYN-AUR&maps=Lotus,lotus,,LOTUS,haven')).toEqual(
+      { teamId: 'SYN-AUR', maps: ['lotus', 'haven'], vsTeamId: null });
+    expect(parseDossierHash('#/dossier?team=SYN-AUR&maps=lotus,<img src=x>,../../api&vs=<script>')).toEqual(
+      { teamId: 'SYN-AUR', maps: ['lotus'], vsTeamId: null });
+    expect(parseDossierHash('#/dossier?team=%3Cscript%3E&maps=lotus')).toBeNull();
+    expect(parseDossierHash(`#/dossier?team=${'A'.repeat(65)}`)).toBeNull();
+    expect(parseDossierHash('#/dossier?team=SYN-AUR')).toEqual({ teamId: 'SYN-AUR', maps: [], vsTeamId: null });
+  });
 });
 
 describe('pinned execute in the A4 Coach Binder', () => {
