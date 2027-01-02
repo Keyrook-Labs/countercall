@@ -4,7 +4,15 @@
 
 On synthetic Haven defense, a coach pins **C Long** as Plan A and clicks **Counter Top Op Wedge**. A smoke clips the C Site Operator’s recorded wedge. The same route and hit pace now read **54 → 76 safety**. A 10-point wedge goes to zero and a 24-point perch zone drops to 12, accounting for all **22 points**. The demo had to produce the same explanation in a browser on GitHub Pages and in a local FastAPI session. JetBrains Air helped a solo builder work on those two runtimes and the coach workflow in parallel. The shared tests made the result reviewable. [December 29 bonus-prize announcement](https://cloud9.devpost.com/updates/47942-tell-your-ai-story) · [Judge walkthrough](JUDGE.md)
 
-## Wave 32 · Can Junie explain the same call as the coach’s screen?
+## Real Moments · Prompt That Worked, Bug Caught & Change Rejected (v1.18.0)
+
+![Live PyCharm and JetBrains Junie 10-tool stdio MCP proof running countercall_verify_parity with 430/430 passing tests](docs_dev/mcp-proof-v118.png)
+
+- **Prompt that worked:** Asking Junie & Air to run the exact same deterministic occlusion/mitigation arithmetic in both Python (`engine/analytics.py`) and TypeScript (`web/src/lib/sightline.ts`) backed by shared golden fixtures (`tests/golden_counter_utility.json`) — then wiring all **10 live Junie MCP tools** (including `countercall_defensive_playbook`, `countercall_compare_teams`, and `countercall_verify_parity`) directly onto that single verified engine.
+- **Bug the agent-assisted verification caught:** A randomized sweep across 3,443 routes exposed a 1-ULP tie-break disagreement between Python's `math.hypot` and JS `Math.hypot` that shifted a hazard to another route segment; switching both engines to explicitly ordered `sqrt(dx*dx + dy*dy)` locked **0.000 discrepancy across all 21,803 routes**.
+- **Change we rejected and why:** Rejected estimating observed ability landing spots from cast direction and rejected shipping scrubbed GRID exports on GitHub Pages — keeping **Cast Origin & Aim Ray** spatially honest and generating a 100% synthetic league for public Pages (`158` pytest + `272` Vitest = `430/430` PASS).
+
+## Wave 32–36 · Can Junie explain the same call as the coach’s screen?
 
 Try this prompt in Junie with [the project MCP configuration](.junie/mcp/mcp.json) set to synthetic mode.
 
@@ -34,7 +42,7 @@ The upgrade also caught a stale verification path. The old HTTP file looked for 
 
 ```mermaid
 flowchart LR
-  J["Junie · 7 MCP tools"] --> PY["Python engine · 153 pytest"]
+  J["Junie · 10 MCP tools"] --> PY["Python engine · 158 pytest"]
   PY <--> G["Shared scoring and Self-Scout fixtures"]
   TS["React workbench · 272 Vitest"] <--> G
   PY --> H["HTTP Client · 9 endpoints"]

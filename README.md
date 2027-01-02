@@ -1,11 +1,11 @@
 # CounterCall v1.18.0
 
-**VALORANT & Game Changers Operator Profiler, Utility-to-Op Sync, 60-Second Tactical Timeout Mode, Anti-Op Counter-Utility Whiteboard, Self-Scout Workbench, and 7-Tool JetBrains Junie MCP Server for Cloud9 Coaches.**
+**VALORANT & Game Changers Operator Profiler, Utility-to-Op Sync, 60-Second Tactical Timeout Mode, Anti-Op Counter-Utility Whiteboard, Self-Scout Workbench, and 10-Tool JetBrains Junie MCP Server for Cloud9 Coaches.**
 
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-Zero--Login%20Preview-00AEEF?style=flat-square)](https://keyrook-labs.github.io/countercall/)
 [![Category 1](https://img.shields.io/badge/Cloud9%20x%20JetBrains-Category%201%20VAL%2FGC-FF4655?style=flat-square)](https://cloud9.devpost.com/)
 [![JetBrains Tools](https://img.shields.io/badge/Built%20with-JetBrains%20Air%20%2B%20Junie%20MCP-6B57FF?style=flat-square)](AI_SHOWCASE.md)
-[![Tests](https://img.shields.io/badge/Tests-425%20Passing-2DD4A8?style=flat-square)](#run-tests)
+[![Tests](https://img.shields.io/badge/Tests-430%20Passing-2DD4A8?style=flat-square)](#run-tests)
 [![Spatial Honesty](https://img.shields.io/badge/Spatial-Cast%20Origin%20%2B%20Aim%20Ray-E5A93C?style=flat-square)](docs_dev/METHODOLOGY.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](LICENSE)
 
@@ -31,7 +31,7 @@
 
 ---
 
-## Wave 32 · Seven live JetBrains Junie MCP tools
+## Wave 36 · Ten live JetBrains Junie MCP tools
 
 [Junie’s project configuration](.junie/mcp/mcp.json) launches the [standard-library JSON-RPC server](engine/mcp_server.py) over stdio. No MCP SDK or running HTTP service is required. The default `auto` mode prefers an existing local cache. For the same synthetic teams as GitHub Pages, choose either command from the repository root.
 
@@ -49,6 +49,9 @@ COUNTERCALL_MODE=synthetic .venv/bin/python engine/mcp_server.py
 | `countercall_optimize_plan` | Same route, optional `budget_credits` (200–1,000, default 450) | Smoke/Flash placements, cost and safety gained per 100 credits |
 | `countercall_self_scout` | Optional `own_team_id`, `opponent_team_id`, `map`, `side` (our Lotus attack by default) | Readable Operator perches, setups, adjustments, later repeats and opposite-side Op-rate delta with Newcombe 95% CI |
 | `countercall_timeout_pack` | Optional `team_id`, `map`, `side` (scouted Haven defense), integer `budget` (0–1,000, default 450) | Full-buy 60s script, all nine round states, optimized route and `discordBrief` under 2,000 characters |
+| `countercall_defensive_playbook` | Optional `team_id`, `map`, `side` | Complete map defensive playbook with Wilson 95% CIs, Op-sync support utility timings, split-half adaptation and counter-strat pack |
+| `countercall_compare_teams` | Optional `team_a`, `team_b`, `map` | Head-to-head Op-rate Newcombe 95% CI delta, perch overlap and map-pool veto edge |
+| `countercall_verify_parity` | Optional `team_id`, `map`, `side` | Live deterministic solver check, Wilson interval validation and golden fixture verification |
 
 The two route tools also accept `team_id`, `map`, `side` and `execute_pace_sec` (3–95, default 18). The team tools default to the first indexed team. Self-Scout prefers an indexed own squad and picks a distinct opponent. Pass both IDs for a specific matchup.
 
