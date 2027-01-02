@@ -1,29 +1,34 @@
-# CounterCall v1.10.0 · 30-Second Judge Fast-Path
+# CounterCall v1.17.0 · Wave 32 judge walkthrough
 
-**Cloud9 × JetBrains Sky’s The Limit 2026 · Category 1 · VALORANT / Game Changers · Wave 17**
+**Cloud9 × JetBrains Sky’s The Limit 2026 · Category 1 · VALORANT / Game Changers**
 
-[Open the synthetic Haven Execute Lab](https://keyrook-labs.github.io/countercall/?team=SYN-AUR&map=haven&side=defender&view=execute)
+## 30 seconds from an Operator read to a timeout call
 
-| Time | What to look for |
+[Open Haven defense in Scout](https://keyrook-labs.github.io/countercall/?team=SYN-AUR&map=haven&side=defender). The public demo runs without a login and uses only the fictional league in [engine/synthetic.py](engine/synthetic.py).
+
+| Time | Coach action | What to check |
+| --- | --- | --- |
+| 0–10s | On the C Site Operator card, click **Counter in Execute Lab →** once. | Both plans use **C Long at T+22s**. Plan A holds the original route. Plan B adds a **200 cr smoke** under the 450 cr cap. |
+| 10–20s | Inspect the two hazard rows and the safety score. | The aim wedge drops **10 → 0** and the perch zone **24 → 12**. That explains **46 raw − 22 credit = 24 net** and **54 → 76 safety**, or **+11.0 safety/100cr**. Safety measures historical exposure on a heuristic scale. |
+| 20–30s | Click **Send to 60s Timeout**, then **Start 60s Timeout**. | The pinned call keeps the C Long route, smoke timing and spend. Follow **00–15s OP ALERT**, **15–35s UTILITY COUNTER** and **35–55s EXECUTE CALL**. Use the last five seconds to confirm the call. |
+
+Open **Dossier** in the same tab to carry the pin into the **three-page A4 Coach Binder**. Each landscape page covers one map and both sides. The pinned execute appears on the matching map only. Choose **Print / Save A4 PDF** or [preview a fresh three-map binder](https://keyrook-labs.github.io/countercall/#/dossier?team=SYN-AUR&maps=haven,lotus,ascent&vs=SYN-GC). The link carries map selections. Pins stay in the browser session.
+
+## Three ways to check the evidence
+
+1. **Priority-Tiered Utility Pills and Graphic Pool Veto Matrix.** [Open Haven attack](https://keyrook-labs.github.io/countercall/?team=SYN-AUR&map=haven&side=attacker). Enable **Utility** if hidden. Switch among **Top**, **Setups**, **Smokes**, **Flashes**, **Recon** and **Stall**. Top shows up to ten spots and empty categories are disabled. Ability visuals show **Cast Origin & Aim Ray**. Open **Pool** with **Shift+P** to compare the DEF/ATK Wilson intervals and round win rates against the 50% tick. **OP THREAT**, **BAN RISK**, **TARGET** and **CONTEST** summarize played maps. Actual veto choices are unavailable.
+2. **60s Timeout LIFT bars.** [Open Lotus attack, Late / clutch](https://keyrook-labs.github.io/countercall/?team=SYN-AUR&map=lotus&side=attacker&bucket=late_clutch). Compare **8/16** rounds with an Op (50%, Wilson 95% CI 28–72%) against **8/48** across the half (17%, CI 9–30%). The lower bound clears the baseline tick, so this row earns **LIFT**. Check **Eco** for the no-sample state.
+3. **2D Self-Scout and replay.** [Audit Stratos Nova GC’s Lotus defense against Aurora Red GC’s attack](https://keyrook-labs.github.io/countercall/?team=SYN-AUR&map=lotus&side=attacker&view=self-scout&own=SYN-GC). Select **C Bend Op perch**. It appears in **15/17 Op rounds** (Wilson 95% CI 66–97%), scores **88%** for the next series and repeats in **3/3** later series. **Watch S4 · R4 (T+10.4s)** pauses at **T+8.4s**. Play the contact, then choose **Back to Self-Scout**. The head-to-head Op-rate gap is **+18.8 percentage points** (17/48 vs 8/48, Newcombe 95% CI +1.1 to +35.0).
+
+## Local JetBrains Junie MCP · seven tools
+
+The [Junie configuration](.junie/mcp/mcp.json) starts a local stdio process. GitHub Pages runs the UI independently. For a reproducible demo set `COUNTERCALL_MODE=synthetic` in the client environment. The default `auto` mode prefers a local cache.
+
+| Ask Junie to… | Tools |
 | --- | --- |
-| **0–10s** | Choose **C Long** and click **Optimize (≤450 cr)**. CounterCall deterministically evaluates 1- and 2-piece Smoke/Flash combos, auto-pins the baseline route (`54 safety`) as **Plan A**, and applies the budget-optimal C Site smoke (`200 cr · +11.0 safety/100cr`). |
-| **10–20s** | Read the live Plan A → Plan B diff: **+22 safer** (`54 → 76`), C Site wedge **10 → 0**, perch zone **24 → 12**, and exact arithmetic **46 raw − 22 credit = 24 penalty**. |
-| **20–30s** | Click **Send to 60s Timeout** (or **Copy Comms Call**). The timestamped counter-play + economy (`200 cr · +11.0 safety/100cr`) pins beneath the 60-second clock and carries straight into **Export Pack (.md)**, `<2,000`-char Discord brief, and the 1-page A4 **Coach Binder (`#/dossier`)**. |
+| Find teams, inspect Operator cards and compare maps | `countercall_overview`, `countercall_scout_team`, `countercall_map_pool` |
+| Score the route, then optimize its Smoke/Flash spend | `countercall_stress_test`, `countercall_optimize_plan` |
+| Reproduce C Bend with `{"own_team_id":"SYN-GC","opponent_team_id":"SYN-AUR","map":"lotus","side":"defender"}` | `countercall_self_scout` uses **our** side. The web link selects the **opponent's** side. |
+| Prepare a full-buy headset call with `{"team_id":"SYN-AUR","map":"haven","side":"defender","budget":450}` | `countercall_timeout_pack` selects the safest preset at 18s, then optimizes it. Here it selects **A Long**, with **29 raw − 13.5 credit = 15.5 net**. Copy `discordBrief` for all three phases in fewer than 2,000 characters. |
 
-## Self-Scout and evidence replay
-
-[Open the zero-login Lotus Self-Scout](https://keyrook-labs.github.io/countercall/?team=SYN-AUR&map=lotus&side=attacker&view=self-scout&own=SYN-GC)
-
-| Time | What to look for |
-| --- | --- |
-| **0–10s** | Select **C Bend Op perch** to focus its recorded aim wedge on the Lotus map. Stratos Nova GC used it in **15/17 Op rounds** (Wilson 95% CI **66–97%**). It has an **88%** next-series score and recurred in **3/3** later series. |
-| **10–20s** | Click **Watch S4 · R4 (T+10.4s)**. **2D Round Replay** pauses on Stratos Nova GC’s defense at **T+8.4s**, two seconds before the recorded contact. Press **Play** to see it, then choose **Back to Self-Scout** to return to the focused perch. |
-| **20–30s** | Find Aurora Red GC’s cyan **A Root** perch and **A Main Dark Cover** on the map. **Head-to-Head Matchup Delta** shows an Op buy-rate gap of **+18.8 pp** (Newcombe 95% CI **+1.1 to +35.0 pp**). The action calls cover A Root, the Dark Cover pairing, and rotating our first contact from C Bend to A Door. |
-
-Pick **60s Timeout** to turn the opponent report into a timed call sequence. In **Execute Lab**, **Compare Default vs Alternate** shows how a changed route and pace affect exposure to historical aim wedges and utility.
-
-Use **Copy brief** for a Discord-sized note or **Export Pack (.md)** for evidence from both halves. Both include **Our Own Predictability Watch**. Open **Dossier** for the A4 landscape Coach Binder.
-
-The public demo uses the fictional league in [`engine/synthetic.py`](engine/synthetic.py). The same report and Self-Scout calculations run against a licensed local GRID cache. Ability visuals show **Cast Origin & Aim Ray**. Opening utility timing compares medians from historical halves.
-
-For the **$1,000 Best AI-Powered Workflow Story**, see the [AI showcase](AI_SHOWCASE.md) and the [JetBrains engineering log](docs_dev/JETBRAINS_AI_WORKFLOW.md).
+**Wave 32 verification** covered **425 tests** (153 pytest including 55 MCP tests, 272 Vitest), both stdio entry points, TypeScript and the synthetic Pages build. [Run the tests](README.md#run-tests) · [$1,000 Best AI-Powered Workflow Story](AI_SHOWCASE.md) · [JetBrains engineering log](docs_dev/JETBRAINS_AI_WORKFLOW.md)

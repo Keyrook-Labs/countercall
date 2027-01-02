@@ -1,26 +1,44 @@
-# CounterCall v1.16.0 · The smoke that had to add up
+# CounterCall v1.17.0 · The smoke that had to add up
 
 **Cloud9 × JetBrains Sky’s The Limit 2026 · Category 1 VAL/GC · $1,000 Best AI-Powered Workflow Story**
 
 On synthetic Haven defense, a coach pins **C Long** as Plan A and clicks **Counter Top Op Wedge**. A smoke clips the C Site Operator’s recorded wedge. The same route and hit pace now read **54 → 76 safety**. A 10-point wedge goes to zero and a 24-point perch zone drops to 12, accounting for all **22 points**. The demo had to produce the same explanation in a browser on GitHub Pages and in a local FastAPI session. JetBrains Air helped a solo builder work on those two runtimes and the coach workflow in parallel. The shared tests made the result reviewable. [December 29 bonus-prize announcement](https://cloud9.devpost.com/updates/47942-tell-your-ai-story) · [Judge walkthrough](JUDGE.md)
+
+## Wave 32 · Can Junie explain the same call as the coach’s screen?
+
+Try this prompt in Junie with [the project MCP configuration](.junie/mcp/mcp.json) set to synthetic mode.
+
+> Scout Aurora Red GC on Haven defense. Prepare a 450-credit full-buy timeout. Replay the recommended route with and without the suggested utility, show the penalty arithmetic, then give me a Discord call. Separately, check what Aurora can read about Stratos Nova GC’s Lotus defense.
+
+| Step | MCP tools | Evidence the coach can check |
+| --- | --- | --- |
+| Identify the teams and map | `countercall_overview`, `countercall_map_pool`, `countercall_scout_team` | Verify synthetic mode, select the played map and inspect the leading Operator card. |
+| Prepare the call | `countercall_timeout_pack` | Read the full-buy gauge against the all-rounds baseline, then follow OP ALERT, UTILITY COUNTER and EXECUTE CALL. The headset brief fits in one Discord message. |
+| Reproduce the spend | `countercall_stress_test`, `countercall_optimize_plan` | Pass the execute phase’s UV points and pace back to the solver. For A Long at 18s the 200 cr smoke earns 13.5 points. **29 raw − 13.5 credit = 15.5 net** gives **84.5 safety**, up from 71. |
+| Check our own habits | `countercall_self_scout` | Set **our** side to defender. C Bend appears in 15/17 Op rounds (Wilson 95% CI 66–97%) and repeats in 3/3 later series. The Op-rate gap against Aurora’s attack is +18.8 pp (Newcombe 95% CI +1.1 to +35.0). |
+
+**Why do the two Haven calls differ?** The Scout button follows the C Site threat onto C Long at 22s. A fresh Timeout compares preset routes at 18s and selects A Long before buying utility. Replaying the exact waypoints, pace and placements makes each score independently checkable. The [Python tests](tests/test_mcp_server.py) replay the MCP answer through the stress tool. The [React tests](web/src/App.replay.test.tsx) follow the C Site card through to the pinned call.
+
+The upgrade also caught a stale verification path. The old HTTP file looked for a bare array of teams and nine buckets from `/api/timeout`. The API wraps teams in `teams` and returns one selected bucket plus its baseline. The full nine-state table lives on `/api/report`. The refreshed requests exercise every application endpoint.
+
+**Verified in Wave 32** · **425 tests passed** (153 pytest including 55 MCP tests, 272 Vitest in 24 files). Both `.venv/bin/python -m engine.mcp_server` and `.venv/bin/python engine/mcp_server.py` list and execute all seven tools. Tests check errors, zero spend, absent samples, and a strict limit below 2,000 characters across all 54 synthetic reports. TypeScript and the synthetic Pages build passed.
 
 ## JetBrains Tool Matrix & Verification Pipeline
 
 | JetBrains Tool | Committed Evidence in Repo | Role in CounterCall |
 | --- | --- | --- |
 | **PyCharm / WebStorm / IntelliJ IDEA** | [`.idea/runConfigurations/`](.idea/runConfigurations/) (7 shared configs) + [`.idea/inspectionProfiles/Project_Default.xml`](.idea/inspectionProfiles/Project_Default.xml) | Unified Python (`.venv` FastAPI + SQLite + MCP) and TypeScript (`web/` Vite + Vitest) workspace with strict type and unused-import inspections. |
-| **JetBrains HTTP Client** | [`requests/countercall-api.http`](requests/countercall-api.http) | Executable API verification suite with inline `client.test(...)` assertions across `/api/overview`, `/api/teams`, `/api/report`, `/api/matchup`, `/api/timeout`, and `POST /api/stress-test`. |
-| **Junie (AI Coding Agent) & MCP Server** | [`.junie/guidelines.md`](.junie/guidelines.md) + [`.junie/mcp/mcp.json`](.junie/mcp/mcp.json) + [`engine/mcp_server.py`](engine/mcp_server.py) | Enforced statistical honesty (Wilson 95% CIs, strict chronological isolation), GRID license isolation, bit-exact parity, and exposes **5 live coaching/ROI MCP tools** (`countercall_overview`, `countercall_scout_team`, `countercall_map_pool`, `countercall_stress_test`, `countercall_optimize_plan`) directly inside PyCharm/Junie. |
-| **JetBrains Air** | [`docs_dev/JETBRAINS_AI_WORKFLOW.md`](docs_dev/JETBRAINS_AI_WORKFLOW.md) | Parallelized backend ingest/statistics streams against frontend TacticalMap/Execute Lab work while merging only behind `119` pytest + `272` Vitest (`391` total) + `21,803`-route & `60`-case optimizer golden parity checks. |
+| **JetBrains HTTP Client** | [Nine executable requests](requests/countercall-api.http) | Discover teams and maps, then verify the report, map pool, matchup, timeout, stress test and benchmark against the local API. |
+| **Junie and MCP** | [Guidelines](.junie/guidelines.md) · [Server](engine/mcp_server.py) · [Timeout script](engine/timeout.py) | Expose seven tools using the same local reports, Self-Scout audit and solver as the workbench. |
+| **JetBrains Air** | [Engineering log](docs_dev/JETBRAINS_AI_WORKFLOW.md) | Coordinate work on ingest, statistics and the coach UI, then check the shared fixtures in both runtimes. |
 
 ```mermaid
 flowchart LR
-  J["Junie (.junie/guidelines.md + 5-Tool MCP)"] --> A["JetBrains Air Parallel Streams"]
-  A --> PY["Python Engine (PyCharm · 119 pytest)"]
-  A --> TS["React/TS Console (WebStorm · 272 Vitest)"]
-  PY <--> G["0.000 Discrepancy Golden Parity (21,803 routes)"]
-  TS <--> G
-  G --> H["JetBrains HTTP Client (.http) + 1280×800 Chrome QA"]
+  J["Junie · 7 MCP tools"] --> PY["Python engine · 153 pytest"]
+  PY <--> G["Shared scoring and Self-Scout fixtures"]
+  TS["React workbench · 272 Vitest"] <--> G
+  PY --> H["HTTP Client · 9 endpoints"]
+  TS --> P["Synthetic GitHub Pages build"]
 ```
 
 ## Three prompts that made the work testable
@@ -82,13 +100,11 @@ Run **Pytest Suite** and **Vitest Suite**, then open Haven defense for Aurora Re
 
 ![Execute Lab on synthetic Lotus attack immediately after the Scout handoff, with the same route in both plans and +10.5 safety under a 450-credit budget](docs_dev/screenshot-execute-graphic-v111.png)
 
-## Waves 20–23 (v1.13.0–v1.16.0) · 5-Tool Junie MCP Server, Graphic Pool Matrix & Visual QA Catches
+## Waves 20–23 · Visual QA and optimizer parity
 
-- **5-Tool JetBrains Junie MCP Server (`.junie/mcp/mcp.json` → `engine/mcp_server.py`):** Added zero-dependency JSON-RPC 2.0 stdio tools `countercall_overview`, `countercall_scout_team`, `countercall_map_pool`, `countercall_stress_test`, and **`countercall_optimize_plan`** (budget-bounded Smoke/Flash ROI solver matching Execute Lab). Verified end-to-end via live subprocess stdio tests in [test_mcp_server.py](tests/test_mcp_server.py).
-- **Three real bugs caught by `1280×800` visual QA & pytest:**
-  1. `MapPoolStrip` used `tile.offsetLeft` relative to `.topbar` instead of `.pool-strip`, scrolling `Lotus` off the left edge; switching to bounding-rect centering (`tr.left - sr.left + strip.scrollLeft`) with `<` / `>` chevrons eliminated clipping (`0px` overflow).
-  2. `TacticalMap` utility pills initially rendered `"Top 10 15"` when 15 spots existed while the canvas sliced to 10; capping `countUtilityTier(spots, 'all')` to `Math.min(10, spots.length)` with label `Top` made the strip read **`Top 10 · Setups 3 · Smokes 3 · Flashes 4 · Recon 4 · Stall 0`** cleanly ([screenshot-utility-pills-v115.png](docs_dev/screenshot-utility-pills-v115.png)).
-  3. `countercall_scout_team` initially returned the nested `map` dict instead of the string key; `test_mcp_server.py` caught the contract mismatch immediately.
-  4. **Cross-runtime optimizer parity catch (`tests/golden_optimizer.json`):** Auditing `countercall_optimize_plan` against the browser Execute Lab solver exposed 22/60 budget-tie and `+0`-safety buy discrepancies between Python and TypeScript. Porting the exact candidate/tie-break logic and pinning all 60 cases in a shared golden fixture brought Python MCP ↔ TypeScript Execute Lab discrepancy to `0.000`, verified alongside strict `parseDossierHash` validation and collision-free map callout placement (`391/391` automated tests PASS: `119` pytest + `272` Vitest).
+- The map strip measured a tile relative to the top bar and scrolled Lotus off the left edge. Measuring the tile and strip bounding rectangles together fixed the centering.
+- The Utility filter once showed **Top 10 15** for fifteen available spots. The pill now shows **Top 10**, the number visible on the map.
+- A schema check caught `countercall_scout_team` returning the nested map object where Junie expected a map key.
+- The first MCP optimizer used a route-centroid heuristic and missed an affordable smoke. On synthetic Haven, the [regression test](tests/test_mcp_server.py) now requires **48 → 55.5** for the same route. The [shared optimizer fixture](tests/golden_optimizer.json) has nine cases covering placement choices, budget limits and routes where no spend improves safety.
 
 ![Priority-tiered Utility filter pill strip on Haven Attack at 1280×800](docs_dev/screenshot-utility-pills-v115.png)

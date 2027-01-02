@@ -1,97 +1,129 @@
-### CounterCall — JetBrains HTTP Client Verification Suite
-### Run directly inside PyCharm / IntelliJ IDEA / WebStorm against the "CounterCall API" run configuration.
-
+### CounterCall v1.17.0 — run all requests in order against the CounterCall API configuration.
+### The HTTP client discovers IDs and a played map locally. Use COUNTERCALL_MODE=synthetic for the demo.
 @baseUrl = http://127.0.0.1:8090
 
-### 1. Service Overview & Mode Check (Synthetic or Local GRID Cache)
+### 1. Dataset and mode
 GET {{baseUrl}}/api/overview
 Accept: application/json
 
 > {%
-    client.test("Overview returns 200 with league metadata", function () {
-        client.assert(response.status === 200, "Expected HTTP 200");
-        client.assert(response.body.seriesCount > 0, "Expected seriesCount > 0");
+    client.test("Indexed series and teams", function () {
+        client.assert(response.status === 200 && response.body.seriesProcessed > 0, "Expected indexed series");
+        client.assert(response.body.teamsIndexed >= 2, "Matchup needs two teams");
     });
 %}
 
-### 2. List Available Teams & Capture First Team ID
+### 2. Select the first opponent and a different squad
 GET {{baseUrl}}/api/teams
 Accept: application/json
 
 > {%
-    client.test("Teams list is non-empty", function () {
-        client.assert(response.status === 200, "Expected HTTP 200");
-        client.assert(Array.isArray(response.body) && response.body.length >= 2, "Expected at least 2 teams");
-        client.global.set("teamId", response.body[0].id);
-        client.global.set("ownTeamId", response.body[1].id);
+    client.test("Two distinct team IDs", function () {
+        const teams = response.body.teams;
+        client.assert(response.status === 200 && Array.isArray(teams) && teams.length >= 2, "Expected two teams");
+        client.assert(teams[0].teamId !== teams[1].teamId, "Duplicate team");
+        client.global.set("teamId", teams[0].teamId);
+        client.global.set("ownTeamId", teams[1].teamId);
     });
 %}
 
-### 3. Team Map Report (Operator Spots + Op-Sync Utility + Empirical-Bayes Walk-Forward)
-GET {{baseUrl}}/api/report?team={{teamId}}&map=lotus&side=defender
+### 3. Discover a played map
+GET {{baseUrl}}/api/teams/{{teamId}}/maps
 Accept: application/json
 
 > {%
-    client.test("Report returns scored Operator perches and counter cards", function () {
-        client.assert(response.status === 200, "Expected HTTP 200");
-        client.assert(response.body.operatorProfile !== undefined, "Missing operatorProfile");
-        client.assert(Array.isArray(response.body.counterCards), "Missing counterCards");
+    client.test("Played maps", function () {
+        const maps = response.body.maps;
+        client.assert(response.status === 200 && maps.length > 0, "No maps");
+        const selected = maps.find(m => m.map === "haven") || maps[0];
+        client.global.set("mapKey", selected.map);
     });
 %}
 
-### 4. Head-to-Head Matchup & Self-Scout Delta
-GET {{baseUrl}}/api/matchup?team={{teamId}}&own={{ownTeamId}}&map=lotus&side=defender
+### 4. Operator profile, paired casts, walk-forward evidence and all nine round states
+GET {{baseUrl}}/api/report?team_id={{teamId}}&map={{mapKey}}&side=defender&phase_max_t=35
 Accept: application/json
 
 > {%
-    client.test("Matchup returns valid comparison payload", function () {
-        client.assert(response.status === 200, "Expected HTTP 200");
-        client.assert(response.body.team !== undefined, "Missing matchup team summary");
+    client.test("Report and optional counter placement", function () {
+        const r = response.body;
+        client.assert(response.status === 200 && r.operatorProfile.opRateCI.n === r.sample.roundsCount, "Missing Op sample");
+        client.assert(Array.isArray(r.counterCards) && Array.isArray(r.pairedUtilitySyncs), "Missing cards or pairs");
+        client.assert(r.validation.operatorWalkForward && Object.keys(r.timeoutBuckets).length === 9, "Missing evidence");
+        const counters = r.operatorSpots.length ? [{kind: "smoke", perchIndex: 0, u: 0.49, v: 0.45, startSec: 14}] : [];
+        client.global.set("counters", JSON.stringify(counters));
     });
 %}
 
-### 5. 60s Tactical Timeout Card
-GET {{baseUrl}}/api/timeout?team={{teamId}}&map=lotus&side=defender
+### 5. Map pool with optional comparison
+GET {{baseUrl}}/api/map-pool?team_id={{teamId}}&vs_team_id={{ownTeamId}}
 Accept: application/json
 
 > {%
-    client.test("Timeout endpoint returns 9 round-state buckets", function () {
-        client.assert(response.status === 200, "Expected HTTP 200");
-        client.assert(Array.isArray(response.body.buckets), "Expected round-state buckets");
+    client.test("Map pool includes both sides", function () {
+        const pool = response.body;
+        client.assert(response.status === 200 && pool.vsTeam.teamId !== pool.team.teamId, "Missing comparison");
+        client.assert(pool.maps.length > 0 && pool.maps.every(m => m.sides.defender && m.sides.attacker && m.vs), "Missing sides");
     });
 %}
 
-### 6. Execute Lab Counter-Utility Stress-Test (Python <-> TypeScript 0.000 Parity)
+### 6. Opposite-side comparison
+GET {{baseUrl}}/api/matchup?our_team_id={{ownTeamId}}&opponent_team_id={{teamId}}&map={{mapKey}}&our_side=attacker
+Accept: application/json
+
+> {%
+    client.test("Our attack against their defense", function () {
+        const m = response.body;
+        client.assert(response.status === 200 && m.ourSide === "attacker" && m.opponentSide === "defender", "Wrong sides");
+        client.assert(m.ours.opRate && m.opponent.opRate && Array.isArray(m.calloutCollisions), "Missing matchup evidence");
+    });
+%}
+
+### 7. One timeout state against its all-rounds baseline
+GET {{baseUrl}}/api/timeout?team_id={{teamId}}&map={{mapKey}}&side=defender&situation=full_buy
+Accept: application/json
+
+> {%
+    client.test("Full buy versus baseline", function () {
+        const t = response.body;
+        client.assert(response.status === 200 && t.bucket.key === "full_buy" && t.baseline.key === "all", "Wrong buckets");
+        client.assert(t.bucket.opProbCI.n <= t.baseline.opProbCI.n, "Full-buy sample exceeds baseline");
+    });
+%}
+
+### 8. Execute Lab with a smoke when a perch is available
 POST {{baseUrl}}/api/stress-test
 Content-Type: application/json
 
 {
-  "teamId": "{{teamId}}",
-  "map": "lotus",
+  "team_id": "{{teamId}}",
+  "map": "{{mapKey}}",
   "side": "defender",
-  "hitPaceSec": 18,
-  "waypoints": [
-    [0.52, 0.78],
-    [0.48, 0.54],
-    [0.51, 0.36]
-  ],
-  "counters": [
-    {
-      "id": "smoke-1",
-      "kind": "smoke",
-      "x": 0.49,
-      "y": 0.45,
-      "startSec": 14.0,
-      "durationSec": 12.0,
-      "label": "B Upper"
-    }
-  ]
+  "execute_pace_sec": 18,
+  "waypoints_uv": [[0.52, 0.78], [0.48, 0.54], [0.51, 0.36]],
+  "counter_utilities": {{counters}}
 }
 
 > {%
-    client.test("Stress test returns deterministic exposure & safety score", function () {
-        client.assert(response.status === 200, "Expected HTTP 200");
-        client.assert(typeof response.body.exposure === "number", "Expected numeric exposure");
-        client.assert(typeof response.body.safety === "number", "Expected numeric safety");
+    client.test("Exposure and safety agree or the sample is insufficient", function () {
+        const r = response.body;
+        client.assert(response.status === 200 && r.waypointsCount === 3, "Invalid route");
+        if (r.verdict === "INSUFFICIENT_DATA") {
+            client.assert(r.safetyScore === null && r.exposureIndex === null, "Unexpected score");
+        } else {
+            client.assert(r.safetyScore + r.exposureIndex === 100 && r.penaltyFormula.length > 0, "Invalid score");
+        }
+    });
+%}
+
+### 9. League benchmark
+GET {{baseUrl}}/api/benchmark
+Accept: application/json
+
+> {%
+    client.test("Walk-forward and readability benchmarks", function () {
+        const b = response.body;
+        client.assert(response.status === 200 && b.operatorSpotRepeatability && b.openingUtilityRepeatability, "Missing repeatability");
+        client.assert(b.habitValidation && b.mapMeta, "Missing habit validation or map meta");
     });
 %}

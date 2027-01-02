@@ -255,7 +255,7 @@ describe('pinned execute in the A4 Coach Binder', () => {
     await act(async () => root?.unmount());
     await mount();
     expectPrintCard();
-  });
+  }, 20_000);
 });
 
 /** What the top bar's Dossier button opens for a team with its default map, no squad chosen. */

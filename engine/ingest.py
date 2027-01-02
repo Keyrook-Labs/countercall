@@ -22,20 +22,17 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 from datetime import UTC, datetime
 from typing import Iterator, Optional
 
-try:
-    from compression import zstd as _zstd_mod  # Python 3.14+ stdlib
-
-    def open_zst_text(path: pathlib.Path):
-        return _zstd_mod.open(path, "rt", encoding="utf-8")
-
-except ImportError:  # pragma: no cover
-    import zstandard as _zstandard  # type: ignore
-
-    def open_zst_text(path: pathlib.Path):
-        return _zstandard.open(path, "rt", encoding="utf-8")
-
-
 from engine.maps import ability_category, infer_site_from_callout, nearest_callout
+
+
+def open_zst_text(path: pathlib.Path):
+    # Only ingestion needs a Zstandard reader. Cache consumers can run with the standard library.
+    try:
+        from compression import zstd  # Python 3.14+
+    except ImportError:  # pragma: no cover
+        import zstandard as zstd  # type: ignore
+    return zstd.open(path, "rt", encoding="utf-8")
+
 
 SNIPER_WEAPONS = frozenset({"operator", "outlaw", "marshal"})
 

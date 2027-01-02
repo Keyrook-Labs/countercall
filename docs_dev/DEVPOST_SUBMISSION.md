@@ -32,7 +32,7 @@ A tactical timeout lasts 60 seconds. A coach needs to know where the Operator is
 
 It combines the two suggested Category 1 blueprints: utility placement and Operator profiling.
 
-On Haven defense, Cloud9 fields an Operator in 30 of 81 rounds (37%, 95% CI 27–48%) and in 62% of full buys, at a median team loadout of $4,680. OXY is the main holder. An Omen Dark Cover cast from C Site pairs with 7 of those 30 rounds, not all of them timed on observed contact. The observed round win rates were 47% with an Operator (95% Wilson CI 30%–64%) and 39% on non-Op full buys (95% Wilson CI 19%–64%). The intervals overlap substantially, illustrating why CounterCall shows confidence intervals alongside the estimates.
+On Haven defense, Cloud9 fields an Operator in 30 of 81 rounds (37%, 95% CI 27–48%) and in 62% of full buys, at a median team loadout of $4,680. An Omen Dark Cover cast from C Site pairs with 7 of those 30 rounds, not all of them timed on observed contact. The observed round win rates were 47% with an Operator (95% Wilson CI 30%–64%) and 39% on non-Op full buys (95% Wilson CI 19%–64%). The intervals overlap substantially, illustrating why CounterCall shows confidence intervals alongside the estimates.
 
 ## How we built it
 

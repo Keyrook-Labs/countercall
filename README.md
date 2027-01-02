@@ -1,11 +1,11 @@
-# CounterCall v1.16.0
+# CounterCall v1.17.0
 
-**VALORANT & Game Changers Operator Profiler, Utility-to-Op Sync, 60-Second Tactical Timeout Mode, Anti-Op Counter-Utility Whiteboard, Self-Scout Workbench, and 5-Tool JetBrains Junie MCP Server for Cloud9 Coaches.**
+**VALORANT & Game Changers Operator Profiler, Utility-to-Op Sync, 60-Second Tactical Timeout Mode, Anti-Op Counter-Utility Whiteboard, Self-Scout Workbench, and 7-Tool JetBrains Junie MCP Server for Cloud9 Coaches.**
 
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-Zero--Login%20Preview-00AEEF?style=flat-square)](https://keyrook-labs.github.io/countercall/)
 [![Category 1](https://img.shields.io/badge/Cloud9%20x%20JetBrains-Category%201%20VAL%2FGC-FF4655?style=flat-square)](https://cloud9.devpost.com/)
 [![JetBrains Tools](https://img.shields.io/badge/Built%20with-JetBrains%20Air%20%2B%20Junie%20MCP-6B57FF?style=flat-square)](AI_SHOWCASE.md)
-[![Tests](https://img.shields.io/badge/Tests-391%20Passing-2DD4A8?style=flat-square)](#run-tests)
+[![Tests](https://img.shields.io/badge/Tests-425%20Passing-2DD4A8?style=flat-square)](#run-tests)
 [![Spatial Honesty](https://img.shields.io/badge/Spatial-Cast%20Origin%20%2B%20Aim%20Ray-E5A93C?style=flat-square)](docs_dev/METHODOLOGY.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](LICENSE)
 
@@ -20,7 +20,7 @@
 | Scout + 1-Click `Counter in Execute Lab →` | Priority-Tiered Utility Filter Pill Strip |
 | :---: | :---: |
 | ![CounterCall Scout on synthetic Lotus with held-out walk-forward evidence, Operator perch and above-the-fold Counter in Execute Lab CTA](docs_dev/screenshot-scout.png) | ![CounterCall v1.15.0 Priority-Tiered Utility Filter Pill Strip on Haven Attack](docs_dev/screenshot-utility-pills-v115.png) |
-| Empirical-Bayes walk-forward (`817` real GRID series), Wilson 95% CIs, and 1-click jump straight into Execute Lab. | Single-click tactical filter strip (`Top 10 · Setups · Smokes · Flashes · Recon · Stall`) with live per-tier counts. |
+| Synthetic Empirical-Bayes walk-forward evidence, Wilson 95% CIs, and 1-click jump straight into Execute Lab. | Single-click tactical filter strip (`Top 10 · Setups · Smokes · Flashes · Recon · Stall`) with live per-tier counts. |
 
 | Execute Lab Optimizer (`≤450 cr` ROI) | 60s Tactical Timeout + Graphic Map Pool Matrix |
 | :---: | :---: |
@@ -31,9 +31,36 @@
 
 ---
 
-## What's new in v1.13.0–v1.16.0 · 5-Tool JetBrains Junie MCP Server, Utility Pills & Graphic Pool Veto Matrix
+## Wave 32 · Seven live JetBrains Junie MCP tools
 
-- **5-Tool Native JetBrains Junie MCP Server (`.junie/mcp/mcp.json` → `engine/mcp_server.py`).** Zero-dependency JSON-RPC 2.0 stdio MCP server exposing 5 live coaching tools (`countercall_overview`, `countercall_scout_team`, `countercall_map_pool`, `countercall_stress_test`, and **`countercall_optimize_plan`** budget-bounded Smoke/Flash ROI solver) directly inside PyCharm / JetBrains Junie alongside executable JetBrains HTTP Client tests (`requests/countercall-api.http`) and strict `.idea/inspectionProfiles/`.
+[Junie’s project configuration](.junie/mcp/mcp.json) launches the [standard-library JSON-RPC server](engine/mcp_server.py) over stdio. No MCP SDK or running HTTP service is required. The default `auto` mode prefers an existing local cache. For the same synthetic teams as GitHub Pages, choose either command from the repository root.
+
+```sh
+COUNTERCALL_MODE=synthetic .venv/bin/python -m engine.mcp_server
+COUNTERCALL_MODE=synthetic .venv/bin/python engine/mcp_server.py
+```
+
+| Tool | What to send | What to inspect |
+| --- | --- | --- |
+| `countercall_overview` | `{}` | Mode, map list, indexed team count and sample team IDs |
+| `countercall_scout_team` | Optional `team_id`, `map`, `side` | Leading Operator spots and counter cards, default Lotus defense |
+| `countercall_map_pool` | Optional `team_id`, `vs_team_id` | Played maps, side rates, Wilson intervals and comparison evidence |
+| `countercall_stress_test` | `waypoints_uv` with at least two points, optional `counter_utilities` | Scored hazards, credit and the exact safety formula |
+| `countercall_optimize_plan` | Same route, optional `budget_credits` (200–1,000, default 450) | Smoke/Flash placements, cost and safety gained per 100 credits |
+| `countercall_self_scout` | Optional `own_team_id`, `opponent_team_id`, `map`, `side` (our Lotus attack by default) | Readable Operator perches, setups, adjustments, later repeats and opposite-side Op-rate delta with Newcombe 95% CI |
+| `countercall_timeout_pack` | Optional `team_id`, `map`, `side` (scouted Haven defense), integer `budget` (0–1,000, default 450) | Full-buy 60s script, all nine round states, optimized route and `discordBrief` under 2,000 characters |
+
+The two route tools also accept `team_id`, `map`, `side` and `execute_pace_sec` (3–95, default 18). The team tools default to the first indexed team. Self-Scout prefers an indexed own squad and picks a distinct opponent. Pass both IDs for a specific matchup.
+
+**Try the new tools in Junie** with these JSON arguments.
+
+- `countercall_self_scout` with `{"own_team_id":"SYN-GC","opponent_team_id":"SYN-AUR","map":"lotus","side":"defender"}` reproduces the C Bend read in the [judge walkthrough](JUDGE.md). **READABLE BY OPPONENT · BREAK HABIT** requires at least four opportunities, appearances in two series and both observed share and Empirical-Bayes next-series score at or above one third.
+- `countercall_timeout_pack` with `{"team_id":"SYN-AUR","map":"haven","side":"defender","budget":450}` ranks the same presets as Timeout at an 18s pace, then optimizes the safest route. It calls A Long with a 200 cr smoke. The score moves **71 → 84.5**, or **+6.8 safety/100cr**. At zero budget the same route keeps its baseline and ROI is null. A **LIFT** flag requires the round-state Wilson lower bound to exceed the map-side baseline.
+
+For the FastAPI interface, run [all nine JetBrains HTTP Client requests](requests/countercall-api.http) in sequence against the **CounterCall API** run configuration. The requests discover team IDs and a played map before checking report, matchup, timeout, stress-test and benchmark responses.
+
+## Utility Pills and Graphic Pool Veto Matrix
+
 - **Priority-Tiered Utility Filter Pill Strip (`v1.15.0`).** Replaces buried `<select>` dropdowns in `TacticalMap` with a single-click tactical pill strip (`Top 10 · Setups · Smokes · Flashes · Recon · Stall`) with live per-tier counts and automatic disabled states for zero-count tiers.
 - **Unclipped Centered Topbar Map Strip & Graphic Veto/Op-Threat Pool Matrix (`v1.13.0`).** Auto-centered map strip with `<` / `>` scroll controls at `1280×800`, plus **`OP THREAT` / `BAN RISK` / `TARGET` / `CONTEST`** badges and 50%-ticked **Round WR bars** in the Pool modal.
 
@@ -180,9 +207,9 @@ Reproducible on your local clone of `cloud9esports/stl-hackathon-2026-grid-start
 | **Interactive Query Latency** | **~15 ms median** repeat report · **0.1–0.2 s median** first view of a map-side, which reads the league once for the blend · **1.82 ms median** map pool | Live SQLite-backed FastAPI generation on Apple Silicon |
 | **Full Corpus Ingest** | **262.6s** · **~3.8× speedup** | Compared with ~16.5 min extrapolated from the previous ingest rate |
 
-### Real Cloud9 & Cloud9 GC Findings (Measured Locally)
-- **Cloud9 (VCT Americas, Haven Defender, `n = 81` rounds across 8 series):** Cloud9 fields an Operator on **37% of all defender rounds** (`30/81`, **62% of full buys**), primarily on **OXY (Jett: 25 rds, Neon: 5 rds)** with a median team loadout trigger of **\$4,680**. The observed round win rates were **47% with an Operator** (95% Wilson CI **30%–64%**) and **39% on non-Op full buys** (95% Wilson CI **19%–64%**). The intervals overlap substantially, illustrating why CounterCall displays confidence intervals alongside its estimates. Omen **Dark Cover from C Site (~3s)** pairs with **23% of Op rounds (`n = 7`, not all of them contact-timed)**, while Cypher **Spycam at C Site (`n = 9`, 99% aim coherence)** anchors the opening setup.
-- **Cloud9 GC (Game Changers, Haven & Lotus Defender):** **marceline (Neon)** leads defender Operator duties (`29%` Op rate on Haven Defender, `64%` Op round WR, `64%` sniper FK rate on Haven; `20%` Op rate on Lotus Defender, `64%` Op round WR with **\$5,390–\$5,530** loadout trigger), supported by repeatable early recon/setup casts (`Fade Prowler` / `Cypher Spycam`).
+### Reading a local report
+
+In the local Haven defense sample, the team bought an Operator in 30 of 81 rounds across eight series (37%, Wilson 95% CI 27–48%). Its round win rate was 47% with an Operator (Wilson 95% CI 30–64%) and 39% on non-Operator full buys (19–64%). The overlap leaves the win-rate difference uncertain. Keep player-specific scouting and match identifiers in the local workbench.
 
 ---
 
@@ -230,6 +257,8 @@ cd web && npm install && npm run build && cd ..
 
 ## Run Tests
 
+**Wave 32 verified 425 passing tests** across 153 pytest tests (including 55 in `tests/test_mcp_server.py`) and 272 Vitest tests in 24 files. Both stdio launch modes list and execute all seven tools.
+
 The suites check complete Python/TypeScript result parity for smoke and flash, the map and A/B workflow, replay evidence, walk-forward isolation, the pinned execute in exports and the binder, and the public GRID license boundary.
 
 ```bash
@@ -254,7 +283,7 @@ npm run build:pages
 ## Documentation & JetBrains Workflow
 
 - **[JUDGE.md](JUDGE.md)** · Open the featured Self-Scout matchup and follow the coach calls.
-- **[AI_SHOWCASE.md](AI_SHOWCASE.md)** · Follow the prompts, bugs and verification from counter-utility scoring through the Wave 16 coach handoff.
+- **[AI_SHOWCASE.md](AI_SHOWCASE.md)** · Follow the prompts, bugs and verification from counter-utility scoring through the Wave 32 Junie workflow.
 
 - **[`docs_dev/METHODOLOGY.md`](docs_dev/METHODOLOGY.md)** — Statistical formulas, GRID caveat handling, Op+Utility sync algorithm, and walk-forward validation design.
 - **[`docs_dev/JETBRAINS_AI_WORKFLOW.md`](docs_dev/JETBRAINS_AI_WORKFLOW.md)** — **Bonus Prize (*Best AI-Powered Workflow Story*)**: how JetBrains Air, `.idea/` run configurations, and agentic verification loops built CounterCall and caught real production bugs.

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import math
-import os
 import pathlib
 from typing import Literal, Optional
 
@@ -22,8 +21,7 @@ from engine.analytics import (
     list_team_maps,
     list_teams,
 )
-from engine.ingest import default_cache_path
-from engine.synthetic import build_synthetic_db
+from engine.database import resolve_db_path
 
 app = FastAPI(
     title="CounterCall API",
@@ -50,24 +48,6 @@ async def disable_api_caching(request: Request, call_next):
     if request.url.path.startswith("/api/"):
         response.headers["Cache-Control"] = "no-store"
     return response
-
-
-def resolve_db_path() -> str:
-    mode = os.environ.get("COUNTERCALL_MODE", "auto").lower()
-    real_path = default_cache_path()
-    syn_path = pathlib.Path(__file__).resolve().parent.parent / ".cache" / "synthetic_demo_v15.sqlite"
-
-    if mode == "synthetic":
-        if not syn_path.exists():
-            build_synthetic_db(syn_path)
-        return str(syn_path)
-
-    if real_path.exists():
-        return str(real_path)
-
-    if not syn_path.exists():
-        build_synthetic_db(syn_path)
-    return str(syn_path)
 
 
 @app.get("/api/overview")

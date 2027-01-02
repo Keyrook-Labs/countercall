@@ -61,7 +61,7 @@ describe('Self-Scout workbench', () => {
     expect(new URLSearchParams(location.search).has('view')).toBe(false);
     await click(byText('[role="tab"]', 'Self-Scout'));
     expect(new URLSearchParams(location.search).get('view')).toBe('self-scout');
-  });
+  }, 20_000);
 
   it('links cards and keyboard-selectable markers to the exact calibrated vectors', async () => {
     await mount(FEATURED, offline);

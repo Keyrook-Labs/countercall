@@ -6,13 +6,19 @@ JetBrains Junie, JetBrains AI Assistant, and any MCP-compatible client.
 
 Run via `.junie/mcp/mcp.json` or:
     .venv/bin/python -m engine.mcp_server
+    .venv/bin/python engine/mcp_server.py
 """
 
 from __future__ import annotations
 
 import json
 import sys
+from pathlib import Path
 from typing import Any
+
+if not __package__:
+    # Direct script execution puts engine/, not its parent, on the import path.
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from engine.analytics import (
     COUNTER_COST_CREDITS,  # noqa: F401  re-exported: formerly defined here
@@ -24,10 +30,14 @@ from engine.analytics import (
     list_teams,
     optimize_counter_plan,
 )
-from engine.api import resolve_db_path
+from engine.database import resolve_db_path
+from engine.maps import load_maps
+from engine.selfscout import READABLE_FLAG, matchup_delta, self_scout_audit
+from engine.stats import READABLE_BAR, READABLE_MIN_OPPORTUNITIES, READABLE_MIN_SERIES
+from engine.timeout import build_timeout_pack
 
 PROTOCOL_VERSION = "2024-11-05"
-SERVER_INFO = {"name": "countercall-mcp", "version": "1.16.0"}
+SERVER_INFO = {"name": "countercall-mcp", "version": "1.17.0"}
 
 TOOLS: list[dict[str, Any]] = [
     {
@@ -102,6 +112,40 @@ TOOLS: list[dict[str, Any]] = [
             "additionalProperties": False,
         },
     },
+    {
+        "name": "countercall_self_scout",
+        "description": (
+            "Audit our side for readable Operator perches and opening setups with Wilson 95% CIs, "
+            "Empirical-Bayes scores and the opposite-side Newcombe Op-rate delta."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "own_team_id": {"type": "string", "description": "Defaults to an indexed own squad when available."},
+                "opponent_team_id": {"type": "string", "description": "Defaults to the first other team."},
+                "map": {"type": "string", "default": "lotus"},
+                "side": {"type": "string", "enum": ["defender", "attacker"], "default": "attacker"},
+            },
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "countercall_timeout_pack",
+        "description": (
+            "Prepare a 60s full-buy timeout against the scouted side with Op risk by round state, "
+            "optimized counter-utility, safety/100cr and a Discord brief under 2,000 characters."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "team_id": {"type": "string"},
+                "map": {"type": "string", "default": "haven"},
+                "side": {"type": "string", "enum": ["defender", "attacker"], "default": "defender"},
+                "budget": {"type": "integer", "default": DEFAULT_COUNTER_BUDGET, "minimum": 0, "maximum": 1000},
+            },
+            "additionalProperties": False,
+        },
+    },
 ]
 
 
@@ -114,9 +158,102 @@ def _default_team_id(db_path: str, team_id: str | None) -> str:
     return teams[0]["teamId"]
 
 
+def _self_scout(db_path: str, args: dict) -> dict:
+    own, opp = args.get("own_team_id"), args.get("opponent_team_id")
+    if not own or not opp:
+        teams = list_teams(db_path)
+        if not own:
+            candidates = [t for t in teams if t["teamId"] != opp]
+            squad = next((t for t in candidates if t["isOwnSquad"]), None)
+            own = squad["teamId"] if squad else next((t["teamId"] for t in candidates), None)
+        if not opp:
+            opp = next((t["teamId"] for t in teams if t["teamId"] != own), None)
+    if not own or not opp or own == opp:
+        raise ValueError("Self-Scout requires two distinct indexed teams.")
+
+    side, map_key = args["side"], args["map"]
+    ours = build_team_map_report(db_path, own, map_key, side)
+    theirs = build_team_map_report(db_path, opp, map_key, "defender" if side == "attacker" else "attacker")
+    audit = self_scout_audit(ours)
+    delta = matchup_delta(ours, theirs)
+    # Keep the ranked evidence and adjustments without shipping replay identifiers.
+    habits = [{k: v for k, v in h.items() if k not in ("evidenceRounds", "roundNums")}
+              for h in audit["habits"]]
+    return {
+        **audit,
+        "habits": habits,
+        "thresholds": {
+            "flag": READABLE_FLAG,
+            "minOpportunities": READABLE_MIN_OPPORTUNITIES,
+            "minSeriesSeen": READABLE_MIN_SERIES,
+            "minObservedShare": READABLE_BAR,
+            "minNextSeriesScore": READABLE_BAR,
+            "method": "Wilson 95% CI for observed share, Empirical-Bayes next-series score",
+        },
+        "topReadable": {
+            kind: [h["name"] for h in habits if h["readable"] and h["kind"] == kind][:3]
+            for kind in ("OP_PERCH", "SETUP", "UTILITY")
+        },
+        "matchup": {
+            **{k: delta[k] for k in ("ourTeam", "theirTeam", "ourSide", "theirSide", "ourRounds", "theirRounds", "opRate", "calls")},
+            "method": "Our Op rate minus theirs on opposite sides, Newcombe 95% CI",
+        },
+        "validation": ours["validation"],
+    }
+
+
+def _arguments(name: str, arguments: dict | None) -> dict:
+    schema = next((tool["inputSchema"] for tool in TOOLS if tool["name"] == name), None)
+    if schema is None:
+        raise KeyError(f"Unknown MCP tool: {name}")
+    if arguments is None:
+        arguments = {}
+    if not isinstance(arguments, dict):
+        raise ValueError("Tool arguments must be an object.")
+    props = schema["properties"]
+    for key, value in arguments.items():
+        if key not in props:
+            raise ValueError(f"Unknown argument: {key}")
+        spec = props[key]
+        if spec["type"] == "string" and (not isinstance(value, str) or not value.strip()):
+            raise ValueError(f"{key} must be a non-empty string.")
+        if "enum" in spec and value not in spec["enum"]:
+            raise ValueError(f"{key} must be one of {spec['enum']}.")
+        if spec["type"] == "array" and not isinstance(value, list):
+            raise ValueError(f"{key} must be an array.")
+    for key in schema.get("required", []):
+        if key not in arguments:
+            raise ValueError(f"{key} is required.")
+    args = {**{k: v["default"] for k, v in props.items() if "default" in v}, **arguments}
+    if name in ("countercall_self_scout", "countercall_timeout_pack"):
+        args["map"] = args["map"].lower()
+        if args["map"] not in load_maps():
+            raise ValueError(f"Unknown map: {args['map']}")
+    if "budget" in args:
+        low, high = props["budget"]["minimum"], props["budget"]["maximum"]
+        if type(args["budget"]) is not int or not low <= args["budget"] <= high:
+            raise ValueError(f"budget must be an integer in [{low}, {high}].")
+    if "waypoints_uv" in args:
+        points = args["waypoints_uv"]
+        if len(points) < 2 or any(
+            not isinstance(p, list) or len(p) != 2 or any(type(x) not in (int, float) or not 0 <= x <= 1 for x in p)
+            for p in points
+        ):
+            raise ValueError("waypoints_uv must contain at least two numeric UV pairs within [0, 1].")
+    return args
+
+
 def execute_tool(name: str, arguments: dict[str, Any] | None = None) -> dict[str, Any]:
-    args = arguments or {}
+    args = _arguments(name, arguments)
     db_path = resolve_db_path()
+
+    if name == "countercall_self_scout":
+        return _self_scout(db_path, args)
+
+    if name == "countercall_timeout_pack":
+        tid = _default_team_id(db_path, args.get("team_id"))
+        report = build_team_map_report(db_path, tid, args["map"], args["side"])
+        return build_timeout_pack(report, args["budget"])
 
     if name == "countercall_overview":
         ov = get_overview(db_path)
@@ -216,7 +353,7 @@ def _optimize_counter_plan(
 def handle_request(msg: dict[str, Any]) -> dict[str, Any] | None:
     method = msg.get("method")
     req_id = msg.get("id")
-    params = msg.get("params") or {}
+    params = msg.get("params", {})
 
     if method == "notifications/initialized":
         return None
@@ -235,10 +372,10 @@ def handle_request(msg: dict[str, Any]) -> dict[str, Any] | None:
     if method == "tools/list":
         return {"jsonrpc": "2.0", "id": req_id, "result": {"tools": TOOLS}}
     if method == "tools/call":
-        tool_name = params.get("name", "")
-        tool_args = params.get("arguments") or {}
         try:
-            payload = execute_tool(tool_name, tool_args)
+            if not isinstance(params, dict):
+                raise ValueError("Tool params must be an object.")
+            payload = execute_tool(params.get("name", ""), params.get("arguments", {}))
             return {
                 "jsonrpc": "2.0",
                 "id": req_id,
