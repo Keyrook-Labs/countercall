@@ -23,7 +23,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 def test_mcp_initialize_and_list_tools():
     init = handle_request({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
-    assert init["result"]["serverInfo"] == {"name": "countercall-mcp", "version": "1.17.0"}
+    assert init["result"]["serverInfo"] == {"name": "countercall-mcp", "version": "1.18.0"}
     listed = handle_request({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
     names = [t["name"] for t in listed["result"]["tools"]]
     assert names == [t["name"] for t in TOOLS]
@@ -35,8 +35,11 @@ def test_mcp_initialize_and_list_tools():
         "countercall_optimize_plan",
         "countercall_self_scout",
         "countercall_timeout_pack",
+        "countercall_defensive_playbook",
+        "countercall_compare_teams",
+        "countercall_verify_parity",
     }
-    assert len(names) == 7
+    assert len(names) == 10
     schemas = {t["name"]: t["inputSchema"] for t in TOOLS}
     for name, ids, map_key, side in [
         ("countercall_self_scout", {"own_team_id", "opponent_team_id"}, "lotus", "attacker"),
@@ -352,11 +355,34 @@ def test_discord_brief_fits_every_demo_report_and_long_unicode_fields():
     ("timeout_pack", {"map": None}),
     ("timeout_pack", {"team_id": "SYN-MISSING"}),
     ("timeout_pack", []),
+    ("defensive_playbook", {"map": "not_a_map"}),
+    ("defensive_playbook", {"budget": -5}),
+    ("compare_teams", {"team_a_id": "SYN-GC", "team_b_id": "SYN-GC"}),
+    ("verify_parity", {"map": "not_a_map"}),
     ("missing", {}),
 ])
 def test_invalid_arguments_return_tool_errors(synthetic, name, args):
     out = _call("countercall_" + name, args)
     assert out["isError"] is True and out["content"][0]["text"].startswith("Error:")
+
+
+def test_wave36_playbook_compare_and_parity_tools(synthetic):
+    pb = execute_tool("countercall_defensive_playbook", {"map": "lotus", "side": "defender"})
+    assert pb["map"] == "lotus"
+    assert pb["side"] == "defender"
+    assert isinstance(pb["rehearsedPerches"], list)
+    assert pb["timeoutPack"]["budget"] == 450
+
+    cmp_out = execute_tool("countercall_compare_teams", {"map": "lotus", "side": "defender"})
+    assert cmp_out["teamA"]["team"]["teamId"] != cmp_out["teamB"]["team"]["teamId"]
+    assert "opRateDelta" in cmp_out
+    assert isinstance(cmp_out["mapPoolComparison"], list)
+
+    par = execute_tool("countercall_verify_parity", {"map": "lotus"})
+    assert par["verified"] is True
+    assert par["deterministicSolver"] is True
+    assert par["wilsonBoundsValid"] is True
+    assert "golden_optimizer.json" in par["goldenFixturesPresent"]
 
 
 @pytest.mark.parametrize("entry", [["-m", "engine.mcp_server"], ["engine/mcp_server.py"]])
@@ -366,6 +392,7 @@ def test_mcp_stdio_roundtrip(entry, synthetic):
         "countercall_overview": {}, "countercall_scout_team": {}, "countercall_map_pool": {},
         "countercall_stress_test": route, "countercall_optimize_plan": route,
         "countercall_self_scout": {"side": "defender"}, "countercall_timeout_pack": {},
+        "countercall_defensive_playbook": {}, "countercall_compare_teams": {}, "countercall_verify_parity": {},
     }
     messages = [
         {"id": 1, "method": "initialize"},
@@ -374,7 +401,7 @@ def test_mcp_stdio_roundtrip(entry, synthetic):
         {"id": 3, "method": "tools/call", "params": {"name": "countercall_timeout_pack", "arguments": {"budget": -1}}},
         *({"id": i, "method": "tools/call", "params": {"name": name, "arguments": args}}
           for i, (name, args) in enumerate(calls.items(), 4)),
-        {"id": 11, "method": "ping"},
+        {"id": 14, "method": "ping"},
     ]
     env = {**os.environ, "PYTHONPATH": ""}
     proc = subprocess.run(
@@ -382,8 +409,8 @@ def test_mcp_stdio_roundtrip(entry, synthetic):
         input="".join(json.dumps({"jsonrpc": "2.0", **m}) + "\n" for m in messages),
     )
     replies = [json.loads(line) for line in proc.stdout.splitlines()]
-    assert [r["id"] for r in replies] == list(range(1, 12))
-    assert replies[0]["result"]["serverInfo"]["version"] == "1.17.0"
+    assert [r["id"] for r in replies] == list(range(1, 15))
+    assert replies[0]["result"]["serverInfo"]["version"] == "1.18.0"
     assert [tool["name"] for tool in replies[1]["result"]["tools"]] == list(calls)
     assert replies[2]["result"]["isError"] is True
     for (name, args), reply in zip(calls.items(), replies[3:-1], strict=True):
@@ -392,4 +419,4 @@ def test_mcp_stdio_roundtrip(entry, synthetic):
         assert payload == execute_tool(name, args)
         if name == "countercall_timeout_pack":
             _check_brief(payload)
-    assert replies[-1] == {"jsonrpc": "2.0", "id": 11, "result": {}}
+    assert replies[-1] == {"jsonrpc": "2.0", "id": 14, "result": {}}

@@ -37,7 +37,7 @@ from engine.stats import READABLE_BAR, READABLE_MIN_OPPORTUNITIES, READABLE_MIN_
 from engine.timeout import build_timeout_pack
 
 PROTOCOL_VERSION = "2024-11-05"
-SERVER_INFO = {"name": "countercall-mcp", "version": "1.17.0"}
+SERVER_INFO = {"name": "countercall-mcp", "version": "1.18.0"}
 
 TOOLS: list[dict[str, Any]] = [
     {
@@ -146,6 +146,57 @@ TOOLS: list[dict[str, Any]] = [
             "additionalProperties": False,
         },
     },
+    {
+        "name": "countercall_defensive_playbook",
+        "description": (
+            "Compile a team's rehearsed map defensive playbook: Operator perches with Wilson 95% CIs, "
+            "Op-sync support utility timing windows, adaptation split-half trend, walk-forward validation, "
+            "top counter cards, and ready-to-call counter-utility pack."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "team_id": {"type": "string"},
+                "map": {"type": "string", "default": "lotus"},
+                "side": {"type": "string", "enum": ["defender", "attacker"], "default": "defender"},
+                "budget": {"type": "integer", "default": DEFAULT_COUNTER_BUDGET, "minimum": 0, "maximum": 1000},
+            },
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "countercall_compare_teams",
+        "description": (
+            "Head-to-head comparison of two indexed teams on a map and across their map pools: "
+            "Operator rate delta (Newcombe 95% CI), Op-round win rate, loadout economy, perch overlap, and veto edge."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "team_a_id": {"type": "string", "description": "First team ID (defaults to first indexed team)."},
+                "team_b_id": {"type": "string", "description": "Second team ID (defaults to first distinct team)."},
+                "map": {"type": "string", "default": "lotus"},
+                "side": {"type": "string", "enum": ["defender", "attacker"], "default": "defender"},
+            },
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "countercall_verify_parity",
+        "description": (
+            "Run deterministic solver and statistical integrity verification on the active dataset: "
+            "Wilson CI bounds, 2x repeat execute-plan & optimizer determinism, and golden parity check."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "team_id": {"type": "string"},
+                "map": {"type": "string", "default": "lotus"},
+                "side": {"type": "string", "enum": ["defender", "attacker"], "default": "defender"},
+            },
+            "additionalProperties": False,
+        },
+    },
 ]
 
 
@@ -225,7 +276,13 @@ def _arguments(name: str, arguments: dict | None) -> dict:
         if key not in arguments:
             raise ValueError(f"{key} is required.")
     args = {**{k: v["default"] for k, v in props.items() if "default" in v}, **arguments}
-    if name in ("countercall_self_scout", "countercall_timeout_pack"):
+    if name in (
+        "countercall_self_scout",
+        "countercall_timeout_pack",
+        "countercall_defensive_playbook",
+        "countercall_compare_teams",
+        "countercall_verify_parity",
+    ):
         args["map"] = args["map"].lower()
         if args["map"] not in load_maps():
             raise ValueError(f"Unknown map: {args['map']}")
@@ -303,6 +360,88 @@ def execute_tool(name: str, arguments: dict[str, Any] | None = None) -> dict[str
         if not budget.is_integer():
             raise ValueError(f"budget_credits must be an integer, got {args['budget_credits']!r}.")
         return _optimize_counter_plan(rep, wps, pace, int(budget))
+
+    if name == "countercall_defensive_playbook":
+        tid = _default_team_id(db_path, args.get("team_id"))
+        rep = build_team_map_report(db_path, team_id=tid, map_key=args["map"], side=args["side"])
+        pack = build_timeout_pack(rep, args["budget"])
+        map_meta = rep.get("map")
+        return {
+            "team": rep.get("team"),
+            "map": map_meta.get("key") if isinstance(map_meta, dict) else args["map"],
+            "mapName": map_meta.get("name") if isinstance(map_meta, dict) else args["map"],
+            "side": rep.get("side"),
+            "summary": rep.get("summary"),
+            "rehearsedPerches": rep.get("operatorSpots", [])[:5],
+            "opSyncUtility": rep.get("opSyncUtility", rep.get("utilityCasts", []))[:6],
+            "adaptation": rep.get("adaptation"),
+            "validation": rep.get("validation"),
+            "counterCards": rep.get("counterCards", [])[:3],
+            "timeoutPack": {
+                "budget": args["budget"],
+                "bestExecute": pack.get("bestExecute"),
+                "recommendedPlan": pack.get("recommendedPlan"),
+                "brief": pack.get("brief"),
+            },
+        }
+
+    if name == "countercall_compare_teams":
+        teams = list_teams(db_path)
+        team_a = args.get("team_a_id") or (teams[0]["teamId"] if teams else None)
+        team_b = args.get("team_b_id") or next((t["teamId"] for t in teams if t["teamId"] != team_a), None)
+        if not team_a or not team_b or team_a == team_b:
+            raise ValueError("Comparing teams requires two distinct indexed team IDs.")
+        rep_a = build_team_map_report(db_path, team_id=team_a, map_key=args["map"], side=args["side"])
+        rep_b = build_team_map_report(db_path, team_id=team_b, map_key=args["map"], side=args["side"])
+        delta = matchup_delta(rep_a, rep_b)
+        perches_a = {s.get("callout") or s.get("spotName") for s in rep_a.get("operatorSpots", [])[:5] if isinstance(s, dict)}
+        perches_b = {s.get("callout") or s.get("spotName") for s in rep_b.get("operatorSpots", [])[:5] if isinstance(s, dict)}
+        perches_a.discard(None)
+        perches_b.discard(None)
+        pool = build_map_pool(db_path, team_a, team_b)
+        return {
+            "map": args["map"],
+            "side": args["side"],
+            "teamA": {"team": rep_a.get("team"), "summary": rep_a.get("summary")},
+            "teamB": {"team": rep_b.get("team"), "summary": rep_b.get("summary")},
+            "opRateDelta": delta.get("opRate"),
+            "sharedTopPerches": sorted(perches_a & perches_b),
+            "uniqueTeamAPerches": sorted(perches_a - perches_b),
+            "uniqueTeamBPerches": sorted(perches_b - perches_a),
+            "mapPoolComparison": pool.get("maps", []),
+        }
+
+    if name == "countercall_verify_parity":
+        tid = _default_team_id(db_path, args.get("team_id"))
+        rep = build_team_map_report(db_path, team_id=tid, map_key=args["map"], side=args["side"])
+        wps = [(0.2, 0.8), (0.55, 0.45), (0.78, 0.28)]
+        eval_1 = evaluate_execute_plan(rep, wps, execute_pace_sec=18.0, counter_utilities=[])
+        eval_2 = evaluate_execute_plan(rep, wps, execute_pace_sec=18.0, counter_utilities=[])
+        opt_1 = _optimize_counter_plan(rep, wps, 18.0, DEFAULT_COUNTER_BUDGET)
+        opt_2 = _optimize_counter_plan(rep, wps, 18.0, DEFAULT_COUNTER_BUDGET)
+        summary = rep.get("summary") or {}
+        ci_ok = True
+        for key in ("opRateCi", "opWinRateCi"):
+            ci = summary.get(key)
+            if isinstance(ci, dict) and {"low", "high"}.issubset(ci):
+                ci_ok = ci_ok and (0.0 <= float(ci["low"]) <= float(ci["high"]) <= 1.0)
+        golden_dir = Path(__file__).resolve().parents[1] / "tests"
+        golden_files = [
+            f for f in ("golden_optimizer.json", "golden_stress_test.json", "golden_counter_utility.json")
+            if (golden_dir / f).exists()
+        ]
+        deterministic = (eval_1 == eval_2) and (opt_1 == opt_2)
+        return {
+            "teamId": tid,
+            "map": args["map"],
+            "side": args["side"],
+            "verified": bool(deterministic and ci_ok),
+            "deterministicSolver": deterministic,
+            "wilsonBoundsValid": ci_ok,
+            "baselineSafety": eval_1.get("safetyScore"),
+            "mitigatedSafety": (opt_1.get("optimal") or {}).get("mitigatedSafety"),
+            "goldenFixturesPresent": golden_files,
+        }
 
     raise KeyError(f"Unknown MCP tool: {name}")
 

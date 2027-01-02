@@ -1,4 +1,4 @@
-# CounterCall v1.17.0 · Wave 32 judge walkthrough
+# CounterCall v1.18.0 · Wave 36 judge walkthrough
 
 **Cloud9 × JetBrains Sky’s The Limit 2026 · Category 1 · VALORANT / Game Changers**
 
@@ -20,7 +20,7 @@ Open **Dossier** in the same tab to carry the pin into the **three-page A4 Coach
 2. **60s Timeout LIFT bars.** [Open Lotus attack, Late / clutch](https://keyrook-labs.github.io/countercall/?team=SYN-AUR&map=lotus&side=attacker&bucket=late_clutch). Compare **8/16** rounds with an Op (50%, Wilson 95% CI 28–72%) against **8/48** across the half (17%, CI 9–30%). The lower bound clears the baseline tick, so this row earns **LIFT**. Check **Eco** for the no-sample state.
 3. **2D Self-Scout and replay.** [Audit Stratos Nova GC’s Lotus defense against Aurora Red GC’s attack](https://keyrook-labs.github.io/countercall/?team=SYN-AUR&map=lotus&side=attacker&view=self-scout&own=SYN-GC). Select **C Bend Op perch**. It appears in **15/17 Op rounds** (Wilson 95% CI 66–97%), scores **88%** for the next series and repeats in **3/3** later series. **Watch S4 · R4 (T+10.4s)** pauses at **T+8.4s**. Play the contact, then choose **Back to Self-Scout**. The head-to-head Op-rate gap is **+18.8 percentage points** (17/48 vs 8/48, Newcombe 95% CI +1.1 to +35.0).
 
-## Local JetBrains Junie MCP · seven tools
+## Local JetBrains Junie MCP · ten tools
 
 The [Junie configuration](.junie/mcp/mcp.json) starts a local stdio process. GitHub Pages runs the UI independently. For a reproducible demo set `COUNTERCALL_MODE=synthetic` in the client environment. The default `auto` mode prefers a local cache.
 
@@ -30,5 +30,6 @@ The [Junie configuration](.junie/mcp/mcp.json) starts a local stdio process. Git
 | Score the route, then optimize its Smoke/Flash spend | `countercall_stress_test`, `countercall_optimize_plan` |
 | Reproduce C Bend with `{"own_team_id":"SYN-GC","opponent_team_id":"SYN-AUR","map":"lotus","side":"defender"}` | `countercall_self_scout` uses **our** side. The web link selects the **opponent's** side. |
 | Prepare a full-buy headset call with `{"team_id":"SYN-AUR","map":"haven","side":"defender","budget":450}` | `countercall_timeout_pack` selects the safest preset at 18s, then optimizes it. Here it selects **A Long**, with **29 raw − 13.5 credit = 15.5 net**. Copy `discordBrief` for all three phases in fewer than 2,000 characters. |
+| Compile a defensive playbook, compare two teams head-to-head, and verify solver parity | `countercall_defensive_playbook`, `countercall_compare_teams`, `countercall_verify_parity` |
 
-**Wave 32 verification** covered **425 tests** (153 pytest including 55 MCP tests, 272 Vitest), both stdio entry points, TypeScript and the synthetic Pages build. [Run the tests](README.md#run-tests) · [$1,000 Best AI-Powered Workflow Story](AI_SHOWCASE.md) · [JetBrains engineering log](docs_dev/JETBRAINS_AI_WORKFLOW.md)
+**Wave 36 verification** covered **430 tests** (158 pytest including 60 MCP tests across all 10 tools, 272 Vitest), both stdio entry points, TypeScript and the synthetic Pages build. [Run the tests](README.md#run-tests) · [$1,000 Best AI-Powered Workflow Story](AI_SHOWCASE.md) · [JetBrains engineering log](docs_dev/JETBRAINS_AI_WORKFLOW.md)

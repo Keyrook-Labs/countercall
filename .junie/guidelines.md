@@ -1,4 +1,4 @@
-# CounterCall v1.17.0 · Junie and JetBrains Air
+# CounterCall v1.18.0 · Junie and JetBrains Air
 
 ## Local MCP tools
 
@@ -23,7 +23,7 @@ Run `.venv/bin/python -m engine.mcp_server` or `.venv/bin/python engine/mcp_serv
 
 ## Verification
 
-Wave 32 passed **425 tests** (153 pytest including 55 MCP tests, 272 Vitest across 24 files). The subprocess tests invoke all seven tools through both launch modes.
+Wave 36 passed **430 tests** (158 pytest including 60 MCP tests, 272 Vitest across 24 files). The subprocess tests invoke all ten tools through both launch modes.
 
 ```sh
 .venv/bin/pytest -q

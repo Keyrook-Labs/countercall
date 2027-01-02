@@ -1,4 +1,4 @@
-# CounterCall v1.17.0 · The smoke that had to add up
+# CounterCall v1.18.0 · The smoke that had to add up
 
 **Cloud9 × JetBrains Sky’s The Limit 2026 · Category 1 VAL/GC · $1,000 Best AI-Powered Workflow Story**
 
@@ -21,7 +21,7 @@ Try this prompt in Junie with [the project MCP configuration](.junie/mcp/mcp.jso
 
 The upgrade also caught a stale verification path. The old HTTP file looked for a bare array of teams and nine buckets from `/api/timeout`. The API wraps teams in `teams` and returns one selected bucket plus its baseline. The full nine-state table lives on `/api/report`. The refreshed requests exercise every application endpoint.
 
-**Verified in Wave 32** · **425 tests passed** (153 pytest including 55 MCP tests, 272 Vitest in 24 files). Both `.venv/bin/python -m engine.mcp_server` and `.venv/bin/python engine/mcp_server.py` list and execute all seven tools. Tests check errors, zero spend, absent samples, and a strict limit below 2,000 characters across all 54 synthetic reports. TypeScript and the synthetic Pages build passed.
+**Verified in Wave 36** · **430 tests passed** (158 pytest including 60 MCP tests, 272 Vitest in 24 files). Both `.venv/bin/python -m engine.mcp_server` and `.venv/bin/python engine/mcp_server.py` list and execute all ten tools. Tests check errors, zero spend, absent samples, and a strict limit below 2,000 characters across all 54 synthetic reports. TypeScript and the synthetic Pages build passed.
 
 ## JetBrains Tool Matrix & Verification Pipeline
 
@@ -29,7 +29,7 @@ The upgrade also caught a stale verification path. The old HTTP file looked for 
 | --- | --- | --- |
 | **PyCharm / WebStorm / IntelliJ IDEA** | [`.idea/runConfigurations/`](.idea/runConfigurations/) (7 shared configs) + [`.idea/inspectionProfiles/Project_Default.xml`](.idea/inspectionProfiles/Project_Default.xml) | Unified Python (`.venv` FastAPI + SQLite + MCP) and TypeScript (`web/` Vite + Vitest) workspace with strict type and unused-import inspections. |
 | **JetBrains HTTP Client** | [Nine executable requests](requests/countercall-api.http) | Discover teams and maps, then verify the report, map pool, matchup, timeout, stress test and benchmark against the local API. |
-| **Junie and MCP** | [Guidelines](.junie/guidelines.md) · [Server](engine/mcp_server.py) · [Timeout script](engine/timeout.py) | Expose seven tools using the same local reports, Self-Scout audit and solver as the workbench. |
+| **Junie and MCP** | [Guidelines](.junie/guidelines.md) · [Server](engine/mcp_server.py) · [Timeout script](engine/timeout.py) | Expose ten tools using the same local reports, Self-Scout audit, defensive playbook compiler, team comparator, parity verifier and solver as the workbench. |
 | **JetBrains Air** | [Engineering log](docs_dev/JETBRAINS_AI_WORKFLOW.md) | Coordinate work on ingest, statistics and the coach UI, then check the shared fixtures in both runtimes. |
 
 ```mermaid

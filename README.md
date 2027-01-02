@@ -1,4 +1,4 @@
-# CounterCall v1.17.0
+# CounterCall v1.18.0
 
 **VALORANT & Game Changers Operator Profiler, Utility-to-Op Sync, 60-Second Tactical Timeout Mode, Anti-Op Counter-Utility Whiteboard, Self-Scout Workbench, and 7-Tool JetBrains Junie MCP Server for Cloud9 Coaches.**
 
@@ -257,7 +257,7 @@ cd web && npm install && npm run build && cd ..
 
 ## Run Tests
 
-**Wave 32 verified 425 passing tests** across 153 pytest tests (including 55 in `tests/test_mcp_server.py`) and 272 Vitest tests in 24 files. Both stdio launch modes list and execute all seven tools.
+**Wave 36 verified 430 passing tests** across 158 pytest tests (including 60 in `tests/test_mcp_server.py`) and 272 Vitest tests in 24 files. Both stdio launch modes list and execute all ten tools.
 
 The suites check complete Python/TypeScript result parity for smoke and flash, the map and A/B workflow, replay evidence, walk-forward isolation, the pinned execute in exports and the binder, and the public GRID license boundary.
 
